@@ -259,6 +259,13 @@ def api_assets(user: dict = Depends(auth.require_user)):
     return {"root": str(OUTPUT), "files": out[:500], "count": len(out)}
 
 
+@app.get("/api/languages")
+def api_languages(user: dict = Depends(auth.require_user)):
+    """Language/track list for the pickers. Cheap, and imports nothing heavy."""
+    return {k: {"name": v["name"], "native": v["native"], "channel": v["channel"]}
+            for k, v in LANGUAGES.items()}
+
+
 @app.get("/api/health/live")
 def api_live():
     """Uptime probe. No auth, and deliberately says nothing about configuration."""
@@ -275,7 +282,11 @@ def api_health(user: dict = Depends(auth.require_user)):
     from config import (ANTHROPIC_API_KEY, LEONARDO_API_KEY, KLING_ACCESS_KEY,
                         KLING_SECRET_KEY, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID,
                         YT_CLIENT_SECRET, IG_ACCESS_TOKEN)
-    from pipeline.upload import token_path_for
+    try:
+        from pipeline.upload import token_path_for
+    except Exception:      # optional google libs not installed on this machine
+        def token_path_for(_lg):
+            return Path("/nonexistent")
 
     def state(v, label):
         if not v:

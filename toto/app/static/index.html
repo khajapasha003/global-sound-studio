@@ -276,8 +276,7 @@ async function promoteStage(id){
 }
 
 async function viewNewSong(){
-  const h = await api("/api/health");
-  const langs = Object.entries(h.channels);
+  const langs = Object.entries(await api("/api/languages"));
   return `<div class="panel">
     <h3>Start a production</h3>
     <p class="muted">This only registers the production. Nothing is generated and nothing is spent until you run a stage in the Pipeline tab.</p>
@@ -356,15 +355,15 @@ async function reschedule(id){
 }
 
 async function viewAnalytics(){
-  const [top, h] = await Promise.all([api("/api/top?limit=10"), api("/api/health")]);
-  const langs = Object.keys(h.channels);
+  const [top, chans] = await Promise.all([api("/api/top?limit=10"), api("/api/languages")]);
+  const langs = Object.keys(chans);
   const series = await Promise.all(langs.map(l => api(`/api/channels/${l}/series?days=30`).catch(()=>[])));
   return `<div class="panel"><h3>Top published videos</h3>
     ${table([["Topic",v=>esc(v.topic||v.title||"—")],["Lang",v=>esc(v.lang)],
       ["Views",v=>esc(v.views ?? 0)],["Likes",v=>esc(v.likes ?? 0)],
       ["YouTube",v=>v.youtube_id?`<a href="https://youtu.be/${esc(v.youtube_id)}" target="_blank" rel="noopener">open</a>`:"—"]], top)}
   </div>
-  ${langs.map((l,i)=>`<div class="panel"><h3>${esc(h.channels[l].native)} — last 30 days</h3>
+  ${langs.map((l,i)=>`<div class="panel"><h3>${esc(chans[l].native)} — last 30 days</h3>
     ${sparkline(series[i])}</div>`).join("")}
   <div class="panel"><h3>Multi-language audio</h3>
     <p class="muted">Per-audio-language watch time appears here once alternate audio tracks are live. Decision and constraints: one channel, N audio tracks, shared timing.</p></div>`;
