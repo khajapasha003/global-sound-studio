@@ -1,0 +1,446 @@
+"""
+app/server.py
+─────────────
+Control dashboard for the Toto & Mimi production bot.
+
+    python -m app.auth create-admin     # once, to create your login
+    python -m app.server                # then open http://127.0.0.1:8000
+
+The process still binds 127.0.0.1 by default, because it can read your API keys
+and trigger paid API calls. In production it stays on 127.0.0.1 too - nginx
+terminates TLS and proxies to it (see docs/deployment_lightsail_godaddy.md).
+
+EVERY /api route requires a session except:
+    POST /api/auth/login      the login itself
+    GET  /api/auth/me         returns 401 when signed out, by design
+    GET  /api/health/live     uptime probe, contains no secrets
+
+Endpoints
+    auth      POST /api/auth/login | /api/auth/logout | /api/auth/password
+              GET  /api/auth/me | /api/auth/sessions
+              POST /api/auth/sessions/revoke-others
+              POST /api/auth/2fa/enroll | /api/auth/2fa/verify | /api/auth/2fa/disable
+    read      GET  /api/overview /api/videos /api/calendar /api/top
+              GET  /api/channels/{lang}/series /api/events /api/health
+              GET  /api/assets /api/approvals /api/audit
+    write     POST /api/songs                     (admin)
+              POST /api/videos/{id}/stage         (admin)
+              POST /api/videos/{id}/schedule      (admin)
+              POST /api/sync                      (admin)
+"""
+import datetime as dt
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from config import LANGUAGES, OUTPUT, ROOT
+from app import auth, db
+
+STATIC = Path(__file__).parent / "static"
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+APP_ENV = os.getenv("APP_ENV", "dev").lower()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init()            # creating the schema is idempotent
+    auth.init()          # users + sessions tables
+    with db.connect() as cx:
+        cx.execute("PRAGMA journal_mode = WAL")   # dashboard + worker can coexist
+    yield
+
+
+app = FastAPI(
+    title="Toto & Mimi Control",
+    # API explorer is a footgun on a public host: dev only.
+    docs_url="/api/docs" if APP_ENV != "prod" else None,
+    redoc_url=None,
+    openapi_url="/api/openapi.json" if APP_ENV != "prod" else None,
+    lifespan=lifespan,
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    if APP_ENV == "prod":
+        resp.headers.setdefault("Strict-Transport-Security",
+                                "max-age=31536000; includeSubDomains")
+    return resp
+
+
+# ── auth routes ─────────────────────────────────────────────────────────────
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+    totp_code: str = ""
+
+
+@app.post("/api/auth/login")
+def api_login(body: LoginBody, request: Request, response: Response):
+    try:
+        user, token, csrf = auth.login(
+            body.email, body.password, body.totp_code,
+            ip=(request.client.host if request.client else ""),
+            user_agent=request.headers.get("user-agent", ""))
+    except auth.LoginError as e:
+        status = 429 if e.code == "locked" else 401
+        return JSONResponse({"error": e.code, "message": e.message},
+                            status_code=status)
+    auth.set_auth_cookies(response, token, csrf)
+    return {"user": auth.public_user(user), "csrf_token": csrf}
+
+
+@app.post("/api/auth/logout", status_code=204)
+def api_logout(request: Request, response: Response,
+               user: dict = Depends(auth.current_user)):
+    auth.revoke_session(request.state.session["id"])
+    auth.clear_auth_cookies(response)
+    db.log(f"logout ({user['email']})", stage="auth")
+    return Response(status_code=204)
+
+
+@app.get("/api/auth/me")
+def api_me(request: Request, user: dict = Depends(auth.current_user)):
+    return {"user": auth.public_user(user),
+            "csrf_token": request.state.session["csrf_token"]}
+
+
+
+@app.get("/api/auth/sessions")
+def api_sessions(user: dict = Depends(auth.require_user)):
+    return auth.list_sessions(user["id"])
+
+
+@app.post("/api/auth/sessions/revoke-others")
+def api_revoke_others(request: Request, user: dict = Depends(auth.require_user)):
+    auth.revoke_all_sessions(user["id"], keep_session_id=request.state.session["id"])
+    db.log(f"other sessions revoked ({user['email']})", stage="auth")
+    return {"ok": True}
+
+
+class PasswordBody(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=12)
+
+
+@app.post("/api/auth/password")
+def api_change_password(body: PasswordBody, request: Request,
+                        user: dict = Depends(auth.require_user)):
+    if not auth.verify_password(body.current_password, user["password_hash"]):
+        raise HTTPException(401, "Current password is incorrect")
+    auth.set_password(user["email"], body.new_password)
+    auth.revoke_all_sessions(user["id"], keep_session_id=request.state.session["id"])
+    db.log(f"password changed ({user['email']})", level="warn", stage="auth")
+    return {"ok": True}
+
+
+@app.post("/api/auth/2fa/enroll")
+def api_2fa_enroll(user: dict = Depends(auth.require_user)):
+    """Returns a secret to put in an authenticator app. Not active until verified."""
+    secret = auth.new_totp_secret()
+    with db.connect() as cx:
+        cx.execute("UPDATE users SET totp_secret = '' WHERE id = ?", (user["id"],))
+    request_store[user["id"]] = secret
+    return {"secret": secret, "otpauth_uri": auth.totp_uri(user["email"], secret)}
+
+
+class TotpBody(BaseModel):
+    code: str
+
+
+@app.post("/api/auth/2fa/verify")
+def api_2fa_verify(body: TotpBody, user: dict = Depends(auth.require_user)):
+    secret = request_store.get(user["id"])
+    if not secret:
+        raise HTTPException(400, "Start enrollment first")
+    if not auth.totp_valid(secret, body.code):
+        raise HTTPException(401, "That code is not valid")
+    with db.connect() as cx:
+        cx.execute("UPDATE users SET totp_secret = ? WHERE id = ?",
+                   (secret, user["id"]))
+    request_store.pop(user["id"], None)
+    db.log(f"2FA enabled ({user['email']})", level="warn", stage="auth")
+    return {"ok": True}
+
+
+@app.post("/api/auth/2fa/disable")
+def api_2fa_disable(body: PasswordBody, user: dict = Depends(auth.require_user)):
+    if not auth.verify_password(body.current_password, user["password_hash"]):
+        raise HTTPException(401, "Password is incorrect")
+    with db.connect() as cx:
+        cx.execute("UPDATE users SET totp_secret = '' WHERE id = ?", (user["id"],))
+    db.log(f"2FA disabled ({user['email']})", level="warn", stage="auth")
+    return {"ok": True}
+
+
+# Pending 2FA secrets live in memory only: an unverified secret must never be
+# persisted, otherwise a half-finished enrollment could lock you out.
+request_store: dict[int, str] = {}
+
+
+# ── read endpoints (any signed-in user) ─────────────────────────────────────
+
+@app.get("/api/overview")
+def api_overview(user: dict = Depends(auth.require_user)):
+    return db.overview()
+
+
+@app.get("/api/videos")
+def api_videos(lang: str | None = Query(None), stage: str | None = Query(None),
+               user: dict = Depends(auth.require_user)):
+    if lang and lang not in LANGUAGES:
+        raise HTTPException(400, f"Unknown language {lang!r}")
+    if stage and stage not in db.STAGES:
+        raise HTTPException(400, f"Unknown stage {stage!r}")
+    return db.list_videos(lang=lang, stage=stage)
+
+
+@app.get("/api/calendar")
+def api_calendar(limit: int = 30, user: dict = Depends(auth.require_user)):
+    return db.upcoming(limit=limit)
+
+
+@app.get("/api/top")
+def api_top(limit: int = 10, user: dict = Depends(auth.require_user)):
+    return db.top_videos(limit=limit)
+
+
+@app.get("/api/channels/{lang}/series")
+def api_series(lang: str, days: int = 30, user: dict = Depends(auth.require_user)):
+    if lang not in LANGUAGES:
+        raise HTTPException(404, f"Unknown language {lang!r}")
+    return db.channel_series(lang, days=days)
+
+
+@app.get("/api/events")
+def api_events(limit: int = 50, user: dict = Depends(auth.require_user)):
+    return db.recent_events(limit=limit)
+
+
+@app.get("/api/approvals")
+def api_approvals(user: dict = Depends(auth.require_user)):
+    """Everything sitting on your yes/no, newest first."""
+    return db.list_videos(stage="awaiting_approval")
+
+
+@app.get("/api/audit")
+def api_audit(limit: int = 200, user: dict = Depends(auth.require_user)):
+    """Auth + write activity only - the honest 'who did what' view."""
+    rows = db.recent_events(limit=1000)
+    keep = {"auth", "stage", "schedule", "song", "sync", "job"}
+    return [r for r in rows if (r.get("stage") or "") in keep][:limit]
+
+
+@app.get("/api/assets")
+def api_assets(user: dict = Depends(auth.require_user)):
+    """Index of rendered files on disk. Read-only, never deletes anything."""
+    out = []
+    if OUTPUT.exists():
+        for p in sorted(OUTPUT.rglob("*")):
+            if p.is_file() and p.suffix.lower() in (
+                    ".mp4", ".mov", ".wav", ".mp3", ".png", ".jpg", ".jpeg", ".json"):
+                st = p.stat()
+                out.append({
+                    "path": str(p.relative_to(OUTPUT)),
+                    "size_mb": round(st.st_size / 1_048_576, 2),
+                    "modified": dt.datetime.fromtimestamp(
+                        st.st_mtime, dt.timezone.utc).isoformat(timespec="seconds"),
+                })
+    return {"root": str(OUTPUT), "files": out[:500], "count": len(out)}
+
+
+@app.get("/api/languages")
+def api_languages(user: dict = Depends(auth.require_user)):
+    """Language/track list for the pickers. Cheap, and imports nothing heavy."""
+    return {k: {"name": v["name"], "native": v["native"], "channel": v["channel"]}
+            for k, v in LANGUAGES.items()}
+
+
+@app.get("/api/health/live")
+def api_live():
+    """Uptime probe. No auth, and deliberately says nothing about configuration."""
+    return {"ok": True, "service": "toto-control"}
+
+
+@app.get("/api/health")
+def api_health(user: dict = Depends(auth.require_user)):
+    """
+    What is actually wired up right now. This is what makes the dashboard
+    honest - it reports configuration, it does not assume it.
+    """
+    import shutil
+    from config import (ANTHROPIC_API_KEY, LEONARDO_API_KEY, KLING_ACCESS_KEY,
+                        KLING_SECRET_KEY, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID,
+                        YT_CLIENT_SECRET, IG_ACCESS_TOKEN)
+    try:
+        from pipeline.upload import token_path_for
+    except Exception:      # optional google libs not installed on this machine
+        def token_path_for(_lg):
+            return Path("/nonexistent")
+
+    def state(v, label):
+        if not v:
+            return {"ok": False, "detail": f"{label} not set"}
+        if str(v).strip().endswith("..."):
+            return {"ok": False, "detail": f"{label} is still the placeholder"}
+        return {"ok": True, "detail": "configured"}
+
+    services = {
+        "claude":    state(ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY"),
+        "leonardo":  state(LEONARDO_API_KEY, "LEONARDO_API_KEY"),
+        "kling":     state(KLING_ACCESS_KEY and KLING_SECRET_KEY, "Kling key pair"),
+        "telegram":  state(TELEGRAM_TOKEN and TELEGRAM_CHAT_ID, "Telegram token + chat id"),
+        "instagram": state(IG_ACCESS_TOKEN, "IG_ACCESS_TOKEN"),
+    }
+    services["youtube"] = {
+        "ok": YT_CLIENT_SECRET.exists(),
+        "detail": "client_secret.json present" if YT_CLIENT_SECRET.exists()
+                  else "client_secret.json missing",
+    }
+
+    channels = {}
+    for lg, cfg in LANGUAGES.items():
+        channels[lg] = {
+            "name": cfg["name"],
+            "native": cfg["native"],
+            "channel": cfg["channel"],
+            "youtube_authorised": token_path_for(lg).exists(),
+            "instagram_configured": bool(os.getenv(cfg["ig_user_env"])),
+        }
+
+    total, used, free = shutil.disk_usage(str(ROOT))
+    ready = all(s["ok"] for s in services.values())
+    return {
+        "ready": ready, "services": services, "channels": channels,
+        "db": str(db.DB_PATH), "project": str(ROOT), "env": APP_ENV,
+        "disk": {"free_gb": round(free / 1e9, 1), "total_gb": round(total / 1e9, 1),
+                 "used_pct": round(used / total * 100)},
+    }
+
+
+# ── write endpoints (admin only) ────────────────────────────────────────────
+
+class NewSong(BaseModel):
+    topic: str = Field(min_length=3, max_length=200)
+    title: str = ""
+    langs: list[str] | None = None
+
+
+@app.post("/api/songs", status_code=201)
+def api_new_song(body: NewSong, user: dict = Depends(auth.require_admin)):
+    import re
+    slug = re.sub(r"[^a-z0-9]+", "_", body.topic.lower()).strip("_")[:40]
+    if not slug:
+        raise HTTPException(400, "Topic must contain letters or numbers")
+    langs = body.langs or list(LANGUAGES)
+    for lg in langs:
+        if lg not in LANGUAGES:
+            raise HTTPException(400, f"Unknown language {lg!r}")
+    try:
+        song_id = db.create_song(slug, body.topic, body.title or body.topic, langs)
+    except Exception as e:
+        if "UNIQUE" in str(e):
+            raise HTTPException(409, f"A production called '{slug}' already exists")
+        raise HTTPException(500, str(e))
+    db.log(f"song created '{slug}' by {user['email']}", stage="song", song_id=song_id)
+    return {"id": song_id, "slug": slug, "languages": langs}
+
+
+class StageChange(BaseModel):
+    stage: str
+    error: str = ""
+
+
+@app.post("/api/videos/{video_id}/stage")
+def api_set_stage(video_id: int, body: StageChange,
+                  user: dict = Depends(auth.require_admin)):
+    if body.stage not in db.STAGES:
+        raise HTTPException(400, f"Unknown stage {body.stage!r}")
+    try:
+        db.set_stage(video_id, body.stage, body.error)
+    except LookupError:
+        raise HTTPException(404, f"No video {video_id}")
+    db.log(f"video {video_id} -> {body.stage} by {user['email']}", stage="stage")
+    return db.get_video(video_id)
+
+
+class Schedule(BaseModel):
+    publish_at: str = Field(description="YYYY-MM-DD HH:MM in IST")
+
+
+@app.post("/api/videos/{video_id}/schedule")
+def api_schedule(video_id: int, body: Schedule,
+                 user: dict = Depends(auth.require_admin)):
+    if db.get_video(video_id) is None:
+        raise HTTPException(404, f"No video {video_id}")
+    try:
+        when = dt.datetime.strptime(body.publish_at, "%Y-%m-%d %H:%M").replace(tzinfo=IST)
+    except ValueError:
+        raise HTTPException(400, "publish_at must look like 2026-08-20 06:30 (IST)")
+    if when <= dt.datetime.now(IST):
+        raise HTTPException(
+            400, "That time is in the past - YouTube would publish it immediately")
+    db.update_video(video_id, publish_at=when.isoformat())
+    db.set_stage(video_id, "scheduled")
+    db.log(f"video {video_id} scheduled {body.publish_at} IST by {user['email']}",
+           stage="schedule")
+    return db.get_video(video_id)
+
+
+@app.post("/api/sync")
+def api_sync(user: dict = Depends(auth.require_admin)):
+    """Pull fresh numbers from YouTube for every authorised channel."""
+    from app import youtube_stats
+    result = youtube_stats.sync_all()
+    result["published_now"] = youtube_stats.mark_published()
+    db.log(f"stats sync by {user['email']}", stage="sync")
+    return result
+
+
+# ── static dashboard ────────────────────────────────────────────────────────
+
+@app.get("/")
+def index():
+    """
+    Always served without auth: it is the login screen until the browser proves
+    it has a session. No data is embedded in the HTML - every value is fetched
+    from a protected /api route.
+    """
+    f = STATIC / "index.html"
+    if not f.exists():
+        return JSONResponse(
+            {"error": "dashboard not built", "expected": str(f)}, status_code=500)
+    return FileResponse(f)
+
+
+if STATIC.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+
+
+def main():
+    import uvicorn
+    db.init()
+    auth.init()
+    if not auth.list_users():
+        print("\n  No login exists yet. Create one first:")
+        print("    python -m app.auth create-admin\n")
+    host = os.getenv("BIND_HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "8000"))
+    print("\n  Toto & Mimi control dashboard")
+    print(f"  http://{host}:{port}   (env: {APP_ENV})")
+    print("  keep this on 127.0.0.1 - put nginx + TLS in front for public access\n")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,41 @@
+# NOTE: git only treats '#' as a comment at the START of a line.
+# A trailing "pattern   # comment" is read as part of the pattern and matches
+# nothing - which silently leaves secrets tracked. Keep comments on own lines.
+
+# ── SECRETS - never commit these ───────────────────────────────────────────
+.env
+client_secret.json
+token.json
+# per-channel YouTube OAuth tokens
+tokens/
+*.pem
+*.key
+
+# ── Local state ────────────────────────────────────────────────────────────
+# dashboard database - contains your own channel stats, not shareable
+totomimi.db
+totomimi.db-journal
+totomimi.db-wal
+totomimi.db-shm
+
+# ── Generated output (large media, regenerable) ────────────────────────────
+output/
+
+# data/ is deliberately NOT ignored. data/master_reference.png is the
+# Toto+Mimi character sheet that drives character consistency - a clone
+# without it silently falls back to text-only prompts and the designs drift.
+
+# ── Python ─────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# ── OS / editor ────────────────────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
