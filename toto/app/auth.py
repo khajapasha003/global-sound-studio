@@ -1,0 +1,512 @@
+"""
+app/auth.py
+───────────
+Authentication for the Toto & Mimi control dashboard.
+
+Why this file exists: this process can read your API keys and trigger paid API
+calls. The moment the dashboard is reachable from anything other than
+127.0.0.1, it needs a real login in front of it. That is this file.
+
+Design choices, and the reason for each:
+
+  * Password hashing uses stdlib ``hashlib.scrypt`` (N=2**15, r=8, p=1) with a
+    16-byte random salt. No new dependency, memory-hard, and safe to ship.
+    Format stored in the DB: ``scrypt$<N>$<r>$<p>$<salt_b64>$<hash_b64>``.
+  * Sessions are SERVER-SIDE rows. Logout must be able to kill a session, and a
+    stateless JWT cannot be revoked. Only a SHA-256 hash of the token is stored,
+    so a stolen database does not hand over live sessions.
+  * Cookie is HttpOnly + SameSite=Lax, and Secure whenever APP_ENV=prod.
+  * CSRF uses a double-submit token: a readable cookie plus an ``X-CSRF-Token``
+    header that must match, required on every state-changing request.
+  * TOTP (Google Authenticator) is implemented from stdlib hmac - optional,
+    enabled per user.
+  * Failed logins are counted and the account locks temporarily. Login answers
+    are deliberately identical for "no such user" and "wrong password".
+
+CLI:
+    python -m app.auth create-admin          # interactive, never a default password
+    python -m app.auth passwd <email>
+    python -m app.auth list
+    python -m app.auth revoke-sessions <email>
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+import struct
+import time
+
+from fastapi import Depends, HTTPException, Request, Response
+
+from app import db
+
+# ── tunables ────────────────────────────────────────────────────────────────
+SESSION_COOKIE = "toto_session"
+CSRF_COOKIE = "toto_csrf"
+CSRF_HEADER = "x-csrf-token"
+
+IDLE_TIMEOUT = dt.timedelta(hours=8)      # no activity for this long -> dead
+ABSOLUTE_TIMEOUT = dt.timedelta(days=7)   # hard ceiling, activity or not
+MAX_FAILED = 5
+LOCK_WINDOW = dt.timedelta(minutes=15)
+
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 15, 8, 1
+
+ROLES = ("admin", "viewer")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    email          TEXT    NOT NULL UNIQUE,
+    password_hash  TEXT    NOT NULL,
+    role           TEXT    NOT NULL DEFAULT 'admin',
+    totp_secret    TEXT    NOT NULL DEFAULT '',
+    created_at     TEXT    NOT NULL,
+    last_login_at  TEXT,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    locked_until   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash   TEXT    NOT NULL UNIQUE,
+    csrf_token   TEXT    NOT NULL,
+    created_at   TEXT    NOT NULL,
+    last_seen_at TEXT    NOT NULL,
+    expires_at   TEXT    NOT NULL,
+    ip           TEXT    NOT NULL DEFAULT '',
+    user_agent   TEXT    NOT NULL DEFAULT '',
+    revoked_at   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+"""
+
+
+def init(path=None):
+    """Create the auth tables. Idempotent, same contract as db.init()."""
+    db.init(path)
+    with db.connect(path) as cx:
+        cx.executescript(_SCHEMA)
+
+
+def is_prod() -> bool:
+    return os.getenv("APP_ENV", "dev").lower() == "prod"
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).isoformat()
+
+
+def _parse(s: str | None) -> dt.datetime | None:
+    if not s:
+        return None
+    try:
+        v = dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return v if v.tzinfo else v.replace(tzinfo=dt.timezone.utc)
+
+
+# ── password hashing ────────────────────────────────────────────────────────
+
+def hash_password(password: str) -> str:
+    if len(password) < 12:
+        raise ValueError("Password must be at least 12 characters")
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N,
+                        r=SCRYPT_R, p=SCRYPT_P, dklen=32, maxmem=64 * 1024 * 1024)
+    return "scrypt${}${}${}${}${}".format(
+        SCRYPT_N, SCRYPT_R, SCRYPT_P,
+        base64.b64encode(salt).decode(), base64.b64encode(dk).decode())
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, n, r, p, salt_b64, hash_b64 = stored.split("$")
+        if scheme != "scrypt":
+            return False
+        dk = hashlib.scrypt(password.encode(),
+                            salt=base64.b64decode(salt_b64),
+                            n=int(n), r=int(r), p=int(p), dklen=32,
+                            maxmem=64 * 1024 * 1024)
+    except Exception:
+        return False
+    return hmac.compare_digest(dk, base64.b64decode(hash_b64))
+
+
+# ── TOTP (RFC 6238, stdlib only) ────────────────────────────────────────────
+
+def new_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def totp_now(secret: str, at: int | None = None, step: int = 30) -> str:
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    counter = int((at if at is not None else time.time()) // step)
+    mac = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    off = mac[-1] & 0x0F
+    code = struct.unpack(">I", mac[off:off + 4])[0] & 0x7FFFFFFF
+    return f"{code % 1_000_000:06d}"
+
+
+def totp_valid(secret: str, code: str, drift: int = 1) -> bool:
+    code = (code or "").strip().replace(" ", "")
+    if not code.isdigit() or len(code) != 6:
+        return False
+    now = int(time.time())
+    return any(hmac.compare_digest(totp_now(secret, now + d * 30), code)
+               for d in range(-drift, drift + 1))
+
+
+def totp_uri(email: str, secret: str) -> str:
+    return (f"otpauth://totp/Toto%20%26%20Mimi:{email}"
+            f"?secret={secret}&issuer=Toto%20%26%20Mimi&digits=6&period=30")
+
+
+# ── users ───────────────────────────────────────────────────────────────────
+
+def create_user(email: str, password: str, role: str = "admin", path=None) -> int:
+    email = (email or "").strip().lower()
+    if "@" not in email or len(email) < 5:
+        raise ValueError("A real email address is required")
+    if role not in ROLES:
+        raise ValueError(f"role must be one of {ROLES}")
+    init(path)
+    with db.connect(path) as cx:
+        try:
+            cur = cx.execute(
+                "INSERT INTO users (email, password_hash, role, created_at) "
+                "VALUES (?,?,?,?)",
+                (email, hash_password(password), role, db.now()))
+        except sqlite3.IntegrityError:
+            raise ValueError(f"{email} already exists")
+        return int(cur.lastrowid)
+
+
+def get_user(email: str, path=None) -> dict | None:
+    with db.connect(path) as cx:
+        row = cx.execute("SELECT * FROM users WHERE email = ?",
+                         ((email or "").strip().lower(),)).fetchone()
+    return dict(row) if row else None
+
+
+def get_user_by_id(user_id: int, path=None) -> dict | None:
+    with db.connect(path) as cx:
+        row = cx.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def list_users(path=None) -> list[dict]:
+    with db.connect(path) as cx:
+        rows = cx.execute(
+            "SELECT id, email, role, created_at, last_login_at, "
+            "       failed_attempts, locked_until, "
+            "       CASE WHEN totp_secret = '' THEN 0 ELSE 1 END AS totp_enabled "
+            "FROM users ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_password(email: str, password: str, path=None):
+    h = hash_password(password)
+    with db.connect(path) as cx:
+        cur = cx.execute(
+            "UPDATE users SET password_hash = ?, failed_attempts = 0, "
+            "locked_until = NULL WHERE email = ?",
+            (h, (email or "").strip().lower()))
+        if cur.rowcount == 0:
+            raise LookupError(f"No user {email}")
+
+
+def public_user(u: dict) -> dict:
+    """The ONLY user shape that ever leaves the server."""
+    return {
+        "id": u["id"],
+        "email": u["email"],
+        "role": u["role"],
+        "totp_enabled": bool(u.get("totp_secret")),
+        "last_login_at": u.get("last_login_at"),
+    }
+
+
+# ── sessions ────────────────────────────────────────────────────────────────
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def create_session(user_id: int, ip: str = "", user_agent: str = "",
+                   path=None) -> tuple[str, str]:
+    token = secrets.token_urlsafe(32)
+    csrf = secrets.token_urlsafe(24)
+    now = _now()
+    with db.connect(path) as cx:
+        cx.execute(
+            "INSERT INTO sessions (user_id, token_hash, csrf_token, created_at, "
+            "last_seen_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?,?,?)",
+            (user_id, _hash_token(token), csrf, _iso(now), _iso(now),
+             _iso(now + ABSOLUTE_TIMEOUT), ip, user_agent[:300]))
+    return token, csrf
+
+
+def session_for(token: str, path=None) -> dict | None:
+    """Return a live session row, sliding its idle window. None if not usable."""
+    if not token:
+        return None
+    with db.connect(path) as cx:
+        row = cx.execute("SELECT * FROM sessions WHERE token_hash = ?",
+                         (_hash_token(token),)).fetchone()
+        if row is None:
+            return None
+        s = dict(row)
+        now = _now()
+        expires = _parse(s["expires_at"])
+        last = _parse(s["last_seen_at"])
+        dead = (s["revoked_at"]
+                or (expires and now >= expires)
+                or (last and now - last > IDLE_TIMEOUT))
+        if dead:
+            if not s["revoked_at"]:
+                cx.execute("UPDATE sessions SET revoked_at = ? WHERE id = ?",
+                           (_iso(now), s["id"]))
+            return None
+        cx.execute("UPDATE sessions SET last_seen_at = ? WHERE id = ?",
+                   (_iso(now), s["id"]))
+        s["last_seen_at"] = _iso(now)
+        return s
+
+
+def revoke_session(session_id: int, path=None):
+    with db.connect(path) as cx:
+        cx.execute("UPDATE sessions SET revoked_at = ? WHERE id = ? "
+                   "AND revoked_at IS NULL", (_iso(_now()), session_id))
+
+
+def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, path=None):
+    with db.connect(path) as cx:
+        cx.execute(
+            "UPDATE sessions SET revoked_at = ? WHERE user_id = ? "
+            "AND revoked_at IS NULL AND id IS NOT ?",
+            (_iso(_now()), user_id, keep_session_id))
+
+
+def list_sessions(user_id: int, path=None) -> list[dict]:
+    with db.connect(path) as cx:
+        rows = cx.execute(
+            "SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, "
+            "revoked_at FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            (user_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ── login / logout ──────────────────────────────────────────────────────────
+
+class LoginError(Exception):
+    """code is one of: invalid, locked, 2fa_required, 2fa_invalid."""
+
+    def __init__(self, code: str, message: str, retry_after: int = 0):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retry_after = retry_after
+
+
+def login(email: str, password: str, totp_code: str = "", ip: str = "",
+          user_agent: str = "", path=None) -> tuple[dict, str, str]:
+    """Verify credentials and open a session. Raises LoginError otherwise."""
+    email = (email or "").strip().lower()
+    user = get_user(email, path)
+
+    # Same answer for unknown user and wrong password, and we still burn the
+    # scrypt cost on an unknown user so the timing does not leak existence.
+    generic = LoginError("invalid", "Email or password is incorrect")
+
+    if user is None:
+        hashlib.scrypt(b"decoy", salt=b"0" * 16, n=SCRYPT_N, r=SCRYPT_R,
+                       p=SCRYPT_P, dklen=32, maxmem=64 * 1024 * 1024)
+        db.log(f"login failed for unknown account from {ip}", level="warn",
+               stage="auth", path=path)
+        raise generic
+
+    locked_until = _parse(user.get("locked_until"))
+    if locked_until and _now() < locked_until:
+        secs = int((locked_until - _now()).total_seconds())
+        db.log(f"login blocked, account locked ({user['email']})",
+               level="warn", stage="auth", path=path)
+        raise LoginError("locked",
+                         f"Too many failed attempts. Try again in {secs // 60 + 1} min.",
+                         retry_after=secs)
+
+    if not verify_password(password, user["password_hash"]):
+        _register_failure(user, ip, path)
+        raise generic
+
+    if user.get("totp_secret"):
+        if not totp_code:
+            raise LoginError("2fa_required", "Authenticator code required")
+        if not totp_valid(user["totp_secret"], totp_code):
+            _register_failure(user, ip, path)
+            raise LoginError("2fa_invalid", "That code is not valid")
+
+    with db.connect(path) as cx:
+        cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
+                   "last_login_at = ? WHERE id = ?", (db.now(), user["id"]))
+    token, csrf = create_session(user["id"], ip, user_agent, path)
+    db.log(f"login ok ({user['email']}) from {ip}", level="info",
+           stage="auth", path=path)
+    return get_user_by_id(user["id"], path), token, csrf
+
+
+def _register_failure(user: dict, ip: str, path=None):
+    attempts = int(user.get("failed_attempts") or 0) + 1
+    locked = _iso(_now() + LOCK_WINDOW) if attempts >= MAX_FAILED else None
+    with db.connect(path) as cx:
+        cx.execute("UPDATE users SET failed_attempts = ?, locked_until = ? "
+                   "WHERE id = ?", (attempts, locked, user["id"]))
+    db.log(f"login failed ({user['email']}) attempt {attempts} from {ip}"
+           + (" - ACCOUNT LOCKED" if locked else ""),
+           level="warn", stage="auth", path=path)
+
+
+# ── cookies ─────────────────────────────────────────────────────────────────
+
+def set_auth_cookies(response: Response, token: str, csrf: str):
+    secure = is_prod()
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
+                        samesite="lax", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        path="/")
+    # readable on purpose: the browser echoes it back in the X-CSRF-Token header
+    response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=secure,
+                        samesite="lax", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        path="/")
+
+
+def clear_auth_cookies(response: Response):
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
+
+
+# ── FastAPI dependencies ────────────────────────────────────────────────────
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def current_user(request: Request) -> dict:
+    """Every protected route depends on this. 401 when there is no session."""
+    token = request.cookies.get(SESSION_COOKIE, "")
+    session = session_for(token)
+    if session is None:
+        raise HTTPException(401, "Not signed in")
+    user = get_user_by_id(session["user_id"])
+    if user is None:
+        revoke_session(session["id"])
+        raise HTTPException(401, "Not signed in")
+
+    if request.method not in SAFE_METHODS:
+        sent = request.headers.get(CSRF_HEADER, "")
+        if not sent or not hmac.compare_digest(sent, session["csrf_token"]):
+            raise HTTPException(403, "CSRF token missing or invalid")
+
+    request.state.session = session
+    request.state.user = user
+    return user
+
+
+def require_user(user: dict = Depends(current_user)) -> dict:
+    return user
+
+
+def require_admin(user: dict = Depends(current_user)) -> dict:
+    """Anything that spends money or changes production state lands here."""
+    if user["role"] != "admin":
+        raise HTTPException(403, "Admin role required")
+    return user
+
+
+# ── CLI ─────────────────────────────────────────────────────────────────────
+
+def _prompt_password() -> str:
+    import getpass
+    while True:
+        p1 = getpass.getpass("Password (min 12 chars): ")
+        if len(p1) < 12:
+            print("  too short\n")
+            continue
+        if p1 != getpass.getpass("Repeat: "):
+            print("  they do not match\n")
+            continue
+        return p1
+
+
+def _cli(argv: list[str]) -> int:
+    cmd = argv[0] if argv else "help"
+    init()
+
+    if cmd == "create-admin":
+        email = (argv[1] if len(argv) > 1 else input("Email: ")).strip()
+        try:
+            uid = create_user(email, _prompt_password(), "admin")
+        except ValueError as e:
+            print(f"  {e}")
+            return 1
+        print(f"\n  admin created: {email} (id {uid})")
+        print("  Sign in at the dashboard, then enable 2FA under Settings.\n")
+        return 0
+
+    if cmd == "create-viewer":
+        email = (argv[1] if len(argv) > 1 else input("Email: ")).strip()
+        try:
+            create_user(email, _prompt_password(), "viewer")
+        except ValueError as e:
+            print(f"  {e}")
+            return 1
+        print(f"  read-only user created: {email}")
+        return 0
+
+    if cmd == "passwd":
+        if len(argv) < 2:
+            print("  usage: python -m app.auth passwd <email>")
+            return 1
+        try:
+            set_password(argv[1], _prompt_password())
+        except LookupError as e:
+            print(f"  {e}")
+            return 1
+        u = get_user(argv[1])
+        revoke_all_sessions(u["id"])
+        print("  password changed, all sessions signed out")
+        return 0
+
+    if cmd == "list":
+        for u in list_users():
+            flag = " 2FA" if u["totp_enabled"] else ""
+            print(f"  {u['id']:>3}  {u['email']:<34} {u['role']:<7}{flag}"
+                  f"  last login {u['last_login_at'] or 'never'}")
+        return 0
+
+    if cmd == "revoke-sessions":
+        u = get_user(argv[1]) if len(argv) > 1 else None
+        if not u:
+            print("  usage: python -m app.auth revoke-sessions <email>")
+            return 1
+        revoke_all_sessions(u["id"])
+        print(f"  every session for {u['email']} is now signed out")
+        return 0
+
+    print(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    raise SystemExit(_cli(sys.argv[1:]))

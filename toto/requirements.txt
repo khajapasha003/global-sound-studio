@@ -1,0 +1,29 @@
+# ── Core AI & API clients ──────────────────────────────────────────────────
+anthropic>=0.28.0          # Claude LLM (lyrics, scene plan generation)
+python-dotenv>=1.0.0       # .env secret loading (config.py)
+requests>=2.31.0           # HTTP calls to Leonardo / Kling APIs
+
+# ── Audio analysis ─────────────────────────────────────────────────────────
+librosa>=0.10.0            # song BPM, RMS energy, beat tracking (timing.py)
+numpy>=1.24.0              # array maths used alongside librosa
+
+# ── Image generation & manipulation ───────────────────────────────────────
+Pillow>=10.0.0             # thumbnail composition (thumbnail.py)
+
+# ── Video assembly ─────────────────────────────────────────────────────────
+moviepy>=2.0               # clip stitching, speed adjustment, shorts (assemble.py / video.py)
+                           # NOTE: must be 2.x - the code uses with_effects/subclipped/resized,
+                           # which do not exist in moviepy 1.x
+imageio[ffmpeg]>=2.34.0    # ffmpeg bridge used by moviepy (ships its own ffmpeg binary)
+
+# ── Telegram approval gate ─────────────────────────────────────────────────
+python-telegram-bot>=20.0  # send preview + receive approve/reject (approval.py)
+
+# ── YouTube upload & scheduling ────────────────────────────────────────────
+google-api-python-client>=2.100.0   # YouTube Data API v3 (upload.py)
+google-auth-httplib2>=0.2.0
+google-auth-oauthlib>=1.2.0         # OAuth2 flow for YT token refresh
+
+# ── Control dashboard (app/) ───────────────────────────────────────────────
+fastapi>=0.115.0           # local dashboard backend (app/server.py)
+uvicorn[standard]>=0.32.0  # ASGI server that runs the dashboard

@@ -1,0 +1,291 @@
+"""
+pipeline/images.py
+──────────────────
+Step 4: Generate one image per scene using the Leonardo.ai API.
+
+CHARACTER CONSISTENCY — the thing that made videos 1 and 2 drift.
+
+Text prompts alone cannot hold a character's design across 11 scenes. Leonardo
+fixes this with a Character Reference ControlNet (preprocessorId 133), and it
+accepts two kinds of reference:
+
+    initImageType: "UPLOADED"   an image you uploaded  (our master reference)
+    initImageType: "GENERATED"  an image Leonardo made (an earlier scene)
+
+So we chain, exactly as observed in practice:
+
+    scene 1  →  reference = data/master_reference.png   (UPLOADED)
+    scene 2  →  reference = the generated scene 1       (GENERATED)
+    scene 3  →  reference = the generated scene 1       (GENERATED)
+    ...
+
+Scene 1 anchors to the official character sheet; every later scene anchors to
+scene 1 rather than to the sheet, because scene 1 is already in the show's
+render style, lighting and proportions. Chaining to the immediately previous
+scene instead would let small drifts compound down the sequence.
+
+API docs: https://docs.leonardo.ai/docs/generate-images-using-image-to-image-guidance
+"""
+import time, json, sys
+from pathlib import Path
+import requests
+from config import (LEONARDO_API_KEY, TOTO, MIMI,
+                    STYLE_SUFFIX, IMAGE_NEGATIVE, CHARACTER_REF)
+
+# Leonardo model IDs
+_MODEL_KINO_XL = "aa77f04e-3eec-4034-9c07-d0f619684628"
+_MODEL_PHOENIX  = "6b645e3a-d64f-4341-a6d8-7a3690fbf042"   # fallback
+
+_BASE = "https://cloud.leonardo.ai/api/rest/v1"
+
+# ControlNet preprocessor ids (from Leonardo's docs)
+_PREPROCESSOR_CHARACTER_REFERENCE = 133
+_PREPROCESSOR_STYLE_REFERENCE     = 67
+
+# How hard to hold the reference. Character Reference supports Low/Mid/High.
+# "High" locks the design but fights the scene composition; "Mid" keeps the
+# characters recognisable while still letting them sit in a new environment.
+_REFERENCE_STRENGTH = "Mid"
+
+# Dimensions (landscape 16:9 for YouTube)
+_W, _H = 1344, 768
+
+
+def _headers(json_body: bool = True) -> dict:
+    if not LEONARDO_API_KEY:
+        sys.exit("ERROR: LEONARDO_API_KEY not set in .env")
+    h = {"accept": "application/json",
+         "authorization": f"Bearer {LEONARDO_API_KEY}"}
+    if json_body:
+        h["content-type"] = "application/json"
+    return h
+
+
+# ── reference image upload ───────────────────────────────────────────────────
+
+def upload_reference(image_path: Path) -> str:
+    """
+    Upload our character sheet and return Leonardo's init image id.
+
+    Two-step handshake: ask for a presigned S3 target, then POST the file to
+    it as multipart. The presigned URL expires in 2 minutes, so do not cache
+    the URL - cache the returned id instead.
+    """
+    image_path = Path(image_path)
+    if not image_path.exists():
+        raise FileNotFoundError(
+            f"Character reference not found at {image_path}. "
+            "Put the Toto+Mimi character sheet there - without it every scene "
+            "is generated from text alone and the designs will drift."
+        )
+
+    ext = image_path.suffix.lstrip(".").lower()
+    if ext == "jpeg":
+        ext = "jpg"
+    if ext not in ("png", "jpg", "webp"):
+        raise ValueError(f"Leonardo accepts png/jpg/webp, got {ext!r}")
+
+    r = requests.post(f"{_BASE}/init-image", headers=_headers(),
+                      json={"extension": ext}, timeout=30)
+    r.raise_for_status()
+    payload = r.json().get("uploadInitImage")
+    if not payload:
+        raise RuntimeError(f"Unexpected init-image response: {r.text[:300]}")
+
+    # `fields` arrives as a JSON *string* that must be replayed as form fields
+    fields = payload["fields"]
+    if isinstance(fields, str):
+        fields = json.loads(fields)
+
+    with image_path.open("rb") as f:
+        up = requests.post(payload["url"], data=fields,
+                           files={"file": f}, timeout=120)
+    if up.status_code not in (200, 204):
+        raise RuntimeError(
+            f"Presigned upload failed ({up.status_code}): {up.text[:300]}\n"
+            "  → The presigned URL expires in 2 minutes; a slow link can miss it."
+        )
+
+    return payload["id"]
+
+
+def _ref_cache(out_dir: Path) -> Path:
+    return out_dir / "_character_ref.json"
+
+
+def _load_refs(out_dir: Path) -> dict:
+    f = _ref_cache(out_dir)
+    if f.exists():
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {}
+
+
+def _save_refs(out_dir: Path, data: dict):
+    _ref_cache(out_dir).write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+# ── generation ───────────────────────────────────────────────────────────────
+
+def _controlnet(init_image_id: str, init_image_type: str) -> list:
+    return [{
+        "initImageId":    init_image_id,
+        "initImageType":  init_image_type,      # UPLOADED | GENERATED
+        "preprocessorId": _PREPROCESSOR_CHARACTER_REFERENCE,
+        "strengthType":   _REFERENCE_STRENGTH,
+    }]
+
+
+def _post_generation(prompt: str, negative: str,
+                     controlnets: list | None = None) -> str:
+    """Submit a generation job and return the generation_id."""
+    body = {
+        "modelId":         _MODEL_KINO_XL,
+        "prompt":          prompt,
+        "negative_prompt": negative,
+        "width":           _W,
+        "height":          _H,
+        "num_images":      1,
+        "guidance_scale":  7,
+        "alchemy":         True,
+        "photoReal":       False,
+    }
+    if controlnets:
+        body["controlnets"] = controlnets
+
+    r = requests.post(f"{_BASE}/generations", headers=_headers(),
+                      json=body, timeout=30)
+    if r.status_code == 400 and controlnets:
+        raise RuntimeError(
+            f"Leonardo rejected the character-reference request: {r.text[:300]}\n"
+            "  → Character Reference (133) needs a model that supports it; "
+            "Kino XL does. Check the init image id is still valid."
+        )
+    r.raise_for_status()
+    return r.json()["sdGenerationJob"]["generationId"]
+
+
+def _wait_for_image(gen_id: str, timeout: int = 180) -> tuple[str, str]:
+    """
+    Poll until the image is ready.
+    Returns (download_url, generated_image_id) - the id is what lets a later
+    scene reference this one with initImageType="GENERATED".
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        r = requests.get(f"{_BASE}/generations/{gen_id}",
+                         headers=_headers(), timeout=15)
+        r.raise_for_status()
+        data = r.json()["generations_by_pk"]
+        status = data["status"]
+        if status == "COMPLETE":
+            img = data["generated_images"][0]
+            return img["url"], img["id"]
+        if status == "FAILED":
+            raise RuntimeError(f"Leonardo generation {gen_id} FAILED")
+        time.sleep(5)
+    raise TimeoutError(f"Leonardo generation {gen_id} timed out after {timeout}s")
+
+
+def _download(url: str, dest: Path) -> Path:
+    r = requests.get(url, timeout=60)
+    r.raise_for_status()
+    dest.write_bytes(r.content)
+    return dest
+
+
+def _build_prompt(scene: dict) -> str:
+    """
+    Compose the full image prompt from the scene dict.
+
+    Deliberately English-only and ASCII: Leonardo does not read Telugu, Tamil
+    or Devanagari, so the scene's `lyric` field is never included here.
+    """
+    chars = f"Toto ({TOTO}) and Mimi ({MIMI})"
+    return (
+        f"{chars}, {scene['prompt']}, {STYLE_SUFFIX}, "
+        "ultra-detailed, 4K, cinematic composition"
+    )
+
+
+def generate_all(scenes: list, out_dir: Path,
+                 reference: Path | None = None) -> dict:
+    """
+    Generate images for all scenes, holding the characters consistent.
+
+    Returns {scene_id: Path}. Scenes that already have a downloaded file are
+    skipped, so a re-run only fills the gaps (delete a bad image to redo it).
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    reference = Path(reference or CHARACTER_REF)
+    refs = _load_refs(out_dir)
+    results = {}
+
+    # 1. Make sure we have an uploaded master reference. Cached across runs so
+    #    a resume does not re-upload the same character sheet.
+    if not refs.get("master_init_image_id"):
+        if reference.exists():
+            print(f"   Uploading character reference {reference.name}...")
+            try:
+                refs["master_init_image_id"] = upload_reference(reference)
+                _save_refs(out_dir, refs)
+                print(f"   Reference uploaded ({refs['master_init_image_id'][:8]}...)")
+            except Exception as e:
+                print(f"   [WARN] Character reference upload failed: {e}")
+                print("   [WARN] Falling back to text-only prompts - expect the "
+                      "characters to drift between scenes.")
+        else:
+            print(f"   [WARN] No character reference at {reference}.")
+            print("   [WARN] Generating from text alone - expect drift.")
+
+    master_id = refs.get("master_init_image_id")
+    anchor_id = refs.get("anchor_generated_id")   # generated scene 1
+
+    for scene in scenes:
+        sid = scene["id"]
+        dest = out_dir / f"scene_{sid:02d}.jpg"
+
+        if dest.exists():
+            print(f"   Scene {sid}: cached {dest.name}")
+            results[sid] = dest
+            continue
+
+        # 2. Pick the reference for THIS scene.
+        #    Prefer the generated anchor (already in show style); fall back to
+        #    the uploaded sheet; fall back again to no reference at all.
+        if anchor_id:
+            controlnets = _controlnet(anchor_id, "GENERATED")
+            ref_note = "anchored to scene 1"
+        elif master_id:
+            controlnets = _controlnet(master_id, "UPLOADED")
+            ref_note = "anchored to character sheet"
+        else:
+            controlnets = None
+            ref_note = "NO reference"
+
+        print(f"   Scene {sid}: {scene['title']!r} - submitting ({ref_note})...")
+        prompt = _build_prompt(scene)
+
+        try:
+            gen_id = _post_generation(prompt, IMAGE_NEGATIVE, controlnets)
+            url, generated_id = _wait_for_image(gen_id)
+            _download(url, dest)
+            print(f"   Scene {sid}: ✓ saved {dest.name}")
+        except Exception as e:
+            print(f"   Scene {sid}: ✗ ERROR - {e}")
+            raise
+
+        # 3. The first successful scene becomes the anchor for all the rest.
+        if not anchor_id:
+            anchor_id = generated_id
+            refs["anchor_generated_id"] = anchor_id
+            refs["anchor_scene_id"] = sid
+            _save_refs(out_dir, refs)
+            print(f"   Scene {sid} is now the character anchor for later scenes")
+
+        results[sid] = dest
+        time.sleep(1)   # polite rate-limit buffer
+
+    return results
