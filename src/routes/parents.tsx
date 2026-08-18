@@ -1,0 +1,52 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Navigation, Footer } from "../components/Layout";
+import { ShieldCheck, Brain, Heart } from "lucide-react";
+
+export const Route = createFileRoute("/parents")({
+  component: Parents,
+});
+
+function Parents() {
+  return (
+    <div className="flex flex-col min-h-screen bg-background">
+      <Navigation />
+      <main className="flex-grow py-16 px-4">
+        <div className="max-w-4xl mx-auto">
+          <h1 className="text-5xl font-black mb-8 text-center">Parent Resources</h1>
+          
+          <div className="bg-white p-12 rounded-[3rem] shadow-xl border border-border mb-12">
+            <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">
+              <ShieldCheck className="text-ok text-green-500" size={32} />
+              Our Commitment to Safety
+            </h2>
+            <p className="text-lg text-muted-foreground mb-8 leading-relaxed">
+              At Toto & Mimi, we believe in creating a safe, wholesome environment for children 
+              to learn and grow. Our content is carefully curated to be age-appropriate 
+              and educational.
+            </p>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
+              <div className="p-6 bg-muted rounded-2xl">
+                <Brain className="text-primary mb-4" size={32} />
+                <h3 className="font-bold text-xl mb-2">AI Disclosure</h3>
+                <p className="text-muted-foreground">
+                  We use AI-assisted tools to help create our animations and music, 
+                  always under strict human creative direction and review.
+                </p>
+              </div>
+              <div className="p-6 bg-muted rounded-2xl">
+                <Heart className="text-accent mb-4" size={32} />
+                <h3 className="font-bold text-xl mb-2">No Ads for Kids</h3>
+                <p className="text-muted-foreground">
+                  Our official channel is marked as "Made for Kids," meaning we follow 
+                  COPPA guidelines and prioritize child privacy.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}
