@@ -345,10 +345,22 @@ async function viewApprovals(){
     <p class="muted">Approve here or from Telegram — both write to the same record.</p>
     ${table([["#",v=>esc(v.id)],["Topic",v=>esc(v.topic||"—")],["Lang",v=>esc(v.lang)],
       ["Updated",v=>when(v.updated_at)],
-      ["",v=>`<button class="sm" onclick="decide(${v.id},'approved')">Approve</button>
+      ["",v=>`<button class="sm" onclick="previewVideo(${v.id})">Watch</button>
+              <button class="sm" onclick="decide(${v.id},'approved')">Approve</button>
               <button class="ghost sm" onclick="decide(${v.id},'failed')">Reject</button>`]], rows)}
-  </div>`;
+  </div><div id="modalSlot"></div>`;
 }
+async function previewVideo(id){
+  const v = await api(`/api/videos/${id}`);
+  if (!v.video_path) { alert("No video file found for this production."); return; }
+  el("modalSlot").innerHTML = `<div class="modal-overlay" onclick="closeModal()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header"><h3>Preview: ${esc(v.lang)} #${id}</h3><button onclick="closeModal()">Close</button></div>
+      <div class="modal-body"><video src="/api/media/${encodeURIComponent(v.video_path)}" controls autoplay></video></div>
+    </div></div>`;
+}
+function closeModal(){ el("modalSlot").innerHTML = ""; }
+
 async function decide(id, stage){
   if (!confirm(`Mark video ${id} as ${stage}?`)) return;
   try{ await api(`/api/videos/${id}/stage`, {method:"POST", body:JSON.stringify({stage})}); render(); }
