@@ -272,11 +272,13 @@ function prodTable(vids, isAdmin){
     ["Topic", v=>esc(v.topic || v.title || "—")],
     ["Lang", v=>`<span class="pill">${esc(v.lang)}</span>`],
     ["Stage", v=>stagePill(v.stage)],
+    ["Instagram", v=>`<span class="pill ${v.ig_status==='published'?'ok':v.ig_status==='failed'?'bad':''}">${esc(v.ig_status)}</span>`],
     ["Publish at", v=>when(v.publish_at)],
     ["YouTube", v=>v.youtube_id ? `<a href="https://youtu.be/${esc(v.youtube_id)}" target="_blank" rel="noopener">watch</a>` : "—"],
     ["", v=>isAdmin ? `<button class="ghost sm" onclick="promoteStage(${v.id})">Move stage</button>` : ""],
   ], vids);
 }
+
 async function filterStage(s){ const v = await api("/api/videos" + (s?`?stage=${encodeURIComponent(s)}`:"")); el("prodTable").innerHTML = prodTable(v, ME.role==="admin"); }
 async function filterLang(l){ const v = await api("/api/videos" + (l?`?lang=${encodeURIComponent(l)}`:"")); el("prodTable").innerHTML = prodTable(v, ME.role==="admin"); }
 async function promoteStage(id){
