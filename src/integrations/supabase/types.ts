@@ -119,36 +119,41 @@ export type Database = {
       }
       mla_rollout: {
         Row: {
-          gate_metric: number | null
-          gate_passed: boolean | null
-          gate_question: string
+          created_at: string | null
           id: string
-          label: string
           notes: string | null
+          retention_score: number | null
+          song_id: string | null
           stage: number
-          updated_at: string
+          updated_at: string | null
         }
         Insert: {
-          gate_metric?: number | null
-          gate_passed?: boolean | null
-          gate_question: string
+          created_at?: string | null
           id?: string
-          label: string
           notes?: string | null
-          stage: number
-          updated_at?: string
+          retention_score?: number | null
+          song_id?: string | null
+          stage?: number
+          updated_at?: string | null
         }
         Update: {
-          gate_metric?: number | null
-          gate_passed?: boolean | null
-          gate_question?: string
+          created_at?: string | null
           id?: string
-          label?: string
           notes?: string | null
+          retention_score?: number | null
+          song_id?: string | null
           stage?: number
-          updated_at?: string
+          updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "mla_rollout_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "songs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       shorts: {
         Row: {
