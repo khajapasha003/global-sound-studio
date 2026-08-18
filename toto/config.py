@@ -102,6 +102,7 @@ def ig_user_id(code: str):
 
 # Where the dashboard keeps its state
 DB_PATH = ROOT / "totomimi.db"
+STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "sqlite") # "sqlite" or "supabase"
 
 # ---------- BRAND CONSTANTS ----------
 CHANNEL_NAME = "Toto & Mimi"

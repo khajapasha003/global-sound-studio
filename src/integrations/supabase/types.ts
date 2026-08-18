@@ -14,7 +14,304 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      channel_stats: {
+        Row: {
+          day: string
+          id: string
+          lang: string
+          subscribers: number
+          total_views: number
+          video_count: number
+        }
+        Insert: {
+          day: string
+          id?: string
+          lang: string
+          subscribers?: number
+          total_views?: number
+          video_count?: number
+        }
+        Update: {
+          day?: string
+          id?: string
+          lang?: string
+          subscribers?: number
+          total_views?: number
+          video_count?: number
+        }
+        Relationships: []
+      }
+      events: {
+        Row: {
+          id: string
+          lang: string
+          level: string
+          message: string
+          song_id: string | null
+          stage: string
+          ts: string
+        }
+        Insert: {
+          id?: string
+          lang?: string
+          level?: string
+          message: string
+          song_id?: string | null
+          stage?: string
+          ts?: string
+        }
+        Update: {
+          id?: string
+          lang?: string
+          level?: string
+          message?: string
+          song_id?: string | null
+          stage?: string
+          ts?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ig_posts: {
+        Row: {
+          error: string
+          id: string
+          ig_media_id: string | null
+          permalink: string
+          posted_at: string | null
+          status: string
+          video_id: string
+        }
+        Insert: {
+          error?: string
+          id?: string
+          ig_media_id?: string | null
+          permalink?: string
+          posted_at?: string | null
+          status?: string
+          video_id: string
+        }
+        Update: {
+          error?: string
+          id?: string
+          ig_media_id?: string | null
+          permalink?: string
+          posted_at?: string | null
+          status?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ig_posts_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mla_rollout: {
+        Row: {
+          gate_metric: number | null
+          gate_passed: boolean | null
+          gate_question: string
+          id: string
+          label: string
+          notes: string | null
+          stage: number
+          updated_at: string
+        }
+        Insert: {
+          gate_metric?: number | null
+          gate_passed?: boolean | null
+          gate_question: string
+          id?: string
+          label: string
+          notes?: string | null
+          stage: number
+          updated_at?: string
+        }
+        Update: {
+          gate_metric?: number | null
+          gate_passed?: boolean | null
+          gate_question?: string
+          id?: string
+          label?: string
+          notes?: string | null
+          stage?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      shorts: {
+        Row: {
+          id: string
+          idx: number
+          path: string
+          publish_at: string | null
+          video_id: string
+          youtube_id: string | null
+        }
+        Insert: {
+          id?: string
+          idx: number
+          path?: string
+          publish_at?: string | null
+          video_id: string
+          youtube_id?: string | null
+        }
+        Update: {
+          id?: string
+          idx?: number
+          path?: string
+          publish_at?: string | null
+          video_id?: string
+          youtube_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shorts_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      songs: {
+        Row: {
+          created_at: string
+          id: string
+          notes: string
+          slug: string
+          title: string
+          topic: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          notes?: string
+          slug: string
+          title?: string
+          topic: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          notes?: string
+          slug?: string
+          title?: string
+          topic?: string
+        }
+        Relationships: []
+      }
+      video_stats: {
+        Row: {
+          comments: number
+          day: string
+          id: string
+          likes: number
+          video_id: string
+          views: number
+        }
+        Insert: {
+          comments?: number
+          day: string
+          id?: string
+          likes?: number
+          video_id: string
+          views?: number
+        }
+        Update: {
+          comments?: number
+          day?: string
+          id?: string
+          likes?: number
+          video_id?: string
+          views?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_stats_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      videos: {
+        Row: {
+          description: string
+          duration_sec: number
+          error: string
+          id: string
+          job_dir: string
+          lang: string
+          publish_at: string | null
+          published_at: string | null
+          song_id: string
+          stage: string
+          tags: Json
+          thumb_path: string
+          title: string
+          updated_at: string
+          video_path: string
+          youtube_id: string | null
+        }
+        Insert: {
+          description?: string
+          duration_sec?: number
+          error?: string
+          id?: string
+          job_dir?: string
+          lang: string
+          publish_at?: string | null
+          published_at?: string | null
+          song_id: string
+          stage?: string
+          tags?: Json
+          thumb_path?: string
+          title?: string
+          updated_at?: string
+          video_path?: string
+          youtube_id?: string | null
+        }
+        Update: {
+          description?: string
+          duration_sec?: number
+          error?: string
+          id?: string
+          job_dir?: string
+          lang?: string
+          publish_at?: string | null
+          published_at?: string | null
+          song_id?: string
+          stage?: string
+          tags?: Json
+          thumb_path?: string
+          title?: string
+          updated_at?: string
+          video_path?: string
+          youtube_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "videos_song_id_fkey"
+            columns: ["song_id"]
+            isOneToOne: false
+            referencedRelation: "songs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
