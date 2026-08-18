@@ -232,13 +232,27 @@ def _record(video_id: int, media_id, permalink: str, status: str,
             error: str, db_path=None):
     from app import data_manager
     data_manager.update_video(video_id, ig_status=status, error=error if status == "failed" else "")
-    with db.connect(db_path) as c:
-        c.execute(
-            "INSERT INTO ig_posts (video_id, ig_media_id, permalink, status, "
-            "error, posted_at) VALUES (?,?,?,?,?,?)",
-            (video_id, media_id, permalink, status, error,
-             db.now() if status == "published" else None),
-        )
+    
+    # Check if we are in Supabase mode
+    if os.environ.get("STORAGE_BACKEND") == "supabase":
+        from app.supabase_db import request
+        request("POST", "/ig_posts", data={
+            "video_id": video_id,
+            "ig_media_id": media_id,
+            "permalink": permalink,
+            "status": status,
+            "error": error,
+            "posted_at": db.now() if status == "published" else None
+        })
+    else:
+        with db.connect(db_path) as c:
+            c.execute(
+                "INSERT INTO ig_posts (video_id, ig_media_id, permalink, status, "
+                "error, posted_at) VALUES (?,?,?,?,?,?)",
+                (video_id, media_id, permalink, status, error,
+                 db.now() if status == "published" else None),
+            )
+
 
 
 def caption_for(title: str, lang: str, tags: list[str] | None = None) -> str:
