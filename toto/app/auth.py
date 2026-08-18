@@ -15,7 +15,7 @@ Design choices, and the reason for each:
   * Sessions are SERVER-SIDE rows. Logout must be able to kill a session, and a
     stateless JWT cannot be revoked. Only a SHA-256 hash of the token is stored,
     so a stolen database does not hand over live sessions.
-  * Cookie is HttpOnly + SameSite=Lax, and Secure whenever APP_ENV=prod.
+  * Cookie is HttpOnly + SameSite=Strict, and Secure whenever APP_ENV=prod.
   * CSRF uses a double-submit token: a readable cookie plus an ``X-CSRF-Token``
     header that must match, required on every state-changing request.
   * TOTP (Google Authenticator) is implemented from stdlib hmac - optional,
@@ -383,11 +383,11 @@ def _register_failure(user: dict, ip: str, path=None):
 def set_auth_cookies(response: Response, token: str, csrf: str):
     secure = is_prod()
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
-                        samesite="lax", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
                         path="/")
     # readable on purpose: the browser echoes it back in the X-CSRF-Token header
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=secure,
-                        samesite="lax", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
                         path="/")
 
 
