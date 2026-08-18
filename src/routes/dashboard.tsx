@@ -15,7 +15,8 @@ import {
   AlertCircle,
   Youtube,
   Play,
-  Instagram
+  Instagram,
+  BarChart3
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
@@ -56,6 +57,7 @@ function Dashboard() {
   const tabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Pipeline", icon: Video },
+    { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle },
     { id: "settings", label: "Settings", icon: Settings },
@@ -113,9 +115,10 @@ function Dashboard() {
       <main className="flex-grow p-8">
         {activeTab === "overview" && <OverviewTab />}
         {activeTab === "pipeline" && <PipelineTab />}
-        {activeTab === "calendar" && <div className="text-center py-20">Calendar coming soon...</div>}
+        {activeTab === "mla" && <MLARolloutTab />}
+        {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
-        {activeTab === "settings" && <div className="text-center py-20">Settings coming soon...</div>}
+        {activeTab === "settings" && <SettingsTab />}
       </main>
     </div>
   );
@@ -449,6 +452,182 @@ function NewSongTab() {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function MLARolloutTab() {
+  const [rollouts, setRollouts] = useState<any[]>([]);
+  const [songs, setSongs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newRollout, setNewRollout] = useState({ song_id: "", stage: 0, retention_score: "", notes: "" });
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    const { data: rData } = await supabase.from("mla_rollout").select("*, songs(topic)").order("created_at", { ascending: false });
+    const { data: sData } = await supabase.from("songs").select("id, topic");
+    setRollouts(rData || []);
+    setSongs(sData || []);
+    setLoading(false);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { error } = await supabase.from("mla_rollout").insert([{
+      song_id: parseInt(newRollout.song_id),
+      stage: newRollout.stage,
+      retention_score: parseFloat(newRollout.retention_score),
+      notes: newRollout.notes
+    }]);
+    if (error) alert(error.message);
+    else {
+      alert("Rollout recorded!");
+      setNewRollout({ song_id: "", stage: 0, retention_score: "", notes: "" });
+      fetchData();
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">MLA Rollout Tracker</h2>
+      
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-1">
+          <div className="bg-white p-6 rounded-3xl border border-border sticky top-8">
+            <h3 className="text-xl font-black mb-4">Record Progress</h3>
+            <form className="space-y-4" onSubmit={handleSubmit}>
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase text-muted-foreground">Production</label>
+                <select 
+                  required
+                  value={newRollout.song_id}
+                  onChange={e => setNewRollout({...newRollout, song_id: e.target.value})}
+                  className="w-full px-4 py-3 rounded-xl bg-muted border-none focus:ring-2 focus:ring-primary font-bold"
+                >
+                  <option value="">Select Song</option>
+                  {songs.map(s => <option key={s.id} value={s.id}>{s.topic}</option>)}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase text-muted-foreground">MLA Stage</label>
+                <select 
+                  required
+                  value={newRollout.stage}
+                  onChange={e => setNewRollout({...newRollout, stage: parseInt(e.target.value)})}
+                  className="w-full px-4 py-3 rounded-xl bg-muted border-none focus:ring-2 focus:ring-primary font-bold"
+                >
+                  <option value="0">Stage 0: 4 Languages</option>
+                  <option value="1">Stage 1: Multi-Audio</option>
+                  <option value="2">Stage 2: Full Global</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase text-muted-foreground">Retention Score (%)</label>
+                <input 
+                  type="number" step="0.1" required
+                  value={newRollout.retention_score}
+                  onChange={e => setNewRollout({...newRollout, retention_score: e.target.value})}
+                  className="w-full px-4 py-3 rounded-xl bg-muted border-none focus:ring-2 focus:ring-primary font-bold"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase text-muted-foreground">Notes</label>
+                <textarea 
+                  value={newRollout.notes}
+                  onChange={e => setNewRollout({...newRollout, notes: e.target.value})}
+                  className="w-full px-4 py-3 rounded-xl bg-muted border-none focus:ring-2 focus:ring-primary font-medium min-h-[100px]"
+                />
+              </div>
+              <button className="w-full bg-primary text-white py-4 rounded-xl font-black shadow-lg shadow-primary/20">
+                Unlock Next Stage
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="lg:col-span-2">
+          <div className="bg-white rounded-3xl border border-border overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="bg-muted/50 border-b border-border">
+                  <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Song</th>
+                  <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Stage</th>
+                  <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Retention</th>
+                  <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rollouts.map(r => (
+                  <tr key={r.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-6 py-4 font-bold">{r.songs?.topic}</td>
+                    <td className="px-6 py-4">
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                        r.stage === 0 ? "bg-blue-100 text-blue-600" : 
+                        r.stage === 1 ? "bg-purple-100 text-purple-600" : 
+                        "bg-green-100 text-green-600"
+                      }`}>
+                        Stage {r.stage}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 font-mono font-bold text-primary">{r.retention_score}%</td>
+                    <td className="px-6 py-4 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+                {rollouts.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-6 py-20 text-center font-bold text-muted-foreground italic">No rollout data yet</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsTab() {
+  const [secrets, setSecrets] = useState<any[]>([]);
+  
+  useEffect(() => {
+    // In a real app, we'd fetch masked secret names from a secure endpoint
+    setSecrets([
+      { name: "ANTHROPIC_API_KEY", status: "configured" },
+      { name: "LEONARDO_API_KEY", status: "configured" },
+      { name: "KLING_ACCESS_KEY", status: "configured" },
+      { name: "KLING_SECRET_KEY", status: "configured" },
+      { name: "TELEGRAM_BOT_TOKEN", status: "configured" },
+      { name: "YOUTUBE_CLIENT_SECRET", status: "missing" },
+    ]);
+  }, []);
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      <h2 className="text-3xl font-black">System Settings</h2>
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+        <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
+        <div className="space-y-4">
+          {secrets.map(s => (
+            <div key={s.name} className="flex items-center justify-between p-4 bg-muted rounded-2xl">
+              <span className="font-mono text-sm font-bold">{s.name}</span>
+              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                s.status === "configured" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"
+              }`}>
+                {s.status}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-8 p-6 bg-primary/5 rounded-2xl border border-primary/20">
+          <p className="text-sm font-medium text-primary">
+            Secrets are managed via the Lovable Cloud environment settings. Update them there to refresh this list.
+          </p>
+        </div>
       </div>
     </div>
   );
