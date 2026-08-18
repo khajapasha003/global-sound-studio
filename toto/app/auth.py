@@ -454,8 +454,9 @@ def _cli(argv: list[str]) -> int:
 
     if cmd == "create-admin":
         email = (argv[1] if len(argv) > 1 else input("Email: ")).strip()
+        pwd = argv[2] if len(argv) > 2 else _prompt_password()
         try:
-            uid = create_user(email, _prompt_password(), "admin")
+            uid = create_user(email, pwd, "admin")
         except ValueError as e:
             print(f"  {e}")
             return 1

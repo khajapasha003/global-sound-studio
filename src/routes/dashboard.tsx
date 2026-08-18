@@ -12,7 +12,10 @@ import {
   ChevronRight,
   Clock,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Youtube,
+  Play,
+  Instagram
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
@@ -203,22 +206,41 @@ function OverviewTab() {
 
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
-  const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled"];
+  const [selectedVideo, setSelectedVideo] = useState<any>(null);
+  const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"];
   const stageLabels: any = {
     planned: "Planned",
     images_done: "Images",
     clips_done: "Clips",
     awaiting_approval: "Review",
-    scheduled: "Scheduled"
+    scheduled: "Scheduled",
+    published: "Live"
   };
 
-  useEffect(() => {
+  const fetchVideos = () => {
     supabase
       .from("videos")
       .select("*, songs(topic)")
       .order("updated_at", { ascending: false })
       .then(({ data }) => setVideos(data || []));
+  };
+
+  useEffect(() => {
+    fetchVideos();
   }, []);
+
+  const handleApprove = async (id: any) => {
+    const { error } = await supabase
+      .from("videos")
+      .update({ stage: "approved" } as any)
+      .eq("id", id as any);
+    if (error) alert(error.message);
+    else {
+      alert("Video approved!");
+      setSelectedVideo(null);
+      fetchVideos();
+    }
+  };
   
   return (
     <div className="space-y-8">
@@ -227,7 +249,7 @@ function PipelineTab() {
       </div>
 
       <div className="flex gap-6 overflow-x-auto pb-6 min-h-[600px]">
-        {stages.map((stage) => {
+        {["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"].map((stage) => {
           const stageVideos = videos.filter(v => v.stage === stage);
           return (
             <div key={stage} className="min-w-[300px] flex flex-col gap-4">
@@ -238,10 +260,14 @@ function PipelineTab() {
               
               <div className="flex flex-col gap-4">
                 {stageVideos.map(video => (
-                  <div key={video.id} className="bg-white p-4 rounded-2xl shadow-sm border border-border hover:shadow-md transition-shadow cursor-pointer group">
+                  <div 
+                    key={video.id} 
+                    onClick={() => setSelectedVideo(video)}
+                    className="bg-white p-4 rounded-2xl shadow-sm border border-border hover:shadow-md transition-shadow cursor-pointer group"
+                  >
                     <div className="aspect-video bg-muted rounded-xl mb-4 overflow-hidden relative">
                       <div className="absolute inset-0 flex items-center justify-center opacity-20">
-                        <Video size={40} />
+                        {video.stage === "awaiting_approval" ? <Play size={40} /> : <Video size={40} />}
                       </div>
                       {video.thumb_path && (
                         <img src={video.thumb_path} alt="" className="absolute inset-0 w-full h-full object-cover" />
@@ -252,6 +278,18 @@ function PipelineTab() {
                       <span className="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded-md font-bold">{video.lang}</span>
                       <span className="text-[10px] text-muted-foreground font-medium">{new Date(video.updated_at).toLocaleDateString()}</span>
                     </div>
+                    {video.ig_status && (
+                      <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-pink-500">
+                        <Instagram size={12} />
+                        <span>IG: {video.ig_status}</span>
+                      </div>
+                    )}
+                    {video.youtube_id && (
+                      <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-red-600">
+                        <Youtube size={12} />
+                        <span>YT: {video.youtube_id}</span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -259,6 +297,47 @@ function PipelineTab() {
           );
         })}
       </div>
+
+      {selectedVideo && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 animate-in fade-in">
+          <div className="bg-white rounded-[2.5rem] p-8 max-w-3xl w-full shadow-2xl relative overflow-hidden">
+            <button 
+              onClick={() => setSelectedVideo(null)}
+              className="absolute top-6 right-6 p-2 rounded-full hover:bg-muted font-bold"
+            >✕</button>
+            
+            <h3 className="text-2xl font-black mb-6">{selectedVideo.songs?.topic} ({selectedVideo.lang})</h3>
+            
+            <div className="aspect-video bg-black rounded-3xl mb-8 overflow-hidden shadow-inner">
+              {selectedVideo.video_path ? (
+                <video src={selectedVideo.video_path} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
+                  <Video size={80} />
+                  <p className="mt-4 font-bold">Video not rendered yet</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-4">
+              {selectedVideo.stage === "awaiting_approval" && (
+                <button 
+                  onClick={() => handleApprove(selectedVideo.id)}
+                  className="flex-grow bg-primary text-white py-4 rounded-2xl font-black text-lg shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
+                >
+                  Approve Video
+                </button>
+              )}
+              <button 
+                onClick={() => setSelectedVideo(null)}
+                className="px-8 bg-muted py-4 rounded-2xl font-bold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
