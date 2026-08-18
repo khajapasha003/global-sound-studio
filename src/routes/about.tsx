@@ -2,6 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
 
 export const Route = createFileRoute("/about")({
+  head: () => ({
+    meta: [
+      { title: "Meet Toto & Mimi — Our Animated Friends" },
+      {
+        name: "description",
+        content:
+          "Meet Toto the curious kitten and Mimi the energetic bunny! Learn about our characters and the love that goes into every episode.",
+      },
+      { property: "og:title", content: "Meet Toto & Mimi — Our Animated Friends" },
+      {
+        property: "og:description",
+        content: "Discover the stories behind Toto and Mimi.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: About,
 });
 
@@ -15,7 +32,7 @@ function About() {
           
           <div className="space-y-16">
             <div className="flex flex-col md:row gap-12 items-center">
-              <div className="w-64 h-64 bg-primary rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl">Toto</div>
+              <div className="w-64 h-64 bg-primary rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl" role="img" aria-label="Illustration of Toto the Kitten">Toto</div>
               <div>
                 <h2 className="text-4xl font-bold mb-4 text-primary">Toto the Kitten</h2>
                 <p className="text-xl text-muted-foreground leading-relaxed">
@@ -26,7 +43,7 @@ function About() {
             </div>
 
             <div className="flex flex-col md:row-reverse gap-12 items-center">
-              <div className="w-64 h-64 bg-accent rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl">Mimi</div>
+              <div className="w-64 h-64 bg-accent rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl" role="img" aria-label="Illustration of Mimi the Bunny">Mimi</div>
               <div>
                 <h2 className="text-4xl font-bold mb-4 text-accent">Mimi</h2>
                 <p className="text-xl text-muted-foreground leading-relaxed">

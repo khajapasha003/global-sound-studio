@@ -3,6 +3,23 @@ import { Navigation, Footer } from "../components/Layout";
 import { ShieldCheck, Brain, Heart } from "lucide-react";
 
 export const Route = createFileRoute("/parents")({
+  head: () => ({
+    meta: [
+      { title: "Parent Resources — Safety & Learning with Toto & Mimi" },
+      {
+        name: "description",
+        content:
+          "Explore our commitment to child safety, AI disclosure, and educational standards. Resources for parents and educators.",
+      },
+      { property: "og:title", content: "Parent Resources — Safety & Learning with Toto & Mimi" },
+      {
+        property: "og:description",
+        content: "Information for parents about Toto & Mimi content.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Parents,
 });
 
@@ -16,7 +33,7 @@ function Parents() {
           
           <div className="bg-white p-12 rounded-[3rem] shadow-xl border border-border mb-12">
             <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">
-              <ShieldCheck className="text-ok text-green-500" size={32} />
+              <ShieldCheck className="text-ok text-green-500" size={32} aria-hidden="true" />
               Our Commitment to Safety
             </h2>
             <p className="text-lg text-muted-foreground mb-8 leading-relaxed">
@@ -27,7 +44,7 @@ function Parents() {
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
               <div className="p-6 bg-muted rounded-2xl">
-                <Brain className="text-primary mb-4" size={32} />
+                <Brain className="text-primary mb-4" size={32} aria-hidden="true" />
                 <h3 className="font-bold text-xl mb-2">AI Disclosure</h3>
                 <p className="text-muted-foreground">
                   We use AI-assisted tools to help create our animations and music, 
@@ -35,7 +52,7 @@ function Parents() {
                 </p>
               </div>
               <div className="p-6 bg-muted rounded-2xl">
-                <Heart className="text-accent mb-4" size={32} />
+                <Heart className="text-accent mb-4" size={32} aria-hidden="true" />
                 <h3 className="font-bold text-xl mb-2">No Ads for Kids</h3>
                 <p className="text-muted-foreground">
                   Our official channel is marked as "Made for Kids," meaning we follow 

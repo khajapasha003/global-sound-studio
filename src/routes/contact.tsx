@@ -3,6 +3,23 @@ import { Navigation, Footer } from "../components/Layout";
 import { Mail, MessageCircle } from "lucide-react";
 
 export const Route = createFileRoute("/contact")({
+  head: () => ({
+    meta: [
+      { title: "Contact Toto & Mimi — Let's Learn Together" },
+      {
+        name: "description",
+        content:
+          "Have feedback or collaboration ideas? Reach out to the Toto & Mimi team. We'd love to hear from you!",
+      },
+      { property: "og:title", content: "Contact Toto & Mimi — Let's Learn Together" },
+      {
+        property: "og:description",
+        content: "Get in touch with the team behind Toto & Mimi.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Contact,
 });
 
@@ -24,7 +41,7 @@ function Contact() {
               className="flex items-center gap-6 p-8 bg-white rounded-[2rem] shadow-lg border border-border hover:scale-105 transition-transform text-left group"
             >
               <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center text-white shadow-md">
-                <Mail size={32} />
+                <Mail size={32} aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-2xl font-bold group-hover:text-primary transition-colors">Email Us</h3>
@@ -34,7 +51,7 @@ function Contact() {
 
             <div className="flex items-center gap-6 p-8 bg-white rounded-[2rem] shadow-lg border border-border text-left">
               <div className="w-16 h-16 bg-accent rounded-2xl flex items-center justify-center text-white shadow-md">
-                <MessageCircle size={32} />
+                <MessageCircle size={32} aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-2xl font-bold">Social Media</h3>
