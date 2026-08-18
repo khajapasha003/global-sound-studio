@@ -12,6 +12,11 @@
     --ok:#3ddc97; --warn:#ffd166; --bad:#ef476f; --info:#4cc9f0;
     --radius:14px;
   }
+  .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:1000}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;max-width:800px;width:95%}
+  .modal-header{display:flex;justify-content:space-between;margin-bottom:15px}
+  .modal-body video{width:100%;border-radius:10px;background:#000}
+
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
        font:15px/1.5 "Segoe UI",Roboto,system-ui,sans-serif}
