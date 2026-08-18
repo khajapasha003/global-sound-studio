@@ -140,3 +140,16 @@ def log(message: str, level: str = "info", stage: str = "", lang: str = "", song
         "song_id": song_id,
         "message": message
     })
+
+def list_videos(lang: str = None, stage: str = None):
+    q = "/videos?select=*,songs(topic)"
+    if lang:
+        q += f"&lang=eq.{lang}"
+    if stage:
+        q += f"&stage=eq.{stage}"
+    q += "&order=id.desc"
+    return request("GET", q)
+
+def list_songs():
+    return request("GET", "/songs?order=id.desc")
+
