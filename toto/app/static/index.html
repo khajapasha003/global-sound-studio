@@ -85,7 +85,180 @@
 <section id="login">
   <form class="card" onsubmit="doLogin(event)">
     <div class="logo">Toto <span>&amp;</span> Mimi</div>
-    <p class="muted" style="margin:0 0 6px">'''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''\n                                        \n                                            \n                                            hi are you ready to work</p>
+    <p class="muted" style="margin:0 0 6px">'''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
+                                        
+                                            
+                                            Toto & Mimi — Lovable Build Blueprint
+
+Domain: totomimi.com · Source repo analyzed: TotoAndMimi/ (Python pipeline + local dashboard) + the MLA decision record
+
+1. What already exists (analysis)
+
+You have a working Python production engine, not a web app:
+
+Layer	What it does	Where
+Content pipeline	Claude → Suno (manual) → librosa timing → Leonardo images → Kling clips → FFmpeg assembly → Telegram approval → YouTube upload → Instagram	main.py, pipeline/*.py
+State	SQLite: songs → videos[lang] → shorts / ig_posts / video_stats / channel_stats / events	app/db.py, totomimi.db
+Control surface	FastAPI + a static dashboard, bound to 127.0.0.1 only	app/server.py
+Strategy	Decision record: stop building 4 separate channels, move to one channel + multi-language audio (MLA), gated rollout (Stage 0→4)	your uploaded doc
+
+This is solid engineering, but it has three structural gaps that a web app should fix:
+
+No public presence. totomimi.com currently points at nothing — there's no site for parents/viewers to land on.
+The dashboard only works on your own laptop. You can't check pipeline status, approve a video, or see stats from your phone.
+The 4-channel data model is already stale per your own decision record — §3 says the architecture is moving to one channel + N audio tracks, so any new app should be built around that, not around 4 parallel channels.
+2. The right shape: two apps, not one
+
+Don't try to make Lovable replace the Python engine — it can't run ffmpeg, hold long-lived OAuth tokens, or call Leonardo/Kling for minutes at a time inside a serverless function. Lovable's job is the web layer on top of the engine.
+
+┌─────────────────────────────┐        ┌──────────────────────────────┐
+│  totomimi.com                │        │  Your Python engine            │
+│  (public marketing site)     │        │  (unchanged — runs on your PC  │
+│  built in Lovable            │        │  or a small VPS/cron)          │
+└─────────────────────────────┘        │  main.py + pipeline/*          │
+                                        └──────────────┬────────────────┘
+┌─────────────────────────────┐                       │ writes stage/stats
+│  app.totomimi.com             │◄──────────────────────┘  via REST (service key)
+│  (Control Center — admin)     │
+│  built in Lovable + Supabase  │───────► Supabase Postgres (songs/videos/
+│  Auth-gated, mobile-friendly  │          shorts/stats/events — same shape
+└─────────────────────────────┘          as your existing db.py schema)
+App A — Public site (totomimi.com): parents/kids-facing. No login. Pure Lovable frontend.
+App B — Control Center (app.totomimi.com): your replacement for the local dashboard. Lovable frontend + Supabase (Postgres, Auth, Storage, Edge Functions).
+The Python engine keeps doing the heavy lifting (Claude, Leonardo, Kling, ffmpeg, YouTube OAuth upload). Instead of writing to local totomimi.db, it writes to Supabase — same table names, same columns you already designed in app/db.py, just hosted instead of local-file.
+
+This means almost none of your pipeline logic gets rewritten. You're changing the storage backend and adding a real front door.
+
+3. Data model (straight port of your existing schema)
+
+Your app/db.py schema is already correct for this — reuse it as-is in Supabase:
+
+sql
+songs(id, slug, topic, title, created_at, notes)
+videos(id, song_id, lang, stage, title, description, tags, job_dir,
+       video_path, thumb_path, duration_sec, youtube_id,
+       publish_at, published_at, error, updated_at)
+shorts(id, video_id, idx, path, youtube_id, publish_at)
+ig_posts(id, video_id, ig_media_id, permalink, status, error, posted_at)
+video_stats(id, video_id, day, views, likes, comments)
+channel_stats(id, lang, day, subscribers, total_views, video_count)
+events(id, ts, level, stage, lang, song_id, message)
+
+Add one new table for the MLA rollout tracking (turns your decision doc into a real feature instead of a markdown file no one reopens):
+
+sql
+mla_rollout(
+  id, stage int,               -- 0..4, matches your Sequence table
+  label text,                  -- "Render Magic Box", "8-10 more Telugu videos"...
+  gate_question text,          -- "Did 35% move?"
+  gate_metric numeric,         -- the actual number once measured
+  gate_passed boolean,
+  notes text,
+  updated_at timestamptz
+)
+
+videos.lang stays as-is for now (still tracks which language a piece of content was made for), but once MLA ships, a video row represents one upload with N audio tracks, so you'll add:
+
+sql
+audio_tracks(id, video_id, lang, status, drift_check_passed boolean, notes)
+
+Don't build this table yet — your own doc says Phase 2 in the sequence, after Stage 0/1 gates pass. Flag it as future schema, not v1.
+
+Row-Level Security: single-admin app, so the simplest policy is "authenticated users can read/write everything, anonymous can read nothing." No need for granular RLS until you add a second person.
+
+4. Control Center (app.totomimi.com) — page by page
+
+This is a direct evolution of your existing /api/* endpoints into real pages.
+
+4.1 Login
+
+Supabase email/password (or magic link). Just you for now — one user, no signup flow exposed publicly.
+
+4.2 Overview (home)
+
+Mirrors GET /api/overview:
+
+Header tiles: total songs, total videos, published count, "needs you" count (failed / awaiting_approval / song_pending)
+Subscriber + total views summed across channels
+Stage funnel — a horizontal bar showing how many videos sit at each of the 12 stages (planned → song_pending → song_ready → timed → images_done → clips_done → assembled → awaiting_approval → approved → scheduled → published / failed)
+Per-channel tiles (Telugu/English/Tamil/Hindi today; collapses to one card once MLA lands)
+4.3 Pipeline board
+
+Kanban-style, one column per stage, one card per video (topic + language + thumbnail once available). This replaces you scrolling logs to figure out "what's stuck." Click a card → video detail drawer.
+
+4.4 Approval queue
+
+Filtered view of stage = awaiting_approval. Shows thumbnail, final video link (Supabase Storage or wherever it's hosted), title/description/tags. Approve / Reject buttons write stage — same action Telegram currently performs. This becomes your second approval surface (mobile-friendly, not just Telegram).
+
+4.5 Calendar
+
+Mirrors GET /api/calendar — everything with publish_at set but not yet published_at, soonest first. Simple list or month view.
+
+4.6 Video detail page
+
+Per video: title, description, tags, duration, stage history (from events), a small views/likes/comments sparkline (video_stats), YouTube link once published, Instagram post status.
+
+4.7 Channels / Analytics
+
+Per language: subscriber growth line chart (channel_series), total views, video count, top-performing videos table (GET /api/top). This is the page that answers your decision doc's Stage-2 gate question: "Is non-primary-language watch time material?" — once MLA ships and you're tracking per-audio-track watch time, this is where that number lives.
+
+4.8 New production
+
+Form: topic, title, language checkboxes → creates a songs row + one videos row per language (mirrors POST /api/songs). Keep this even after MLA — you'll still "plan" content here, just fan out to audio tracks instead of channels later.
+
+4.9 System health
+
+Read-only status grid: is Claude/Leonardo/Kling/Telegram/Instagram/YouTube configured, per channel authorized. Never show actual key values in the frontend — the Python engine already computes this (GET /api/health logic) and just needs to push a boolean status row, not the secret itself.
+
+4.10 MLA rollout tracker (new — ties directly to your decision doc)
+
+Five rows, one per stage in your Sequence table (§6 of the doc): Stage 0 Render/retention, Stage 1 volume test, Stage 2 MLA, Stage 3 Instagram, Stage 4 separate channels. Each row shows the gate question and a field to record the real number once measured, with a locked/unlocked indicator for the next stage. This directly enforces the discipline your own doc argues for — "every gate is a number, not a feeling" — instead of it living only in a markdown file.
+
+5. Public site (totomimi.com) — page by page
+Home — Toto & Mimi branding, hero, "Watch on YouTube" buttons per channel/language
+Watch — embedded YouTube channel feeds / playlists per language (or per audio track once MLA ships — same page, no rebuild needed)
+For Parents — short note on what the show is, made-for-kids/AI-disclosure transparency (nice trust signal given your README already cares about this)
+About — Toto & Mimi character intro
+Contact — totomimi.official@gmail.com (from your config.py)
+
+No auth, no Supabase writes needed here — static content, can ship in day one independent of everything else.
+
+6. How the Python engine talks to Supabase
+
+Your app/db.py functions (create_song, set_stage, update_video, record_video_stats, record_channel_stats, log) are already a clean abstraction layer. The only change needed:
+
+Add a Supabase-backed implementation behind the same function signatures, using the Supabase REST API with a service-role key (kept in .env, same pattern as your other secrets — never in the frontend).
+Swap it in behind a config flag, e.g. STORAGE_BACKEND=supabase vs sqlite, so you can keep local sqlite for offline dev and point at Supabase for the real thing.
+YouTube stats sync (app/youtube_stats.py) stays a Python cron job on your machine/VPS — it holds OAuth tokens and should never move into a Lovable Edge Function. It just writes results into channel_stats / video_stats in Supabase instead of local sqlite.
+Video files: Instagram's API already requires a public https URL per your README (app/instagram.py). Supabase Storage solves two problems at once — it gives you that public URL and becomes what the Control Center's video-preview player points to. Worth wiring in regardless of the web app.
+7. Build sequence (respecting your own "gate 0" discipline)
+
+Your decision doc says: finish Magic Box, measure retention, don't build ahead of the data. Same logic applies here — the app shouldn't get ahead of what the pipeline actually needs yet.
+
+Phase	Build	Depends on
+1	Public site only (totomimi.com) — static, no backend	Nothing. Ship this week.
+2	Supabase project: schema (§3), Auth, one admin user, Storage bucket for videos/thumbnails	Nothing
+3	Control Center — read-only: Overview, Pipeline board, Calendar, Analytics, System health	Phase 2 + Python engine pointed at Supabase (§6)
+4	Control Center — write actions: New production form, Approve/Reject, Schedule	Phase 3 working end-to-end
+5	MLA rollout tracker page + mla_rollout table	Only once your Stage-0 retention number exists — same gate your doc already defines
+later	audio_tracks table, per-track analytics	Only once MLA (Stage 2) actually starts
+8. First prompts to paste into Lovable
+
+Phase 1 (public site), first prompt:
+
+Build a public marketing site for "Toto & Mimi," an animated kids' YouTube channel for ages 3–5. Pages: Home (hero with the show's branding, buttons linking to YouTube channels per language: Telugu, English, Tamil, Hindi), Watch (embedded YouTube playlists), For Parents (short trust/transparency note, mentions AI-assisted content disclosure), About (Toto the orange kitten in a blue kurta, Mimi the girl in a pink bunny hood), Contact. Warm, playful, colorful, Pixar-style illustrated feel. No login, no backend needed yet.
+
+Phase 2–3 (Control Center), first prompt:
+
+Build an authenticated admin dashboard called "Toto & Mimi Control Center." Use Supabase for auth (single admin, email/password) and Postgres for data. Tables: songs, videos, shorts, ig_posts, video_stats, channel_stats, events (schema below). Home page shows header tiles (total songs, total videos, published, needs-attention count, total subscribers, total views) and a stage funnel chart across 12 pipeline stages. [paste the SQL from §3]
+
+Build these as separate Lovable projects (or at least separate routes/deploys) — the public site has zero reason to carry Supabase auth weight, and you don't want the admin panel accidentally crawlable/public.
+
+9. Open questions to settle before Phase 3–4
+MLA eligibility — your own doc flags this as unverified (§2.2: tied to monetized/YPP status). Confirm in Studio before the mla_rollout table means anything.
+Who else needs access to the Control Center? Single admin keeps Supabase RLS trivial; more than one person changes the auth design.
+Where do final videos live? Supabase Storage (simplest, same platform) vs. an existing host — this decides both the Instagram public-URL requirement and the video-preview player in the Approval queue.
+Custom domain routing — Lovable supports connecting a custom domain per project; you'll point totomimi.com at the public site project and app.totomimi.com (subdomain) at the Control Center project separately.</p>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" required />
     <label for="password">Password</label>
