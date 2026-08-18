@@ -227,10 +227,10 @@ function PipelineTab() {
     fetchVideos();
   }, []);
 
-  const handleApprove = async (id: number) => {
+  const handleApprove = async (id: string | number) => {
     const { error } = await supabase
       .from("videos")
-      .update({ stage: "approved" })
+      .update({ stage: "approved" } as any)
       .eq("id", id);
     if (error) alert(error.message);
     else {
