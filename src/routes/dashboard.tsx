@@ -13,6 +13,7 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
+  Youtube,
   Play,
   Instagram
 } from "lucide-react";
@@ -206,13 +207,14 @@ function OverviewTab() {
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
   const [selectedVideo, setSelectedVideo] = useState<any>(null);
-  const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled"];
+  const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"];
   const stageLabels: any = {
     planned: "Planned",
     images_done: "Images",
     clips_done: "Clips",
     awaiting_approval: "Review",
-    scheduled: "Scheduled"
+    scheduled: "Scheduled",
+    published: "Live"
   };
 
   const fetchVideos = () => {
@@ -247,7 +249,7 @@ function PipelineTab() {
       </div>
 
       <div className="flex gap-6 overflow-x-auto pb-6 min-h-[600px]">
-        {stages.map((stage) => {
+        {["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"].map((stage) => {
           const stageVideos = videos.filter(v => v.stage === stage);
           return (
             <div key={stage} className="min-w-[300px] flex flex-col gap-4">
@@ -280,6 +282,12 @@ function PipelineTab() {
                       <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-pink-500">
                         <Instagram size={12} />
                         <span>IG: {video.ig_status}</span>
+                      </div>
+                    )}
+                    {video.youtube_id && (
+                      <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-red-600">
+                        <Youtube size={12} />
+                        <span>YT: {video.youtube_id}</span>
                       </div>
                     )}
                   </div>
