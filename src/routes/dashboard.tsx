@@ -478,7 +478,7 @@ function MLARolloutTab() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const { error } = await supabase.from("mla_rollout").insert([{
-      song_id: parseInt(newRollout.song_id),
+      song_id: newRollout.song_id,
       stage: newRollout.stage,
       retention_score: parseFloat(newRollout.retention_score),
       notes: newRollout.notes
