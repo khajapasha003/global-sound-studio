@@ -23,7 +23,7 @@ export const Route = createFileRoute("/dashboard")({
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       throw redirect({
-        to: "/",
+        to: "/auth",
         search: {
           redirect: location.href,
         },
@@ -41,12 +41,17 @@ function Dashboard() {
     supabase.auth.getUser().then(({ data: { user } }) => {
       setUser(user);
     });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session) window.location.href = "/auth";
+    });
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    window.location.href = "/";
+    window.location.href = "/auth";
   };
+
 
   const tabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
