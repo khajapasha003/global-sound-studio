@@ -329,7 +329,64 @@ def api_health(user: dict = Depends(auth.require_user)):
     }
 
 
+# ── production / mla (any signed-in user) ──────────────────────────────────
+@app.get("/api/songs")
+def api_list_songs(user: dict = Depends(auth.require_user)):
+    return db.list_songs()
+
+
+@app.get("/api/videos/{video_id}")
+def api_get_video(video_id: int, user: dict = Depends(auth.require_user)):
+    v = db.get_video(video_id)
+    if not v:
+        raise HTTPException(404, f"No video {video_id}")
+    return v
+
+
+@app.get("/api/mla_rollout")
+def api_list_mla(user: dict = Depends(auth.require_user)):
+    # Check if we are in Supabase mode
+    if os.environ.get("STORAGE_BACKEND") == "supabase":
+        from app.supabase_db import request
+        return request("GET", "/mla_rollout?select=*,songs(topic)&order=created_at.desc")
+    # For local SQLite, we'd need to add the table, but the user is primarily on Supabase now
+    return []
+
+
+class MLABody(BaseModel):
+    song_id: str | int
+    stage: int
+    retention_score: float
+    notes: str = ""
+
+
+@app.post("/api/mla_rollout")
+def api_create_mla(body: MLABody, user: dict = Depends(auth.require_user)):
+    if os.environ.get("STORAGE_BACKEND") == "supabase":
+        from app.supabase_db import request
+        request("POST", "/mla_rollout", data={
+            "song_id": body.song_id,
+            "stage": body.stage,
+            "retention_score": body.retention_score,
+            "notes": body.notes
+        })
+        return {"ok": True}
+    return {"ok": False, "error": "Only supported in cloud mode"}
+
+
+@app.get("/api/media/{path:path}")
+def api_serve_media(path: str, user: dict = Depends(auth.require_user)):
+    """Serve local files from OUTPUT directory for preview."""
+    safe_path = (OUTPUT / path).resolve()
+    if not str(safe_path).startswith(str(OUTPUT.resolve())):
+        raise HTTPException(403, "Access denied")
+    if not safe_path.exists():
+        raise HTTPException(404, "File not found")
+    return FileResponse(safe_path)
+
+
 # ── write endpoints (admin only) ────────────────────────────────────────────
+
 
 class NewSong(BaseModel):
     topic: str = Field(min_length=3, max_length=200)
