@@ -1,24 +1,123 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Navigation, Footer } from "../components/Layout";
+import { Youtube, Play, Star, Sparkles } from "lucide-react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const channels = [
+    { name: "English", lang: "en", color: "bg-blue-500" },
+    { name: "తెలుగు (Telugu)", lang: "te", color: "bg-orange-500" },
+    { name: "हिंदी (Hindi)", lang: "hi", color: "bg-red-500" },
+    { name: "தமிழ் (Tamil)", lang: "ta", color: "bg-green-500" },
+  ];
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="flex flex-col min-h-screen bg-background">
+      <Navigation />
+      
+      <main className="flex-grow">
+        {/* Hero Section */}
+        <section className="relative overflow-hidden pt-20 pb-32 px-4">
+          <div className="max-w-7xl mx-auto text-center relative z-10">
+            <div className="inline-flex items-center gap-2 bg-white/50 backdrop-blur-sm px-4 py-2 rounded-full border border-primary/20 mb-8 animate-bounce">
+              <Star className="text-primary fill-primary" size={20} />
+              <span className="font-bold text-primary">New Adventures Every Week!</span>
+            </div>
+            
+            <h1 className="text-6xl md:text-8xl font-black tracking-tight mb-6 leading-tight">
+              Play, Sing & <br />
+              <span className="text-primary">Learn with Toto!</span>
+            </h1>
+            
+            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12">
+              Join Toto the orange kitten and Mimi in their magical world of songs, 
+              learning, and endless fun designed for kids ages 3-5.
+            </p>
+            
+            <div className="flex flex-wrap justify-center gap-6">
+              <button className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
+                <Play className="fill-white" size={24} />
+                Watch Now
+              </button>
+              <button className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
+                Meet the Team
+              </button>
+            </div>
+          </div>
+          
+          {/* Decorative shapes */}
+          <div className="absolute top-20 -left-20 w-64 h-64 bg-primary/10 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute bottom-10 -right-20 w-80 h-80 bg-accent/10 rounded-full blur-3xl animate-pulse" />
+        </section>
+
+        {/* Channel Selection */}
+        <section className="py-24 bg-white px-4">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center mb-16">
+              <h2 className="text-4xl md:text-5xl font-black mb-4">Choose Your Language</h2>
+              <p className="text-xl text-muted-foreground">Toto & Mimi speak many languages! Pick one to start watching.</p>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+              {channels.map((ch) => (
+                <a 
+                  key={ch.lang}
+                  href="#"
+                  className="group relative bg-muted rounded-3xl p-8 text-center hover:scale-105 transition-all border-4 border-transparent hover:border-primary/20 shadow-sm hover:shadow-xl"
+                >
+                  <div className={`w-20 h-20 ${ch.color} rounded-2xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:rotate-12 transition-transform`}>
+                    <Youtube className="text-white" size={40} />
+                  </div>
+                  <h3 className="text-2xl font-bold mb-2">{ch.name}</h3>
+                  <p className="text-muted-foreground font-medium uppercase tracking-wider text-sm">Official Channel</p>
+                  
+                  <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Sparkles className="text-primary" />
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Feature Section */}
+        <section className="py-24 px-4 bg-background">
+          <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
+            <div className="bg-primary/20 aspect-video rounded-[3rem] shadow-inner flex items-center justify-center border-8 border-white overflow-hidden">
+               <div className="text-center p-12">
+                  <Play size={80} className="text-primary mx-auto mb-4 opacity-50" />
+                  <p className="text-primary font-bold text-xl uppercase tracking-widest">Latest Video Preview</p>
+               </div>
+            </div>
+            <div>
+              <h2 className="text-4xl md:text-5xl font-black mb-6 leading-tight">
+                Safe & Educational <br />
+                <span className="text-accent">Made with Love</span>
+              </h2>
+              <ul className="space-y-6">
+                {[
+                  "Phonics & Language Learning",
+                  "Numbers & Early Math",
+                  "Healthy Habits & Routines",
+                  "Emotional Intelligence"
+                ].map((item, i) => (
+                  <li key={i} className="flex items-center gap-4 text-xl font-bold">
+                    <div className="w-10 h-10 bg-accent rounded-full flex items-center justify-center text-white">
+                      <Star size={20} fill="currentColor" />
+                    </div>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
     </div>
   );
 }
