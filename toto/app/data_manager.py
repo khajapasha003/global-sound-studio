@@ -26,3 +26,10 @@ def record_channel_stats(lang: str, subscribers: int, total_views: int, video_co
 
 def log(message: str, level: str = "info", stage: str = "", lang: str = "", song_id: str = None):
     return get_backend().log(message, level, stage, lang, song_id)
+
+def list_videos(lang: str = None, stage: str = None):
+    return get_backend().list_videos(lang=lang, stage=stage)
+
+def now():
+    return db.now()
+
