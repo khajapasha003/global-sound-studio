@@ -34,7 +34,7 @@ function Watch() {
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="bg-white p-4 rounded-[2rem] shadow-lg border border-border">
                 <div className="aspect-video bg-muted rounded-2xl flex items-center justify-center mb-4">
-                   <Play size={48} className="text-primary opacity-20" />
+                   <Play size={48} className="text-primary opacity-20" aria-hidden="true" />
                 </div>
                 <h3 className="text-2xl font-bold px-2">Fun Learning Song #{i}</h3>
               </div>

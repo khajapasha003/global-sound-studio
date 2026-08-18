@@ -65,7 +65,7 @@ function Index() {
         <section className="relative overflow-hidden pt-20 pb-32 px-4">
           <div className="max-w-7xl mx-auto text-center relative z-10">
             <div className="inline-flex items-center gap-2 bg-white/50 backdrop-blur-sm px-4 py-2 rounded-full border border-primary/20 mb-8 animate-bounce">
-              <Star className="text-primary fill-primary" size={20} />
+              <Star className="text-primary fill-primary" size={20} aria-hidden="true" />
               <span className="font-bold text-primary">New Adventures Every Week!</span>
             </div>
             
@@ -81,7 +81,7 @@ function Index() {
             
             <div className="flex flex-wrap justify-center gap-6">
               <button aria-label="Watch latest videos" className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
-                <Play className="fill-white" size={24} />
+                <Play className="fill-white" size={24} aria-hidden="true" />
                 Watch Now
               </button>
               <button aria-label="Meet the characters" className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
@@ -113,13 +113,13 @@ function Index() {
                   className="group relative bg-muted rounded-3xl p-8 text-center hover:scale-105 transition-all border-4 border-transparent hover:border-primary/20 shadow-sm hover:shadow-xl"
                 >
                   <div className={`w-20 h-20 ${ch.color} rounded-2xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:rotate-12 transition-transform`}>
-                    <Youtube className="text-white" size={40} />
+                    <Youtube className="text-white" size={40} aria-hidden="true" />
                   </div>
                   <h3 className="text-2xl font-bold mb-2">{ch.name}</h3>
                   <p className="text-muted-foreground font-medium uppercase tracking-wider text-sm">Official Channel</p>
                   
                   <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Sparkles className="text-primary" />
+                    <Sparkles className="text-primary" aria-hidden="true" />
                   </div>
                 </a>
               ))}
@@ -132,7 +132,7 @@ function Index() {
           <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
             <div className="bg-primary/20 aspect-video rounded-[3rem] shadow-inner flex items-center justify-center border-8 border-white overflow-hidden">
                <div className="text-center p-12">
-                  <Play size={80} className="text-primary mx-auto mb-4 opacity-50" />
+                  <Play size={80} className="text-primary mx-auto mb-4 opacity-50" aria-hidden="true" />
                   <p className="text-primary font-bold text-xl uppercase tracking-widest">Latest Video Preview</p>
                </div>
             </div>
@@ -150,7 +150,7 @@ function Index() {
                 ].map((item, i) => (
                   <li key={i} className="flex items-center gap-4 text-xl font-bold">
                     <div className="w-10 h-10 bg-accent rounded-full flex items-center justify-center text-white">
-                      <Star size={20} fill="currentColor" />
+                      <Star size={20} fill="currentColor" aria-hidden="true" />
                     </div>
                     {item}
                   </li>

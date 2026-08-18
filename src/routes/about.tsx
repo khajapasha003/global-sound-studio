@@ -32,7 +32,7 @@ function About() {
           
           <div className="space-y-16">
             <div className="flex flex-col md:row gap-12 items-center">
-              <div className="w-64 h-64 bg-primary rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl">Toto</div>
+              <div className="w-64 h-64 bg-primary rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl" role="img" aria-label="Illustration of Toto the Kitten">Toto</div>
               <div>
                 <h2 className="text-4xl font-bold mb-4 text-primary">Toto the Kitten</h2>
                 <p className="text-xl text-muted-foreground leading-relaxed">
@@ -43,7 +43,7 @@ function About() {
             </div>
 
             <div className="flex flex-col md:row-reverse gap-12 items-center">
-              <div className="w-64 h-64 bg-accent rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl">Mimi</div>
+              <div className="w-64 h-64 bg-accent rounded-full shrink-0 flex items-center justify-center text-white text-6xl font-black shadow-xl" role="img" aria-label="Illustration of Mimi the Bunny">Mimi</div>
               <div>
                 <h2 className="text-4xl font-bold mb-4 text-accent">Mimi</h2>
                 <p className="text-xl text-muted-foreground leading-relaxed">
