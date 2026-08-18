@@ -230,6 +230,8 @@ def publish_reel(lang: str, video_url: str, caption: str,
 
 def _record(video_id: int, media_id, permalink: str, status: str,
             error: str, db_path=None):
+    from app import data_manager
+    data_manager.update_video(video_id, ig_status=status, error=error if status == "failed" else "")
     with db.connect(db_path) as c:
         c.execute(
             "INSERT INTO ig_posts (video_id, ig_media_id, permalink, status, "

@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS videos (
     publish_at     TEXT,
     published_at   TEXT,
     error          TEXT    NOT NULL DEFAULT '',
+    ig_status      TEXT    NOT NULL DEFAULT 'pending',
     updated_at     TEXT    NOT NULL,
     UNIQUE (song_id, lang)
 );
@@ -243,7 +244,7 @@ def update_video(video_id: int, path=None, **fields):
     """Update whitelisted columns only - never interpolate caller keys into SQL."""
     allowed = {"title", "description", "tags", "job_dir", "video_path",
                "thumb_path", "duration_sec", "youtube_id", "publish_at",
-               "published_at", "error"}
+               "published_at", "error", "ig_status"}
     bad = set(fields) - allowed
     if bad:
         raise KeyError(f"Not updatable: {sorted(bad)}")
