@@ -212,7 +212,9 @@ const TABS = [
   ["assets",      "Assets",      viewAssets,     false],
   ["health",      "Health",      viewHealth,     false],
   ["settings",    "Settings",    viewSettings,   false],
+  ["mla",         "MLA Rollout", viewMLA,        false],
   ["audit",       "Audit Log",   viewAudit,      false],
+
 ];
 function visibleTabs(){ return TABS.filter(t => !t[3] || ME.role === "admin"); }
 function currentTab(){
