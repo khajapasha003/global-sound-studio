@@ -84,6 +84,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Join Toto the orange kitten and Mimi in their fun animated adventures! Learning, songs, and laughter for ages 3-5." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "robots", content: "index, follow" },
+      { name: "canonical", content: "https://totomimi.com" },
     ],
     links: [
       {

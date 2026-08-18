@@ -3,6 +3,23 @@ import { Navigation, Footer } from "../components/Layout";
 import { Mail, MessageCircle } from "lucide-react";
 
 export const Route = createFileRoute("/contact")({
+  head: () => ({
+    meta: [
+      { title: "Contact Toto & Mimi — Let's Learn Together" },
+      {
+        name: "description",
+        content:
+          "Have feedback or collaboration ideas? Reach out to the Toto & Mimi team. We'd love to hear from you!",
+      },
+      { property: "og:title", content: "Contact Toto & Mimi — Let's Learn Together" },
+      {
+        property: "og:description",
+        content: "Get in touch with the team behind Toto & Mimi.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Contact,
 });
 

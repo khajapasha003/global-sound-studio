@@ -3,6 +3,23 @@ import { Navigation, Footer } from "../components/Layout";
 import { Play } from "lucide-react";
 
 export const Route = createFileRoute("/watch")({
+  head: () => ({
+    meta: [
+      { title: "Watch Toto & Mimi — Learning Songs & Adventures" },
+      {
+        name: "description",
+        content:
+          "Watch the latest animated adventures and educational songs from Toto & Mimi. Perfect for preschoolers!",
+      },
+      { property: "og:title", content: "Watch Toto & Mimi — Learning Songs & Adventures" },
+      {
+        property: "og:description",
+        content: "Sing along with Toto & Mimi's favorite learning songs.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Watch,
 });
 

@@ -3,6 +3,23 @@ import { Navigation, Footer } from "../components/Layout";
 import { ShieldCheck, Brain, Heart } from "lucide-react";
 
 export const Route = createFileRoute("/parents")({
+  head: () => ({
+    meta: [
+      { title: "Parent Resources — Safety & Learning with Toto & Mimi" },
+      {
+        name: "description",
+        content:
+          "Explore our commitment to child safety, AI disclosure, and educational standards. Resources for parents and educators.",
+      },
+      { property: "og:title", content: "Parent Resources — Safety & Learning with Toto & Mimi" },
+      {
+        property: "og:description",
+        content: "Information for parents about Toto & Mimi content.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Parents,
 });
 

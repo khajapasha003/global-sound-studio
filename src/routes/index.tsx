@@ -3,8 +3,49 @@ import { Navigation, Footer } from "../components/Layout";
 import { Youtube, Play, Star, Sparkles } from "lucide-react";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Toto & Mimi — Fun Animated Learning for Kids" },
+      {
+        name: "description",
+        content:
+          "Join Toto the orange kitten and Mimi in their magical world of learning songs and adventures! Educational content designed for kids ages 3-5.",
+      },
+      { property: "og:title", content: "Toto & Mimi — Fun Animated Learning for Kids" },
+      {
+        property: "og:description",
+        content: "Join Toto & Mimi's magical world of learning and songs!",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
+
+function OrganizationJsonLd() {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "Toto & Mimi",
+    "url": "https://totomimi.com",
+    "logo": "https://totomimi.com/logo.png",
+    "description": "Fun animated learning for kids ages 3-5.",
+    "sameAs": [
+      "https://www.youtube.com/@TotoAndMimiEnglish",
+      "https://www.youtube.com/@TotoAndMimiTelugu",
+      "https://www.youtube.com/@TotoAndMimiHindi",
+      "https://www.youtube.com/@TotoAndMimiTamil"
+    ]
+  };
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+    />
+  );
+}
 
 function Index() {
   const channels = [
@@ -16,6 +57,7 @@ function Index() {
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
+      <OrganizationJsonLd />
       <Navigation />
       
       <main className="flex-grow">
@@ -38,11 +80,11 @@ function Index() {
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
-              <button className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
+              <button aria-label="Watch latest videos" className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
                 <Play className="fill-white" size={24} />
                 Watch Now
               </button>
-              <button className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
+              <button aria-label="Meet the characters" className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
                 Meet the Team
               </button>
             </div>
