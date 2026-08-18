@@ -258,6 +258,7 @@ export type Database = {
           duration_sec: number
           error: string
           id: string
+          ig_status: string
           job_dir: string
           lang: string
           publish_at: string | null
@@ -276,6 +277,7 @@ export type Database = {
           duration_sec?: number
           error?: string
           id?: string
+          ig_status?: string
           job_dir?: string
           lang: string
           publish_at?: string | null
@@ -294,6 +296,7 @@ export type Database = {
           duration_sec?: number
           error?: string
           id?: string
+          ig_status?: string
           job_dir?: string
           lang?: string
           publish_at?: string | null
