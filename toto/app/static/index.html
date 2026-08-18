@@ -481,6 +481,30 @@ async function revokeOthers(){
   await api("/api/auth/sessions/revoke-others", {method:"POST"}); render();
 }
 
+async function viewMLA(){
+  const [r, s] = await Promise.all([api("/api/mla_rollout"), api("/api/songs")]);
+  return `<div class="panel"><h3>MLA Rollout Tracker</h3>
+    <p class="muted">Record retention scores and unlock rollout stages.</p>
+    <div class="row">
+      <div><label>Song</label><select id="mlaSong">${s.map(i=>`<option value="${i.id}">${esc(i.topic)}</option>`).join("")}</select></div>
+      <div><label>Stage</label><select id="mlaStage"><option value="0">Stage 0 (Retention)</option><option value="1">Stage 1 (Rollout)</option></select></div>
+      <div><label>Retention %</label><input id="mlaScore" type="number" step="0.1" /></div>
+      <div class="fit"><button onclick="saveMLA()">Record</button></div>
+    </div>
+    <div style="margin-top:16px">
+      ${table([["When",r=>when(r.created_at)],["Song",r=>esc(r.topic||"—")],["Stage",r=>"Stage "+r.stage],["Retention",r=>r.retention_score+"%"],["Notes",r=>esc(r.notes)]], r)}
+    </div>
+  </div>`;
+}
+async function saveMLA(){
+  try{
+    await api("/api/mla_rollout", {method:"POST", body:JSON.stringify({
+      song_id: el("mlaSong").value, stage: parseInt(el("mlaStage").value),
+      retention_score: parseFloat(el("mlaScore").value)})});
+    render();
+  }catch(e){ alert(e.message); }
+}
+
 async function viewAudit(){
   const rows = await api("/api/audit?limit=200");
   return `<div class="panel"><h3>Who did what</h3>
@@ -488,6 +512,7 @@ async function viewAudit(){
     ${table([["When",r=>when(r.ts)],["Level",r=>esc(r.level)],["Area",r=>esc(r.stage||"—")],
       ["Message",r=>esc(r.message)]], rows)}</div>`;
 }
+
 
 /* ── boot ───────────────────────────────────────────────────────────────── */
 (async function boot(){
