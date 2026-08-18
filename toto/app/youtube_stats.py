@@ -71,11 +71,8 @@ def sync_videos(lang: str) -> dict:
     if not token_path_for(lang).exists():
         return {"lang": lang, "error": "not authorised - no token file yet"}
 
-    # Note: list_videos is not in data_manager yet.
-    # We should add it to data_manager or use a query.
-    # For now, we'll assume the sync script runs where it can see the data.
-    from .db import list_videos
-    videos = [v for v in list_videos(lang=lang) if v["youtube_id"]]
+    # Note: list_videos is in data_manager.
+    videos = [v for v in db.list_videos(lang=lang) if v.get("youtube_id")]
     if not videos:
         return {"lang": lang, "updated": 0, "note": "no published videos yet"}
 
@@ -142,9 +139,8 @@ def mark_published() -> int:
     """
     moved = 0
     now = dt.datetime.now(dt.timezone.utc)
-    from .db import list_videos
-    for v in list_videos(stage="scheduled"):
-        if not v["publish_at"]:
+    for v in db.list_videos(stage="scheduled"):
+        if not v.get("publish_at"):
             continue
         try:
             when = dt.datetime.fromisoformat(v["publish_at"])
@@ -159,3 +155,4 @@ def mark_published() -> int:
             db.update_video(v["id"], published_at=when.isoformat())
             moved += 1
     return moved
+
