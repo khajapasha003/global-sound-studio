@@ -1280,7 +1280,7 @@ function AuditLogTab() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await fetch("http://localhost:8000/api/audit/export");
+      const res = await fetch(`${API_HOST}/api/audit/export`);
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
