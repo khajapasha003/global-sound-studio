@@ -199,8 +199,21 @@ function AuthPage() {
                       placeholder="••••••••"
                       autoComplete="current-password"
                     />
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        id="rememberMe"
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                      />
+                      <label htmlFor="rememberMe" className="text-xs font-semibold text-muted-foreground cursor-pointer select-none">
+                        Remember this device for 30 days
+                      </label>
+                    </div>
                   </>
                 )}
+
 
                 {mode === "otp" && (
                   <Field
