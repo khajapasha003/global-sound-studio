@@ -149,6 +149,12 @@ CREATE TABLE IF NOT EXISTS health_checks (
     latency_ms  INTEGER,
     error       TEXT
 );
+
+CREATE TABLE IF NOT EXISTS config (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 """
 
 def now() -> str:
