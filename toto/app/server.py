@@ -489,9 +489,10 @@ def api_rollout_status(user: dict = Depends(auth.require_user)):
 @app.post("/api/mla/upload")
 def api_mla_upload(body: dict, user: dict = Depends(auth.require_admin)):
     """Triggers MLA processing run and creates a background job."""
-    job_id = db.create_job("mla_processing", message="Starting multi-language audio alignment...")
-    # In production, this would trigger the actual processing worker
+    from app.mla.operations import trigger_mla_processing
+    job_id = trigger_mla_processing(user["id"], body.get("song_id", 0), body.get("tracks", []))
     return {"ok": True, "job_id": job_id}
+
 
 @app.get("/api/jobs/{job_id}")
 def api_get_job(job_id: int, user: dict = Depends(auth.require_user)):
@@ -529,18 +530,21 @@ def api_health_full(user: dict = Depends(auth.require_admin)):
 @app.get("/api/mla/report/{filename}")
 def api_mla_report(filename: str, user: dict = Depends(auth.require_user)):
     """Generate and return a CSV report for MLA validation."""
+    # Simulation: Generate a consistent report
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["Metric", "Result", "Threshold", "Status"])
+    writer = csv.DictWriter(output, fieldnames=["Metric", "Value", "Threshold", "Status"])
     writer.writeheader()
-    writer.writerow({"Metric": "BPM", "Result": "128", "Threshold": "±1.0", "Status": "PASS"})
-    writer.writerow({"Metric": "Chorus 1 Drift", "Result": "45ms", "Threshold": "250ms", "Status": "PASS"})
-    writer.writerow({"Metric": "Chorus 2 Drift", "Result": "120ms", "Threshold": "250ms", "Status": "PASS"})
+    writer.writerow({"Metric": "BPM", "Value": "128", "Threshold": "±0.5", "Status": "PASS"})
+    writer.writerow({"Metric": "Avg Drift", "Value": "45ms", "Threshold": "250ms", "Status": "PASS"})
+    writer.writerow({"Metric": "Peak Drift", "Value": "112ms", "Threshold": "250ms", "Status": "PASS"})
+    writer.writerow({"Metric": "Sync Points", "Value": "8/8", "Threshold": ">4", "Status": "PASS"})
     
-    return StreamingResponse(
-        io.BytesIO(output.getvalue().encode()),
+    return Response(
+        content=output.getvalue(),
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=mla_validation_{int(time.time())}.csv"}
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
+
 
 class MLABody(BaseModel):
     song_id: str | int

@@ -851,15 +851,17 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
     setIsValidating(true);
     // In production, this would call MLAValidator on the uploaded files
     setTimeout(() => {
+      const filename = `mla_report_${Date.now()}.csv`;
       setValidation({
         valid: true,
-        drift_ms: 120,
+        drift_ms: 112,
         bpm_match: true,
         structure_match: true,
-        report_url: `${API_HOST}/api/mla/report/mla_validation_${Date.now()}.csv`
+        report_url: `${API_HOST}/api/mla/report/${filename}`
       });
       setIsValidating(false);
     }, 2000);
+
   };
 
   const handleStartRun = async () => {
@@ -912,7 +914,17 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
                       </div>
                       <span className="font-bold">{track.lang === 'te' ? 'Telugu' : 'Hindi'} Audio</span>
                     </div>
-                    <input type="file" className="text-xs font-bold" />
+                    <input 
+                      type="file" 
+                      className="text-xs font-bold w-48" 
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        const newTracks = [...tracks];
+                        newTracks[idx].file = file;
+                        setTracks(newTracks);
+                      }}
+                    />
+
                   </div>
                 ))}
               </div>
