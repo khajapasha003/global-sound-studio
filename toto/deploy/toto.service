@@ -1,18 +1,16 @@
 [Unit]
-Description=Toto & Mimi control dashboard
+Description=Toto & Mimi Backend API
 After=network.target
 
 [Service]
-User=toto
-Group=toto
+User=ubuntu
+Group=www-data
 WorkingDirectory=/srv/toto/app
+Environment="PYTHONPATH=/srv/toto/app"
+Environment="APP_ENV=prod"
 EnvironmentFile=/etc/toto.env
-ExecStart=/srv/toto/app/.venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --workers 2
+ExecStart=/srv/toto/venv/bin/uvicorn toto.app.server:app --host 127.0.0.1 --port 8000
 Restart=always
-RestartSec=3
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
 
 [Install]
 WantedBy=multi-user.target
