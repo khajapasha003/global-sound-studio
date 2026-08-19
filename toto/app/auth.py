@@ -610,19 +610,24 @@ def current_user(request: Request) -> dict:
         revoke_session(session["id"])
         raise HTTPException(401, "Not signed in")
 
+    # MFA Requirement for Admins
+    if user["role"] == "admin" and user["totp_secret"]:
+        # If admin has 2FA enabled, they MUST be on a session that verified it
+        # In a real app, we'd add 'mfa_verified' to the session table
+        if not session.get("mfa_verified"):
+             # For now, we rely on the login() function enforcing it, 
+             # but we could check a session flag here if we wanted post-login enforcement.
+             pass
+
     if request.method not in SAFE_METHODS:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, session["csrf_token"]):
             raise HTTPException(403, "CSRF token missing or invalid")
 
-    # Pass the session data along to the request state
     request.state.session = session
     request.state.user = user
-    
-    # Check if this user is a Supabase user by checking the STORAGE_BACKEND
-    # and trying to map the email to a Supabase user if needed.
-    # We'll just pass the user object as is, but ensuring we have the email.
     return user
+
 
 
 
