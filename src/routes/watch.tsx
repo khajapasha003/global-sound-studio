@@ -65,7 +65,7 @@ function Watch() {
                 <p className="px-2 pt-1 text-muted-foreground flex-grow">{video.description}</p>
                 <div className="mt-6 px-2 pb-2">
                   <a 
-                    href="https://www.youtube.com/@TotoAndMimiEnglish" 
+                    href="https://www.youtube.com/@TotoMimiTV" 
                     target="_blank" 
                     rel="noopener noreferrer" 
                     className="inline-flex items-center gap-2 text-primary font-bold hover:underline"

@@ -67,7 +67,7 @@ export function Footer() {
             <h3 className="font-bold text-lg mb-4">Connect</h3>
             <ul className="space-y-2">
               <li><a href="mailto:totomimi.official@gmail.com" className="text-muted-foreground hover:text-primary transition-colors">Email Us</a></li>
-              <li><a href="https://www.youtube.com/@TotoAndMimiEnglish" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">YouTube</a></li>
+              <li><a href="https://www.youtube.com/@TotoMimiTV" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">YouTube</a></li>
               <li><a href="https://instagram.com/totomimiofficial" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">Instagram</a></li>
             </ul>
           </div>
