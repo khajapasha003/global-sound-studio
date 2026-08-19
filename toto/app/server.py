@@ -113,6 +113,28 @@ async def security_headers(request: Request, call_next):
         LATENCY_SAMPLES.pop(0)
 @app.get("/api/auth/sessions")
 def api_list_sessions(user: dict = Depends(auth.require_admin)):
+    return auth.list_sessions(user["id"])
+
+@app.post("/api/auth/sessions/{session_id}/revoke")
+def api_revoke_session(session_id: int, user: dict = Depends(auth.require_admin)):
+    auth.revoke_session(session_id, revoked_by_id=user["id"])
+    return {"status": "ok"}
+
+@app.get("/api/auth/logs")
+def api_auth_logs(user: dict = Depends(auth.require_admin)):
+    with db.connect() as cx:
+        rows = cx.execute(
+            "SELECT * FROM auth_logs ORDER BY ts DESC LIMIT 1000"
+        ).fetchall()
+    logs = [dict(r) for r in rows]
+    # Check integrity for each log using the existing log_auth logic's signature
+    for log in logs:
+        ts, event, email, ip, reason = log["ts"], log["event"], log["email"], log["ip"], log["reason"]
+        msg = f"{ts}|{event}|{email}|{ip}|{reason}"
+        expected = hashlib.sha256(msg.encode()).hexdigest()
+        log["integrity"] = hmac.compare_digest(log["signature"] or "", expected)
+    return logs
+
     return auth.list_active_sessions(user["id"])
 
 @app.post("/api/auth/sessions/{session_id}/revoke")
