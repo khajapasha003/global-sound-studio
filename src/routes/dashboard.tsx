@@ -1048,7 +1048,7 @@ function IntegrationsTab() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/status`);
+      const res = await fetch(`${API_HOST}/api/sync/status`);
       const data = await res.json();
       setStatus(data);
     } catch (e) {
