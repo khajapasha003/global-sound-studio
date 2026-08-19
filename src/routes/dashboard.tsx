@@ -1550,7 +1550,7 @@ function MFASetupTab() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/setup`);
+      const res = await fetch(`${API_HOST}/api/auth/mfa/setup`);
       if (!res.ok) throw new Error("Failed to start enrollment");
       const data = await res.json();
       setEnrollData(data);
