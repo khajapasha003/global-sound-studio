@@ -1730,7 +1730,7 @@ function MLARolloutTab() {
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({
     queryKey: ['health-logs'],
-    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/health/status`).then(res => res.json()),
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
     refetchInterval: 5000
   });
 
