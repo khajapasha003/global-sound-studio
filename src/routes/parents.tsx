@@ -17,8 +17,10 @@ export const Route = createFileRoute("/parents")({
         content: "Information for parents about Toto & Mimi content.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://totomimi.com/parents" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://totomimi.com/parents" }],
   }),
   component: Parents,
 });

@@ -17,8 +17,10 @@ export const Route = createFileRoute("/watch")({
         content: "Sing along with Toto & Mimi's favorite learning songs.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://totomimi.com/watch" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://totomimi.com/watch" }],
   }),
   component: Watch,
 });

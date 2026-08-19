@@ -17,8 +17,10 @@ export const Route = createFileRoute("/contact")({
         content: "Get in touch with the team behind Toto & Mimi.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://totomimi.com/contact" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://totomimi.com/contact" }],
   }),
   component: Contact,
 });
