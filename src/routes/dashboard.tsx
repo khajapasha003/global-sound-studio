@@ -1360,7 +1360,7 @@ function SessionsTab() {
                   <div className="flex flex-col items-end gap-1">
                     {!s.revoked_at ? (
                       <button 
-                        onClick={() => handleRevoke(s.id)}
+                        onClick={() => handleRevoke(s.token)}
                         className="text-xs font-black text-destructive hover:underline"
                       >
                         Revoke
