@@ -147,8 +147,11 @@ CREATE TABLE IF NOT EXISTS health_checks (
     service     TEXT    NOT NULL,
     status      TEXT    NOT NULL,
     latency_ms  INTEGER,
-    error       TEXT
+    error       TEXT,
+    acked_at    TEXT,
+    acked_by    TEXT
 );
+
 
 CREATE TABLE IF NOT EXISTS config (
     key   TEXT PRIMARY KEY,
