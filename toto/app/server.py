@@ -508,7 +508,14 @@ def api_get_job(job_id: int, user: dict = Depends(auth.require_user)):
 # ── write endpoints (admin only) ────────────────────────────────────────────
 
 
+
+@app.get("/api/health/status")
+def api_health_status(user: dict = Depends(auth.require_admin)):
+    """Return background health check history."""
+    return db.get_health_status()
+
 @app.get("/api/health/full")
+
 def api_health_full(user: dict = Depends(auth.require_admin)):
     """Comprehensive diagnostic of production environment."""
     import socket
