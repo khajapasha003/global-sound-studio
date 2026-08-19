@@ -1455,7 +1455,7 @@ function SessionsTab() {
 
   const handleRevoke = async (token: string) => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/sessions/revoke`, {
+      const res = await fetch(`${API_HOST}/api/auth/sessions/revoke`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token })
