@@ -440,7 +440,33 @@ def overview(path=None) -> dict:
         published = c.execute(
             "SELECT COUNT(*) n FROM videos WHERE stage='published'").fetchone()["n"]
         blocked = c.execute(
-            "SELECT COUNT(*) n FROM videos WHERE stage IN "
+            "SELECT COUNT(*) n FROM videos WHERE stage IN ('failed', 'awaiting_approval')").fetchone()["n"]
+
+    return {
+        "counts": counts,
+        "total_songs": total_songs,
+        "total_videos": total_videos,
+        "published": published,
+        "blocked": blocked
+    }
+
+def get_job(job_id: int, path=None) -> dict | None:
+    with connect(path) as c:
+        r = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    return dict(r) if r else None
+
+def log_health(service: str, status: str, latency_ms: int = 0, error: str = "", path=None):
+    with connect(path) as c:
+        c.execute(
+            "INSERT INTO health_checks (ts, service, status, latency_ms, error) VALUES (?,?,?,?,?)",
+            (now(), service, status, latency_ms, error)
+        )
+
+def get_health_status(path=None) -> list[dict]:
+    with connect(path) as c:
+        rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT 50").fetchall()
+    return [dict(r) for r in rows]
+
             "('failed','awaiting_approval','song_pending')").fetchone()["n"]
 
     chans = latest_channel_stats(path)
