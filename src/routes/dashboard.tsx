@@ -448,20 +448,20 @@ function OverviewTab() {
               <span>Production</span>
               <span>{data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)}</span>
             </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-accent" style={{ width: `${Math.min(100, ((data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
 
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-accent" style={{ width: "66%" }}></div>
-          </div>
-
-          <div className="flex justify-between text-sm font-bold">
-            <span>Published</span>
-            <span>48</span>
-          </div>
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-green-500" style={{ width: "85%" }}></div>
-          </div>
+            <div className="flex justify-between text-sm font-bold">
+              <span>Published</span>
+              <span>{data?.published || 0}</span>
+            </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-green-500" style={{ width: `${Math.min(100, ((data?.published || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
           </div>
         </div>
+
 
         <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
           <h3 className="text-xl font-black mb-6">Stage 0 Retention (Target: 35%)</h3>
@@ -477,11 +477,11 @@ function OverviewTab() {
               <span className="text-xs font-black text-orange-500 uppercase">Awaiting Upload</span>
             </div>
           </div>
-        </div>
       </div>
-
+    </div>
   );
 }
+
 
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
