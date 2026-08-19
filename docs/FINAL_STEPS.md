@@ -1,66 +1,63 @@
-# 🚀 Toto & Mimi: Final Deployment Guide
+# 🚀 Toto & Mimi: Step-by-Step Deployment (Updated for PAT)
 
-Based on your Lightsail terminal (Ubuntu 24.04), here are the exact, step-by-step commands to get the application running at `/srv/toto/app`.
+Based on your terminal screenshot, GitHub is asking for a **Personal Access Token (PAT)** because they no longer accept regular passwords for command-line `git` commands.
 
-## 1. Prepare the Directory
-Since the directory does not exist yet, run:
+### 1. Generate a GitHub PAT (If you don't have one)
+1. Go to GitHub **Settings** > **Developer settings** > **Personal access tokens** > **Tokens (classic)**.
+2. Click **Generate new token (classic)**.
+3. Name it "Lightsail", select **`repo`** scope, and click **Generate**.
+4. **Copy the token.** You will use this instead of your password.
+
+---
+
+### 2. Fix the Git "Origin/Main" Error
+Run these commands exactly in your Lightsail terminal to link the code properly:
+
 ```bash
-sudo mkdir -p /srv/toto/app
-sudo chown ubuntu:ubuntu /srv/toto/app
+# 1. Go to the app folder
 cd /srv/toto/app
-```
 
-## 2. Initialize the Repository
-Connect your server to your GitHub code:
-```bash
-git init
+# 2. Reset the remote (using your username: khajapasha003)
+# When it asks for password, PASTE THE TOKEN you created above.
+git remote remove origin
 git remote add origin https://github.com/khajapasha003/TotoAndMimi.git
-git fetch origin
+git fetch origin main
+
+# 3. Force the branch to match GitHub's main
 git checkout -B main origin/main
 ```
 
-## 3. Configure Secrets
-Create your environment file. Open the editor:
+---
+
+### 3. Setup the Project
+Once the code is pulled, run these:
+
 ```bash
+# 1. Create the environment file
 nano /srv/toto/app/toto.env
 ```
-Paste your keys into the file, then press `Ctrl+O` (Enter) to save and `Ctrl+X` to exit:
-```bash
-APP_ENV=prod
-STORAGE_BACKEND=supabase
-VITE_SUPABASE_URL=https://lcezrprvprkaxyelhwrp.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=YOUR_KEY
-ANTHROPIC_API_KEY=YOUR_KEY
-LEONARDO_API_KEY=YOUR_KEY
-KLING_ACCESS_KEY=YOUR_KEY
-KLING_SECRET_KEY=YOUR_KEY
-TELEGRAM_BOT_TOKEN=YOUR_BOT_TOKEN
-TELEGRAM_CHAT_ID=YOUR_CHAT_ID
-```
+*Paste your API keys (Anthropic, Supabase, etc.) and press `Ctrl+O` then `Ctrl+X`.*
 
-## 4. Run the Master Deployment
-This script automates Nginx, Python dependencies, Systemd, and HTTPS:
 ```bash
+# 2. Run the deployment master script
 chmod +x toto/deploy/full_deploy.sh
 sudo ./toto/deploy/full_deploy.sh
 ```
 
-## 5. Create Admin Account & Security
-Create your credentials to log in to the dashboard:
+---
+
+### 4. Create Your Login
+You need a username and password to enter the dashboard:
 ```bash
 source .venv/bin/activate
 python3 -m app.auth create-admin
 ```
 
-### 🔒 Two-Factor Authentication (2FA)
-For professional-grade security, you can enable 2FA:
-1. Log in to the dashboard at **https://totomimi.com/dashboard**.
-2. Go to **Settings > Security**.
-3. Scan the QR code with an app like **Google Authenticator** or **Authy**.
-4. Once enabled, the Control Center will require your 2FA code at every login.
+---
 
-## 6. Finish & Verify
-1. Your site will be live at **https://totomimi.com**.
-2. Log in at **https://totomimi.com/dashboard**.
-3. If anything fails, check logs: `journalctl -u toto -f`
+### 5. Verify
+- **Public Site**: `https://totomimi.com`
+- **Control Center**: `https://totomimi.com/dashboard`
+
+If you get stuck, run `git remote -v` and send me the result.
 
