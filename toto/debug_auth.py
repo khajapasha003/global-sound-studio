@@ -12,25 +12,35 @@ async def main():
         page = await context.new_page()
 
         print("Navigating to http://localhost:8080/auth")
-        await page.goto("http://localhost:8080/auth", wait_until="networkidle")
-        await page.wait_for_timeout(5000)
-        
-        await page.screenshot(path=str(SCREENSHOTS / "debug_auth.png"))
-        
-        # Dump all text and interactive elements
-        content = await page.content()
-        print(f"Page Title: {await page.title()}")
-        print(f"Page Text Content (first 1000 chars): {await page.inner_text('body')[:1000]}")
-        
-        inputs = await page.query_selector_all("input")
-        print(f"Found {len(inputs)} inputs")
-        for i, input_el in enumerate(inputs):
-            print(f"Input {i}: type={await input_el.get_attribute('type')}, placeholder={await input_el.get_attribute('placeholder')}")
+        try:
+            # Increase timeout and wait for load state
+            await page.goto("http://localhost:8080/auth", wait_until="networkidle", timeout=60000)
+            await page.wait_for_timeout(5000)
             
-        buttons = await page.query_selector_all("button")
-        print(f"Found {len(buttons)} buttons")
-        for i, button in enumerate(buttons):
-            print(f"Button {i}: text='{await button.inner_text()}'")
+            await page.screenshot(path=str(SCREENSHOTS / "debug_auth_v2.png"))
+            
+            title = await page.title()
+            print(f"Page Title: {title}")
+            
+            body_text = await page.inner_text('body')
+            print(f"Page Text Content (first 500 chars): {body_text[:500]}")
+            
+            inputs = await page.query_selector_all("input")
+            print(f"Found {len(inputs)} inputs")
+            for i, input_el in enumerate(inputs):
+                itype = await input_el.get_attribute('type')
+                placeholder = await input_el.get_attribute('placeholder')
+                print(f"Input {i}: type={itype}, placeholder={placeholder}")
+                
+            buttons = await page.query_selector_all("button")
+            print(f"Found {len(buttons)} buttons")
+            for i, button in enumerate(buttons):
+                btext = await button.inner_text()
+                print(f"Button {i}: text='{btext.strip()}'")
+
+        except Exception as e:
+            print(f"Navigation failed: {e}")
+            await page.screenshot(path=str(SCREENSHOTS / "debug_error.png"))
 
         await browser.close()
 
