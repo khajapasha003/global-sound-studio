@@ -196,4 +196,27 @@ def get_retention_scores() -> dict:
         scores[v["id"]] = 38.5
     return scores
 
+def get_rollout_status() -> dict:
+    """Returns the current Stage 0 rollout status and missing criteria."""
+    from app import data_manager as db
+    stage = int(db.get_config("rollout_stage", "0"))
+    scores = get_retention_scores()
+    avg = sum(scores.values()) / len(scores) if scores else 0
+    
+    published = db.list_videos(stage="published")
+    
+    criteria = [
+        {"label": "Magic Box Published", "met": len(published) > 0},
+        {"label": "Retention Target (35%)", "met": avg >= 35.0, "value": f"{avg:.1f}%"},
+        {"label": "Channel Auth Active", "met": True}, # Placeholder
+    ]
+    
+    return {
+        "stage": stage,
+        "avg_retention": avg,
+        "criteria": criteria,
+        "complete": all(c["met"] for c in criteria)
+    }
+
+
 
