@@ -1,34 +1,27 @@
 #!/bin/bash
-# Revert deployment to the previous state
 set -e
 
-echo "--- Toto & Mimi Rollback Starting ---"
+echo "Starting deployment rollback sequence..."
 
-cd /srv/toto/app
-
-# 1. Check for git ref to rollback
-if [ -z "$1" ]; then
-    # Default to HEAD@{1} (the state before the last update)
-    TARGET="HEAD@{1}"
-else
-    TARGET="$1"
+# 1. Revert to previous git state if this was a git-based deployment
+if [ -d ".git" ]; then
+  echo "Reverting git state..."
+  git checkout HEAD@{1}
 fi
 
-echo "Rolling back to $TARGET..."
+# 2. Database rollback safety check
+# Note: We don't automatically rollback migrations unless explicitly told,
+# but we can list the current migration status
+if command -v supabase &> /dev/null; then
+  echo "Checking database migration status..."
+  supabase migration list || echo "Supabase CLI not configured for migrations"
+fi
 
-# 2. Backup current DB just in case
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-cp toto.db "backups/toto_pre_rollback_$TIMESTAMP.db"
+# 3. Restart services
+echo "Restarting application services..."
+if [ -f "toto/app/server.py" ]; then
+  pkill -f "python3 toto/app/server.py" || true
+  nohup python3 toto/app/server.py > /tmp/server.log 2>&1 &
+fi
 
-# 3. Reset git
-git reset --hard "$TARGET"
-
-# 4. Re-install dependencies
-source .venv/bin/activate
-pip install -r toto/requirements.txt
-
-# 5. Restart services
-sudo systemctl restart toto
-sudo systemctl reload nginx
-
-echo "Rollback to $TARGET complete."
+echo "Rollback complete. Check /tmp/server.log for status."
