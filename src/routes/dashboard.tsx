@@ -672,7 +672,7 @@ function PipelineTab() {
             
             <div className="aspect-video bg-black rounded-3xl mb-8 overflow-hidden shadow-inner">
               {selectedVideo.video_path ? (
-                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${window.location.protocol}//${window.location.hostname}${window.location.port ? ':' + window.location.port : ''}/api/media/${encodeURIComponent(selectedVideo.video_path)}`} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
+                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${API_HOST}/api/media/${encodeURIComponent(selectedVideo.video_path)}`} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
 
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
