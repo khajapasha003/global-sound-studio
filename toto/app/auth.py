@@ -341,9 +341,10 @@ def list_sessions(user_id: int, path=None) -> list[dict]:
     with db.connect(path) as cx:
         rows = cx.execute(
             "SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, "
-            "revoked_at FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            "revoked_at, mfa_verified FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
             (user_id,)).fetchall()
     return [dict(r) for r in rows]
+
 
 
 # ── login / logout ──────────────────────────────────────────────────────────
