@@ -104,7 +104,7 @@ function AuthPage() {
     setNotice(null);
 
     try {
-      const response = await fetch(`http://${window.location.hostname}:8000/api/forgot-password`, {
+      const response = await fetch(`http://${window.location.hostname}:8000/api/auth/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
