@@ -50,13 +50,11 @@ function Dashboard() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
-      setUser(user);
+      if (user) setUser(user);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) window.location.href = "/auth";
-    });
-    return () => sub.subscription.unsubscribe();
+    // We don't force redirect here to allow FastAPI sessions to work
   }, []);
+
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
