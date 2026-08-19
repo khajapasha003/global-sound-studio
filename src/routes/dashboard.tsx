@@ -421,7 +421,7 @@ function AuthLogsTab() {
             <button 
               onClick={async () => {
                 if(!confirm("Are you sure you want to verify all log signatures? This may take a moment.")) return;
-                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/verify`, { method: "POST" });
+                const res = await fetch(`${API_HOST}/api/auth/logs/verify`, { method: "POST" });
                 const data = await res.json();
                 alert(data.ok ? "Integrity check passed! No tampering detected." : `Integrity check FAILED! ${data.tampered_ids.length} records tampered.`);
                 fetchLogs();
@@ -433,7 +433,7 @@ function AuthLogsTab() {
             <button 
               onClick={async () => {
                 if(!confirm("Purge all logs older than 90 days? This action cannot be undone.")) return;
-                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/purge`, { method: "POST" });
+                const res = await fetch(`${API_HOST}/api/auth/logs/purge`, { method: "POST" });
                 const data = await res.json();
                 alert(`Purge complete. ${data.count} rows removed.`);
                 fetchLogs();
