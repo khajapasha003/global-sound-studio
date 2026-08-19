@@ -17,17 +17,38 @@ def check_env():
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_CHAT_ID"
     ]
-    missing = [r for r in required if not os.environ.get(r)]
+    missing = []
+    placeholders = []
+    for r in required:
+        val = os.environ.get(r)
+        if not val:
+            missing.append(r)
+        elif val.strip().endswith("...") or "PLACEHOLDER" in val.upper():
+            placeholders.append(r)
+
     if missing:
-        print(f"Missing environment variables: {', '.join(missing)}")
-    else:
-        print("All required environment variables are set.")
+        print(f"❌ Missing environment variables: {', '.join(missing)}")
+    if placeholders:
+        print(f"⚠️  Placeholder environment variables detected: {', '.join(placeholders)}")
+    
+    if not missing and not placeholders:
+        print("✅ All required environment variables are set correctly.")
     
     # Check for client_secret.json (needed for YouTube)
-    if not Path("toto/client_secret.json").exists():
-        print("Warning: toto/client_secret.json is missing. YouTube uploads will fail.")
+    yt_secret = Path("toto/client_secret.json")
+    if not yt_secret.exists():
+        print("❌ Warning: toto/client_secret.json is missing. YouTube uploads will fail.")
     else:
-        print("toto/client_secret.json found.")
+        print("✅ toto/client_secret.json found.")
+        # Check if it's a valid JSON
+        try:
+            import json
+            with yt_secret.open() as f:
+                json.load(f)
+            print("✅ toto/client_secret.json is valid JSON.")
+        except Exception:
+            print("❌ toto/client_secret.json is NOT a valid JSON.")
+
 
 if __name__ == "__main__":
     check_env()
