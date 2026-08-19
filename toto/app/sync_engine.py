@@ -1,10 +1,21 @@
 import asyncio
+import os
 import time
 import datetime as dt
 from app import db
 from app import youtube_stats
 from app import auth
 from app.mla import automation
+
+# Optional: Alerts (Telegram/Webhook)
+ALERT_WEBHOOK = os.getenv("ALERT_WEBHOOK")
+
+async def send_alert(message: str):
+    """Placeholder for alert logic."""
+    print(f"ALERT: {message}")
+    db.log(f"ALERT: {message}", level="error")
+    # In real prod, use requests to send to Telegram/Discord/Slack
+
 
 
 # Global sync state for integration status tracking
@@ -51,8 +62,22 @@ async def sync_worker():
                 SYNC_STATE[platform]["error"] = str(e)
                 SYNC_STATE[platform]["status"] = "idle"
                 auth.log_auth("sync_fail", email="system", reason=f"{platform} sync failed: {str(e)}")
+                await send_alert(f"Sync failed for {platform}: {str(e)}")
         
+        # Periodic background health check
+        try:
+            start = time.time()
+            # Simple check for DB and YT stats
+            with db.connect() as cx:
+                cx.execute("SELECT 1")
+            latency = int((time.time() - start) * 1000)
+            db.log_health("database", "ok", latency)
+        except Exception as e:
+            db.log_health("database", "fail", 0, str(e))
+            await send_alert(f"Database health check failed: {str(e)}")
+
         await asyncio.sleep(1)
+
 
 def trigger_sync(platform: str):
     """Adds a platform to the sync queue if not already present/running."""

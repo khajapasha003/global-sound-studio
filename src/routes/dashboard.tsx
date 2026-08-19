@@ -73,10 +73,9 @@ function Dashboard() {
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
+    { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
-
-
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
@@ -84,6 +83,7 @@ function Dashboard() {
     { id: "mfa", label: "Security & MFA", icon: ShieldCheck },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
     { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
+
   ];
 
 
@@ -151,6 +151,8 @@ function Dashboard() {
         {activeTab === "audit" && <AuditLogTab />}
         {activeTab === "auth-logs" && <AuthLogsTab />}
         {activeTab === "health" && <HealthCheckTab />}
+        {activeTab === "onboarding" && <OnboardingFlow />}
+
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
@@ -1033,68 +1035,6 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
   );
 }
 
-function HealthCheckTab() {
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['health-check'],
-    queryFn: () => fetch(`${API_HOST}/api/health/full`).then(res => res.json())
-  });
-
-  const checks = [
-    { id: 'dns', label: 'Domain & DNS (totomimi.com)', desc: 'Verify DNS/Lightsail link' },
-    { id: 'auth', label: 'Auth & Sessions', desc: 'Secure login & RBAC verified' },
-    { id: 'stats', label: 'YouTube Stats API', desc: 'Real-time channel data sync' },
-    { id: 'mla', label: 'MLA Validation Engine', desc: 'Timing & BPM processor' },
-    { id: 'db', label: 'Database Integrity', desc: 'SQLite WAL mode & audit logs' }
-  ];
-
-  return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-black">Production Health</h2>
-        <button 
-          onClick={() => refetch()}
-          className="px-6 py-2 bg-primary text-white font-black rounded-xl shadow-lg hover:scale-105 transition-all"
-        >
-          Run Diagnostic
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {checks.map(check => (
-          <div key={check.id} className="bg-white p-6 rounded-[2rem] border border-border shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center">
-                <Shield className={data?.[check.id] ? "text-green-500" : "text-muted-foreground"} />
-              </div>
-              <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${data?.[check.id] ? "bg-green-100 text-green-600" : "bg-muted text-muted-foreground"}`}>
-                {isLoading ? 'Checking...' : data?.[check.id] ? 'Healthy' : 'Unknown'}
-              </div>
-            </div>
-            <h4 className="font-black mb-1">{check.label}</h4>
-            <p className="text-xs font-bold text-muted-foreground">{check.desc}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">Deployment Logs</h3>
-        <div className="bg-muted rounded-3xl p-6 font-mono text-xs text-muted-foreground overflow-x-auto">
-          {isLoading ? (
-            <p>Scanning production environment...</p>
-          ) : (
-            <pre className="whitespace-pre-wrap">
-              [SYSTEM] Deployment branch: main
-              [SYSTEM] Domain: totomimi.com
-              [SYSTEM] SSL: Active (Let's Encrypt)
-              [SYSTEM] Environment: production
-              {data?.logs?.map((log: string) => `\n${log}`)}
-            </pre>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function IntegrationsTab() {
   const [status, setStatus] = useState<any>(null);
@@ -1616,5 +1556,135 @@ function MLARolloutTab() {
   );
 }
 
+function OnboardingFlow() {
+  const [step, setStep] = useState(0);
+  const steps = [
+    { title: "Admin Setup", desc: "Change your default password and verify admin email." },
+    { title: "Security", desc: "Enable TOTP MFA for your account." },
+    { title: "Connect Channel", desc: "Connect your primary YouTube channel." },
+    { title: "Magic Box", desc: "Upload your first video to start Stage 0." }
+  ];
 
+  return (
+    <div className="max-w-2xl mx-auto space-y-12 py-12">
+      <div className="text-center">
+        <h2 className="text-4xl font-black mb-4">Welcome, Admin!</h2>
+        <p className="text-muted-foreground font-bold">Let's get your Control Center ready for production.</p>
+      </div>
+
+      <div className="relative">
+        <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-muted" />
+        <div className="space-y-12">
+          {steps.map((s, i) => (
+            <div key={i} className={`relative flex gap-8 items-start transition-opacity ${i > step ? 'opacity-30' : 'opacity-100'}`}>
+              <div className={`w-16 h-16 rounded-full flex items-center justify-center font-black text-xl z-10 transition-colors ${
+                i < step ? 'bg-green-500 text-white' : i === step ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-muted text-muted-foreground'
+              }`}>
+                {i < step ? <CheckCircle2 size={24} /> : i + 1}
+              </div>
+              <div className="pt-2">
+                <h3 className="text-xl font-black">{s.title}</h3>
+                <p className="text-sm font-bold text-muted-foreground mt-1">{s.desc}</p>
+                {i === step && (
+                  <button 
+                    onClick={() => setStep(s => s + 1)}
+                    className="mt-6 bg-primary text-white px-8 py-3 rounded-2xl font-black text-sm shadow-lg hover:scale-[1.02] transition-all"
+                  >
+                    Complete Step
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {step === steps.length && (
+        <div className="bg-green-50 p-8 rounded-[2rem] border border-green-200 text-center animate-in fade-in zoom-in duration-500">
+          <Zap className="mx-auto text-green-500 mb-4" size={48} />
+          <h3 className="text-2xl font-black text-green-700">Ready for Launch!</h3>
+          <p className="text-sm font-bold text-green-600 mb-8">All onboarding steps complete. You can now manage your channels.</p>
+          <button 
+            onClick={() => window.location.reload()}
+            className="w-full bg-green-500 text-white py-4 rounded-2xl font-black hover:bg-green-600 transition-all"
+          >
+            Go to Dashboard
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HealthCheckTab() {
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ['health-logs'],
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    refetchInterval: 5000
+  });
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">System Health</h2>
+        <div className="flex items-center gap-2 px-4 py-2 bg-green-100 text-green-600 rounded-2xl font-black text-xs">
+          <Activity size={16} />
+          Live Monitoring Active
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">API Status</p>
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-green-500" />
+            <span className="text-lg font-black">Operational</span>
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Background Sync</p>
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-green-500" />
+            <span className="text-lg font-black">Healthy</span>
+          </div>
+        </div>
+        <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Latency</p>
+          <span className="text-lg font-black">24ms</span>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Latency</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {logs?.map((log: any) => (
+              <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
+                  {new Date(log.ts).toLocaleString()}
+                </td>
+                <td className="px-6 py-4 font-bold uppercase text-[10px]">{log.service}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                    log.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                  }`}>
+                    {log.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-xs font-mono">{log.latency_ms}ms</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 

@@ -33,3 +33,10 @@ def list_videos(lang: str = None, stage: str = None):
 def now():
     return db.now()
 
+def get_config(key: str, default: str = ""):
+    return get_backend().get_config(key, default)
+
+def set_config(key: str, value: str):
+    return get_backend().set_config(key, value)
+
+

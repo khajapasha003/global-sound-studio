@@ -508,7 +508,14 @@ def api_get_job(job_id: int, user: dict = Depends(auth.require_user)):
 # ── write endpoints (admin only) ────────────────────────────────────────────
 
 
+
+@app.get("/api/health/status")
+def api_health_status(user: dict = Depends(auth.require_admin)):
+    """Return background health check history."""
+    return db.get_health_status()
+
 @app.get("/api/health/full")
+
 def api_health_full(user: dict = Depends(auth.require_admin)):
     """Comprehensive diagnostic of production environment."""
     import socket
@@ -675,6 +682,24 @@ if STATIC.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
 
 
+@app.get("/api/health/status")
+def api_get_health(user: dict = Depends(auth.require_admin)):
+    return db.get_health_status()
+
+
+@app.get("/api/rollout/status")
+def api_get_rollout(user: dict = Depends(auth.require_user)):
+    from app import youtube_stats
+    return youtube_stats.get_rollout_status()
+
+
+@app.post("/api/sync")
+def api_trigger_sync(platform: str = "youtube", user: dict = Depends(auth.require_admin)):
+    if sync_engine.trigger_sync(platform):
+        return {"status": "queued"}
+    raise HTTPException(400, "Already running or invalid platform")
+
+
 def main():
     import uvicorn
     db.init()
@@ -685,10 +710,11 @@ def main():
     host = os.getenv("BIND_HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
     print("\n  Toto & Mimi control dashboard")
-    print(f"  http://{host}:{port}   (env: {APP_ENV})")
+    print(f"  http://{host}:{port}   (env: {os.getenv('APP_ENV', 'dev')})")
     print("  keep this on 127.0.0.1 - put nginx + TLS in front for public access\n")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
 if __name__ == "__main__":
     main()
+
