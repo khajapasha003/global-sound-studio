@@ -77,7 +77,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at     TEXT    NOT NULL,
     last_login_at  TEXT,
     failed_attempts INTEGER NOT NULL DEFAULT 0,
-    locked_until   TEXT
+    locked_until   TEXT,
+    backup_codes   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     ip           TEXT    NOT NULL DEFAULT '',
     user_agent   TEXT    NOT NULL DEFAULT '',
     revoked_at   TEXT,
+    revoked_by_id INTEGER,
     mfa_verified INTEGER NOT NULL DEFAULT 0
 );
 
@@ -187,12 +189,18 @@ def new_totp_secret() -> str:
 
 
 def totp_now(secret: str, at: int | None = None, step: int = 30) -> str:
-    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    # Handle base32 padding manually to be robust
+    secret = secret.strip().replace(" ", "")
+    padding = len(secret) % 8
+    if padding:
+        secret += "=" * (8 - padding)
+    key = base64.b32decode(secret, casefold=True)
     counter = int((at if at is not None else time.time()) // step)
     mac = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     off = mac[-1] & 0x0F
     code = struct.unpack(">I", mac[off:off + 4])[0] & 0x7FFFFFFF
     return f"{code % 1_000_000:06d}"
+
 
 
 def totp_valid(secret: str, code: str, drift: int = 1) -> bool:
@@ -323,27 +331,30 @@ def session_for(token: str, path=None) -> dict | None:
         return s
 
 
-def revoke_session(session_id: int, path=None):
+def revoke_session(session_id: int, revoked_by_id: int | None = None, path=None):
     with db.connect(path) as cx:
-        cx.execute("UPDATE sessions SET revoked_at = ? WHERE id = ? "
-                   "AND revoked_at IS NULL", (_iso(_now()), session_id))
+        cx.execute("UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE id = ? "
+                   "AND revoked_at IS NULL", (_iso(_now()), revoked_by_id, session_id))
 
 
-def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, path=None):
+
+def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, revoked_by_id: int | None = None, path=None):
     with db.connect(path) as cx:
         cx.execute(
-            "UPDATE sessions SET revoked_at = ? WHERE user_id = ? "
+            "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
             "AND revoked_at IS NULL AND id IS NOT ?",
-            (_iso(_now()), user_id, keep_session_id))
+            (_iso(_now()), revoked_by_id, user_id, keep_session_id))
+
 
 
 def list_sessions(user_id: int, path=None) -> list[dict]:
     with db.connect(path) as cx:
         rows = cx.execute(
             "SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, "
-            "revoked_at, mfa_verified FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            "revoked_at, revoked_by_id, mfa_verified FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
             (user_id,)).fetchall()
     return [dict(r) for r in rows]
+
 
 
 
@@ -377,11 +388,39 @@ def log_auth(event: str, email: str = "", user_id: int | None = None,
         _trigger_security_alert(event, email, ip, reason)
 
 def _trigger_security_alert(event: str, email: str, ip: str, reason: str):
-    """Placeholder for automated security alerts (email/webhook)."""
-    # In a real app, send to Telegram, Email, or Slack
+    """Automated security alerts (email/webhook/telegram)."""
     msg = f"SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
     print(f"ALERT: {msg}")
-    # Example: if TELEGRAM_TOKEN: send_telegram(msg)
+    
+    # Payload for webhooks
+    payload = {
+        "event": event,
+        "email": email,
+        "ip": ip,
+        "reason": reason,
+        "timestamp": _iso(_now())
+    }
+
+    # Example: Webhook alert if configured in env
+    webhook_url = os.getenv("SECURITY_WEBHOOK_URL")
+    if webhook_url:
+        try:
+            import requests
+            requests.post(webhook_url, json=payload, timeout=5)
+        except Exception as e:
+            print(f"Failed to send security webhook: {e}")
+    
+    # Example: Telegram alert if configured
+    tg_token = os.getenv("TELEGRAM_TOKEN")
+    tg_chat = os.getenv("TELEGRAM_CHAT_ID")
+    if tg_token and tg_chat:
+        try:
+            import requests
+            requests.post(f"https://api.telegram.org/bot{tg_token}/sendMessage", 
+                          json={"chat_id": tg_chat, "text": msg}, timeout=5)
+        except Exception as e:
+            print(f"Failed to send security telegram: {e}")
+
 
 def verify_log_integrity(path=None) -> list[int]:
     """Check for tampered logs. Returns list of IDs with invalid signatures."""
@@ -395,11 +434,13 @@ def verify_log_integrity(path=None) -> list[int]:
                 tampered.append(r["id"])
     return tampered
 
-def purge_old_logs(days: int = 90, path=None):
-    """Auth audit log retention policy."""
+def purge_old_logs(days: int = 90, path=None) -> int:
+    """Auth audit log retention policy. Returns number of purged rows."""
     limit = _iso(_now() - dt.timedelta(days=days))
     with db.connect(path) as cx:
-        cx.execute("DELETE FROM auth_logs WHERE ts < ?", (limit,))
+        cur = cx.execute("DELETE FROM auth_logs WHERE ts < ?", (limit,))
+        return cur.rowcount
+
 
 
 

@@ -218,8 +218,31 @@ def api_auth_logs(user: dict = Depends(auth.require_admin), format: str | None =
     return {
         "logs": logs,
         "retention_days": 90,
-        "integrity_ok": len(tampered_ids) == 0
+        "integrity_ok": len(tampered_ids) == 0,
+        "date_range": {
+            "start": logs[-1]["ts"] if logs else None,
+            "end": logs[0]["ts"] if logs else None
+        }
     }
+
+@app.post("/api/auth/logs/purge")
+def api_auth_logs_purge(user: dict = Depends(auth.require_admin)):
+    count = auth.purge_old_logs(days=90)
+    auth.log_auth("logs_purged", email=user["email"], user_id=user["id"], 
+                  reason=f"Manual log purge triggered. {count} rows removed.")
+    return {"ok": True, "count": count}
+
+@app.post("/api/auth/logs/verify")
+def api_auth_logs_verify(user: dict = Depends(auth.require_admin)):
+    tampered_ids = auth.verify_log_integrity()
+    if tampered_ids:
+        auth.log_auth("integrity_check_fail", email=user["email"], user_id=user["id"],
+                      reason=f"Integrity check failed. {len(tampered_ids)} tampered records.")
+    else:
+        auth.log_auth("integrity_check_ok", email=user["email"], user_id=user["id"],
+                      reason="Integrity check passed.")
+    return {"ok": len(tampered_ids) == 0, "tampered_ids": tampered_ids}
+
 
 
 
@@ -284,14 +307,19 @@ def api_revoke_session(session_id: int, user: dict = Depends(auth.require_user))
     sessions = auth.list_sessions(user["id"])
     if not any(s["id"] == session_id for s in sessions):
         raise HTTPException(404, "Session not found")
-    auth.revoke_session(session_id)
+    auth.revoke_session(session_id, revoked_by_id=user["id"])
+    auth.log_auth("session_revoked", email=user["email"], user_id=user["id"], 
+                  reason=f"Session {session_id} revoked by user")
     return {"ok": True}
 
 @app.post("/api/auth/sessions/revoke-others")
 def api_revoke_others(request: Request, user: dict = Depends(auth.require_user)):
-    auth.revoke_all_sessions(user["id"], keep_session_id=request.state.session["id"])
+    auth.revoke_all_sessions(user["id"], keep_session_id=request.state.session["id"], revoked_by_id=user["id"])
+    auth.log_auth("session_revoked_others", email=user["email"], user_id=user["id"],
+                  reason="All other sessions revoked by user")
     db.log(f"other sessions revoked ({user['email']})", stage="auth")
     return {"ok": True}
+
 
 
 
