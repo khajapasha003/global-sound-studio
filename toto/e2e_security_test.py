@@ -25,11 +25,21 @@ async def run_e2e_suite():
     print(f"✅ User created: {email} (id {uid})")
     
     try:
-        user, token, csrf, exp = auth.login(email, pwd, path=db_path)
-        print("✅ Standard login successful")
+        # Initial login attempt triggers OTP
+        try:
+            auth.login(email, pwd, path=db_path)
+        except auth.LoginError as e:
+            if e.code == "otp_required":
+                print("✅ OTP requirement triggered as expected")
+                otp = auth.send_otp(email, path=db_path)
+                user, token, csrf, exp = auth.login(email, pwd, otp_code=otp, path=db_path)
+                print("✅ Login with OTP successful")
+            else:
+                raise e
     except Exception as e:
-        print(f"❌ Standard login failed: {e}")
+        print(f"❌ Login flow failed: {e}")
         return
+
     
     print("\n2. Testing OTP Reset & Login...")
     otp = auth.send_otp(email, path=db_path)
