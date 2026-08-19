@@ -62,8 +62,10 @@ function AuthPage() {
         body: JSON.stringify({ 
           email, 
           password, 
-          otp_code: mode === "otp" ? otpCode : "" 
+          otp_code: mode === "otp" ? otpCode : "",
+          remember_me: rememberMe
         }),
+
       });
 
       const data = await response.json();
