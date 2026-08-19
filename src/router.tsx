@@ -4,7 +4,7 @@ import * as Sentry from "@sentry/react";
 import { routeTree } from "./routeTree.gen";
 
 // Initialize Sentry for the frontend
-const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN;
+const SENTRY_DSN = import.meta.env['VITE_SENTRY_DSN'];
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,
