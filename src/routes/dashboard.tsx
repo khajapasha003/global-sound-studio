@@ -382,7 +382,6 @@ function OverviewTab() {
 
   useEffect(() => {
     async function fetchData() {
-    async function fetchData() {
       try {
         const res = await fetch(`http://${window.location.hostname}:8000/api/overview`);
         const overviewData = await res.json();
@@ -404,6 +403,7 @@ function OverviewTab() {
     }
     fetchData();
   }, []);
+
 
   const stats = [
     { label: "Total Songs", value: data?.songs || 0, icon: Music, color: "text-blue-500" },
