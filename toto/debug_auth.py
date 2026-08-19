@@ -13,34 +13,30 @@ async def main():
 
         print("Navigating to http://localhost:8080/auth")
         try:
-            # Increase timeout and wait for load state
-            await page.goto("http://localhost:8080/auth", wait_until="networkidle", timeout=60000)
-            await page.wait_for_timeout(5000)
+            # Enable console log capture
+            page.on("console", lambda msg: print(f"BROWSER CONSOLE: {msg.text}"))
+            page.on("pageerror", lambda exc: print(f"BROWSER ERROR: {exc}"))
+
+            await page.goto("http://localhost:8080/auth", wait_until="domcontentloaded")
+            # Wait a bit for JS to execute and potentially crash or render
+            await page.wait_for_timeout(10000)
             
-            await page.screenshot(path=str(SCREENSHOTS / "debug_auth_v2.png"))
+            await page.screenshot(path=str(SCREENSHOTS / "debug_auth_v3.png"))
             
             title = await page.title()
             print(f"Page Title: {title}")
             
-            body_text = await page.inner_text('body')
-            print(f"Page Text Content (first 500 chars): {body_text[:500]}")
+            # Check if any root element exists
+            root = await page.query_selector("#root")
+            print(f"Root element found: {bool(root)}")
             
-            inputs = await page.query_selector_all("input")
-            print(f"Found {len(inputs)} inputs")
-            for i, input_el in enumerate(inputs):
-                itype = await input_el.get_attribute('type')
-                placeholder = await input_el.get_attribute('placeholder')
-                print(f"Input {i}: type={itype}, placeholder={placeholder}")
-                
-            buttons = await page.query_selector_all("button")
-            print(f"Found {len(buttons)} buttons")
-            for i, button in enumerate(buttons):
-                btext = await button.inner_text()
-                print(f"Button {i}: text='{btext.strip()}'")
+            body_html = await page.evaluate("document.body.innerHTML")
+            print(f"Body HTML length: {len(body_html)}")
+            if len(body_html) < 1000:
+                print(f"Body HTML: {body_html}")
 
         except Exception as e:
             print(f"Navigation failed: {e}")
-            await page.screenshot(path=str(SCREENSHOTS / "debug_error.png"))
 
         await browser.close()
 
