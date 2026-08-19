@@ -275,7 +275,8 @@ def _hash_token(token: str) -> str:
 
 
 def create_session(user_id: int, ip: str = "", user_agent: str = "",
-                   path=None) -> tuple[str, str]:
+                   remember_me: bool = False, path=None) -> tuple[dict, str, str]:
+
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(24)
     now = _now()
