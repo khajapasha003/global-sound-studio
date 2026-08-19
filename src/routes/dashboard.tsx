@@ -1150,7 +1150,7 @@ function SettingsTab() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch(`http://${window.location.hostname}:8000/api/admin/config`)
+    fetch(`${API_HOST}/api/admin/config`)
       .then(res => res.json())
       .then(data => {
         setConfig(data);
