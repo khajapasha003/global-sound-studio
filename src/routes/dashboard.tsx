@@ -1040,7 +1040,7 @@ function HealthCheckTab() {
   });
 
   const checks = [
-    { id: 'dns', label: 'Domain & DNS (nextorainsight.com)', desc: 'Verify GoDaddy/Lightsail link' },
+    { id: 'dns', label: 'Domain & DNS (totomimi.com)', desc: 'Verify DNS/Lightsail link' },
     { id: 'auth', label: 'Auth & Sessions', desc: 'Secure login & RBAC verified' },
     { id: 'stats', label: 'YouTube Stats API', desc: 'Real-time channel data sync' },
     { id: 'mla', label: 'MLA Validation Engine', desc: 'Timing & BPM processor' },
@@ -1084,7 +1084,7 @@ function HealthCheckTab() {
           ) : (
             <pre className="whitespace-pre-wrap">
               [SYSTEM] Deployment branch: main
-              [SYSTEM] Domain: nextorainsight.com
+              [SYSTEM] Domain: totomimi.com
               [SYSTEM] SSL: Active (Let's Encrypt)
               [SYSTEM] Environment: production
               {data?.logs?.map((log: string) => `\n${log}`)}
