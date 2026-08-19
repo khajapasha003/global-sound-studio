@@ -69,8 +69,9 @@ function Dashboard() {
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
-    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
+    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
+
 
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
