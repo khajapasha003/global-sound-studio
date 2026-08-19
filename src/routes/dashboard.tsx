@@ -1688,6 +1688,46 @@ function MFASetupTab() {
         </div>
       )}
 
+      {/* Admin Reset UI (Only for Admins) */}
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm mt-8">
+        <h3 className="text-xl font-black mb-6">Emergency MFA Reset</h3>
+        <p className="text-sm text-muted-foreground mb-6">
+          If you need to reset MFA for an account (e.g. lost device). This action is logged.
+        </p>
+        <div className="space-y-4">
+          <input 
+            type="email" 
+            id="reset-mfa-email"
+            placeholder="User email..."
+            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+          />
+          <button 
+            onClick={async () => {
+              const emailInput = document.getElementById('reset-mfa-email') as HTMLInputElement;
+              const email = emailInput?.value;
+              if (!email || !confirm(`Are you sure you want to COMPLETELY RESET MFA for ${email}?`)) return;
+              try {
+                const res = await fetch(`${API_HOST}/api/admin/mfa-reset`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email })
+                });
+                if (res.ok) {
+                  alert('MFA reset successful.');
+                  emailInput.value = '';
+                } else {
+                  alert('Failed to reset MFA');
+                }
+              } catch (e) { alert('Reset error'); }
+            }}
+            className="w-full border-2 border-destructive text-destructive py-4 rounded-2xl font-black hover:bg-destructive hover:text-white transition-all"
+          >
+            Reset User MFA
+          </button>
+        </div>
+      </div>
+
+
     </div>
   );
 }
