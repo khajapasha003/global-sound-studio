@@ -23,7 +23,7 @@ async def verify_prod():
         
         try:
             print("Checking Dashboard Load...")
-            await page.goto("http://localhost:8080/dashboard", wait_until="networkidle")
+            await page.goto("http://localhost:8080/", wait_until="networkidle")
             await page.wait_for_timeout(2000)
             await page.screenshot(path=str(SCREENSHOTS / "1_dashboard_load.png"))
             
