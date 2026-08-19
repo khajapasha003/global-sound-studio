@@ -1384,7 +1384,7 @@ function HealthTab() {
   const runSmokeTest = async () => {
     setRunning(true);
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/admin/smoke-test`, { method: 'POST' });
+      const res = await fetch(`${API_HOST}/api/admin/smoke-test`, { method: 'POST' });
       const data = await res.json();
       setSmokeResult(data);
     } catch (e) {
