@@ -214,8 +214,10 @@ const TABS = [
   ["settings",    "Settings",    viewSettings,   false],
   ["mla",         "MLA Rollout", viewMLA,        false],
   ["audit",       "Audit Log",   viewAudit,      false],
-
+  ["integrations", "Integrations", viewIntegrations, false],
+  ["health_stats", "System Health", viewHealthStats, false],
 ];
+
 function visibleTabs(){ return TABS.filter(t => !t[3] || ME.role === "admin"); }
 function currentTab(){
   const id = (location.hash || "#/overview").replace("#/","");
@@ -512,6 +514,47 @@ async function viewAudit(){
     ${table([["When",r=>when(r.ts)],["Level",r=>esc(r.level)],["Area",r=>esc(r.stage||"—")],
       ["Message",r=>esc(r.message)]], rows)}</div>`;
 }
+
+async function viewIntegrations(){
+  const s = await api("/api/sync/status");
+  return `<div class="panel"><h3>Platform Integrations</h3>
+    <div class="tiles">
+      <div class="tile">
+        <div class="l">YouTube</div>
+        <div class="n" style="font-size:16px">${s.youtube.status}</div>
+        <div class="muted">Last sync: ${when(s.youtube.last_sync)}</div>
+        <button class="sm" style="margin-top:10px" onclick="triggerSync('youtube')">Sync now</button>
+      </div>
+      <div class="tile">
+        <div class="l">Instagram</div>
+        <div class="n" style="font-size:16px">${s.instagram.status}</div>
+        <div class="muted">Last sync: ${when(s.instagram.last_sync)}</div>
+        <button class="sm" style="margin-top:10px" onclick="triggerSync('instagram')">Sync now</button>
+      </div>
+    </div>
+  </div>`;
+}
+async function triggerSync(p){
+  try{ await api(`/api/sync/trigger?platform=${p}`, {method:"POST"}); render(); }
+  catch(e){ alert(e.message); }
+}
+
+async function viewHealthStats(){
+  const h = await api("/api/health/stats");
+  return `<div class="panel"><h3>Real-time Health</h3>
+    <div class="tiles">
+      <div class="tile"><div class="n">${h.avg_latency_ms}ms</div><div class="l">Latency</div></div>
+      <div class="tile"><div class="n">${Math.floor(h.uptime_sec/3600)}h</div><div class="l">Uptime</div></div>
+      <div class="tile"><div class="n">${h.requests_total}</div><div class="l">Samples</div></div>
+    </div>
+    <div class="panel" style="margin-top:20px">
+      <h3>Environment</h3>
+      <p class="muted">Status: Operational</p>
+      <div class="bar"><i style="width:100%"></i></div>
+    </div>
+  </div>`;
+}
+
 
 
 /* ── boot ───────────────────────────────────────────────────────────────── */

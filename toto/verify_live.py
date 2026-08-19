@@ -6,19 +6,20 @@ def verify_deployment(url):
     print(f"Verifying deployment at: {url}")
     
     # 1. Check health endpoint
-    health_url = f"{url}/api/health/live"
+    health_url = f"{url}/api/health"
     try:
         with urllib.request.urlopen(health_url, timeout=10) as response:
             if response.status == 200:
                 data = json.loads(response.read().decode())
-                if data.get("ok"):
-                    print("✅ /api/health/live is OK")
+                if data.get("ready"):
+                    print("✅ /api/health is OK (Ready)")
                 else:
-                    print(f"❌ /api/health/live returned unexpected data: {data}")
+                    print(f"❌ /api/health returned unexpected data: {data}")
             else:
-                print(f"❌ /api/health/live returned status {response.status}")
+                print(f"❌ /api/health returned status {response.status}")
     except Exception as e:
-        print(f"❌ Could not reach /api/health/live: {e}")
+        print(f"❌ Could not reach /api/health: {e}")
+
 
     # 2. Check public site
     try:
