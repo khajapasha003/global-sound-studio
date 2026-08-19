@@ -1178,66 +1178,71 @@ function SettingsTab() {
   if (loading) return <div className="p-10 animate-pulse font-black text-primary">Loading config...</div>;
 
   return (
-    <div className="space-y-12 max-w-2xl">
-      <div className="flex justify-between items-center">
-        <h2 className="text-4xl font-black">Admin Settings</h2>
-        <button 
-          onClick={handleSave}
-          disabled={saving}
-          className="bg-primary text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
-        >
-          {saving ? "Saving..." : "Save Changes"}
-        </button>
+    <div className="space-y-12">
+      <div className="max-w-2xl">
+        <div className="flex justify-between items-center mb-12">
+          <h2 className="text-4xl font-black">Admin Settings</h2>
+          <button 
+            onClick={handleSave}
+            disabled={saving}
+            className="bg-primary text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
+
+        <div className="space-y-8 bg-white p-10 rounded-[2.5rem] border border-border shadow-sm">
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Primary Domain</label>
+            <input 
+              type="text" 
+              value={config.DOMAIN}
+              onChange={e => setConfig({...config, DOMAIN: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="totomimi.com"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Telegram Bot Token</label>
+            <input 
+              type="password" 
+              value={config.TELEGRAM_BOT_TOKEN}
+              onChange={e => setConfig({...config, TELEGRAM_BOT_TOKEN: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="bot123:abc..."
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Webhook URL</label>
+            <input 
+              type="text" 
+              value={config.ALERT_WEBHOOK_URL}
+              onChange={e => setConfig({...config, ALERT_WEBHOOK_URL: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="https://hooks.slack.com/..."
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Email recipient</label>
+            <input 
+              type="email" 
+              value={config.ALERT_EMAIL_TO}
+              onChange={e => setConfig({...config, ALERT_EMAIL_TO: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="admin@example.com"
+            />
+          </div>
+        </div>
       </div>
 
-      <div className="space-y-8 bg-white p-10 rounded-[2.5rem] border border-border shadow-sm">
-        <div className="space-y-2">
-          <label className="text-xs font-black uppercase text-muted-foreground ml-1">Primary Domain</label>
-          <input 
-            type="text" 
-            value={config.DOMAIN}
-            onChange={e => setConfig({...config, DOMAIN: e.target.value})}
-            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-            placeholder="totomimi.com"
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-xs font-black uppercase text-muted-foreground ml-1">Telegram Bot Token</label>
-          <input 
-            type="password" 
-            value={config.TELEGRAM_BOT_TOKEN}
-            onChange={e => setConfig({...config, TELEGRAM_BOT_TOKEN: e.target.value})}
-            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-            placeholder="bot123:abc..."
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Webhook URL</label>
-          <input 
-            type="text" 
-            value={config.ALERT_WEBHOOK_URL}
-            onChange={e => setConfig({...config, ALERT_WEBHOOK_URL: e.target.value})}
-            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-            placeholder="https://hooks.slack.com/..."
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Email recipient</label>
-          <input 
-            type="email" 
-            value={config.ALERT_EMAIL_TO}
-            onChange={e => setConfig({...config, ALERT_EMAIL_TO: e.target.value})}
-            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-            placeholder="admin@example.com"
-          />
-        </div>
-      </div>
+      <AdminSettingsTab />
     </div>
   );
 }
+
 
 
 function AuditLogTab() {
