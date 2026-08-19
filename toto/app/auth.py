@@ -90,8 +90,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at   TEXT    NOT NULL,
     ip           TEXT    NOT NULL DEFAULT '',
     user_agent   TEXT    NOT NULL DEFAULT '',
-    revoked_at   TEXT
+    revoked_at   TEXT,
+    mfa_verified INTEGER NOT NULL DEFAULT 0
 );
+
 
 CREATE TABLE IF NOT EXISTS auth_logs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
