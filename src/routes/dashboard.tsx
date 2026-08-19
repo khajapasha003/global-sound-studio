@@ -514,6 +514,9 @@ function OverviewTab() {
         })}
       </div>
 
+      {/* System Health Quick-Widget */}
+      <HealthQuickWidget />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
           <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
@@ -1768,6 +1771,71 @@ function MLARolloutTab() {
   );
 }
 
+
+function HealthQuickWidget() {
+  const { data: logs } = useQuery({
+    queryKey: ['health-logs-quick'],
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    refetchInterval: 10000
+  });
+
+  const latestChecks = logs ? logs.reduce((acc: any, log: any) => {
+    if (!acc[log.service]) acc[log.service] = log;
+    return acc;
+  }, {}) : {};
+
+  const services = [
+    { id: 'api', label: 'FastAPI', icon: Server },
+    { id: 'db', label: 'Database', icon: Cloud },
+    { id: 'sync', label: 'Background Jobs', icon: RefreshCw },
+    { id: 'nginx', label: 'Nginx/HTTPS', icon: Shield }
+  ];
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h3 className="text-xl font-black">System Status</h3>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Real-time Health Monitoring</p>
+        </div>
+        <Activity size={20} className="text-primary animate-pulse" />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {services.map(s => {
+          const check = latestChecks[s.id];
+          const Icon = s.icon;
+          const status = check?.status || 'unknown';
+          
+          return (
+            <div key={s.id} className="p-4 bg-muted/30 rounded-2xl border border-border/50">
+              <div className="flex items-center gap-3 mb-2">
+                <div className={`p-2 rounded-lg bg-white ${status === 'ok' ? 'text-green-500' : status === 'unknown' ? 'text-muted-foreground' : 'text-red-500'}`}>
+                  <Icon size={16} />
+                </div>
+                <span className="text-xs font-black uppercase tracking-tight">{s.label}</span>
+              </div>
+              
+              <div className="flex items-center justify-between">
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase ${
+                  status === 'ok' ? 'bg-green-100 text-green-700' : status === 'unknown' ? 'bg-muted text-muted-foreground' : 'bg-red-100 text-red-700'
+                }`}>
+                  {status}
+                </span>
+                {check?.ts && (
+                  <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
+                    <Clock size={10} />
+                    {new Date(check.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({
