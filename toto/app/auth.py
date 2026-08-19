@@ -42,6 +42,9 @@ import struct
 import time
 import json
 import pyotp
+import qrcode
+from io import BytesIO
+
 
 
 
@@ -503,6 +506,34 @@ def purge_old_logs(days: int = 90, path=None) -> int:
         return cur.rowcount
 
 
+def totp_valid(secret: str, code: str) -> bool:
+    """Verify a TOTP code."""
+    if not secret or not code: return False
+    totp = pyotp.TOTP(secret)
+    return totp.verify(code)
+
+def generate_totp_setup(email: str, path=None) -> tuple[str, str, list[str]]:
+    """Generate a new TOTP secret, QR code, and backup codes."""
+    secret = pyotp.random_base32()
+    totp = pyotp.TOTP(secret)
+    provisioning_url = totp.provisioning_uri(name=email, issuer_name="Toto & Mimi")
+    
+    # Generate QR code as base64
+    img = qrcode.make(provisioning_url)
+    buffered = BytesIO()
+    img.save(buffered, format="PNG")
+    qr_b64 = base64.b64encode(buffered.getvalue()).decode()
+    
+    # Generate backup codes
+    backup_codes = [secrets.token_hex(4).upper() for _ in range(10)]
+    
+    return secret, qr_b64, backup_codes
+
+def enroll_mfa(user_id: int, secret: str, backup_codes: list[str], path=None):
+    """Save MFA settings to user."""
+    with db.connect(path) as cx:
+        cx.execute("UPDATE users SET totp_secret = ?, backup_codes = ? WHERE id = ?",
+                   (secret, ",".join(backup_codes), user_id))
 
 
 def send_otp(email: str, ip: str = "", path=None) -> str:
@@ -701,6 +732,27 @@ def get_auth_logs(limit: int = 100, path=None) -> list[dict]:
         ).fetchall()
     return [dict(r) for r in rows]
 
+def revoke_session_by_token(token: str, revoked_by_id: Optional[int] = None, path=None):
+    """Revoke a specific session and audit the event."""
+    session = session_for(token, path)
+    if not session: return
+    
+    with db.connect(path) as cx:
+        cx.execute("UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE id = ?",
+                   (_iso(_now()), revoked_by_id, session["id"]))
+    
+    user = get_user_by_id(session["user_id"], path)
+    if user:
+        log_auth("session_revoked", email=user["email"], user_id=user["id"],
+                 ip="", reason=f"Session {session['id']} revoked by {revoked_by_id}", path=path)
+
+def list_user_sessions(user_id: int, path=None) -> list[dict]:
+    """List all active (non-revoked, non-expired) sessions for a user."""
+    with db.connect(path) as cx:
+        rows = cx.execute("SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, revoked_at, mfa_verified "
+                          "FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?", 
+                          (user_id, _iso(_now()))).fetchall()
+    return [dict(r) for r in rows]
 
 
 # ── FastAPI dependencies ────────────────────────────────────────────────────

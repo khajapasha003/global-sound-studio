@@ -700,6 +700,65 @@ def api_trigger_sync(platform: str = "youtube", user: dict = Depends(auth.requir
     raise HTTPException(400, "Already running or invalid platform")
 
 
+@app.get("/api/auth/mfa/setup")
+def api_mfa_setup(user: dict = Depends(auth.current_user)):
+    """Generate TOTP secret and QR code for enrollment."""
+    secret, qr_b64, backup = auth.generate_totp_setup(user["email"])
+    return {"secret": secret, "qr_code": f"data:image/png;base64,{qr_b64}", "backup_codes": backup}
+
+
+@app.post("/api/auth/mfa/enroll")
+def api_mfa_enroll(body: dict, user: dict = Depends(auth.current_user)):
+    """Complete MFA enrollment by verifying the first code."""
+    secret = body.get("secret")
+    code = body.get("code")
+    backup = body.get("backup_codes", [])
+    
+    if not auth.totp_valid(secret, code):
+        raise HTTPException(400, "Invalid verification code")
+    
+    auth.enroll_mfa(user["id"], secret, backup)
+    return {"ok": True}
+
+
+@app.get("/api/auth/sessions")
+def api_list_sessions(user: dict = Depends(auth.current_user)):
+    """List current user's active sessions."""
+    return auth.list_user_sessions(user["id"])
+
+
+@app.post("/api/auth/sessions/revoke")
+def api_revoke_session(body: dict, user: dict = Depends(auth.current_user)):
+    """Revoke a specific session."""
+    token = body.get("token")
+    if not token:
+        raise HTTPException(400, "Token required")
+    auth.revoke_session_by_token(token, revoked_by_id=user["id"])
+    return {"ok": True}
+
+
+@app.get("/api/auth/logs/export")
+def api_export_logs(user: dict = Depends(auth.require_admin)):
+    """Export auth logs as CSV."""
+    import csv
+    from io import StringIO
+    from fastapi.responses import StreamingResponse
+    
+    logs = auth.get_auth_logs(limit=1000)
+    output = StringIO()
+    writer = csv.DictWriter(output, fieldnames=["id", "ts", "email", "event", "ip", "reason", "metadata", "signature"])
+    writer.writeheader()
+    writer.writerows(logs)
+    
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=auth_logs.csv"}
+    )
+
+
+
 def main():
     import uvicorn
     db.init()
