@@ -920,9 +920,13 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
                       onChange={(e) => {
                         const file = e.target.files ? e.target.files[0] : null;
                         const newTracks = [...tracks];
-                        newTracks[idx] = { lang: newTracks[idx].lang, file: file as File | null };
-                        setTracks(newTracks);
+                        const current = newTracks[idx];
+                        if (current) {
+                          newTracks[idx] = { lang: current.lang, file: file as File | null };
+                          setTracks(newTracks);
+                        }
                       }}
+
 
 
 
