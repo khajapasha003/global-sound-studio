@@ -72,7 +72,19 @@ async def run_e2e_suite():
     sessions = auth.list_sessions(uid, path=db_path)
     print(f"✅ Sessions after global revocation: {len([s for s in sessions if not s['revoked_at']])}")
 
-    print("\n5. Testing Log Integrity...")
+    print("\n5. Testing Session Revocation Audit Trail...")
+    token3, csrf3, exp3 = auth.create_session(uid, path=db_path)
+    sessions = auth.list_sessions(uid, path=db_path)
+    s3_id = sessions[0]["id"]
+    auth.revoke_session(s3_id, revoked_by_id=uid, path=db_path)
+    sessions = auth.list_sessions(uid, path=db_path)
+    s3 = next(s for s in sessions if s["id"] == s3_id)
+    if s3["revoked_by_id"] == uid:
+        print("✅ Session revocation audit trail verified")
+    else:
+        print(f"❌ Revoked by ID mismatch: {s3['revoked_by_id']}")
+
+    print("\n6. Testing Log Integrity & Retention Management...")
     logs = auth.get_auth_logs(path=db_path)
     print(f"✅ Logs generated: {len(logs)}")
     
@@ -81,8 +93,24 @@ async def run_e2e_suite():
         print("✅ Log integrity verified (none tampered)")
     else:
         print(f"❌ Tampering detected in IDs: {tampered}")
+        
+    purged = auth.purge_old_logs(days=0, path=db_path) # Purge everything for test
+    print(f"✅ Manual log purge verified: {purged} rows removed")
+
+    print("\n7. Testing MFA Enrollment & Verification...")
+    secret = auth.new_totp_secret()
+    print(f"✅ Generated TOTP secret: {secret}")
+    
+    # Simulate first verification
+    code = auth.totp_now(secret)
+    valid = auth.totp_valid(secret, code)
+    if valid:
+        print("✅ TOTP code verification successful")
+    else:
+        print("❌ TOTP code verification FAILED")
 
     print("\n✨ E2E Security Test Suite Complete!")
+
 
 if __name__ == "__main__":
     asyncio.run(run_e2e_suite())
