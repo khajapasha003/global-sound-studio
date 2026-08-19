@@ -151,7 +151,7 @@ function Dashboard() {
         {activeTab === "audit" && <AuditLogTab />}
         {activeTab === "auth-logs" && <AuthLogsTab />}
         {activeTab === "health" && <HealthCheckTab />}
-        {activeTab === "onboarding" && <OnboardingFlow />}
+        {activeTab === "onboarding" && <OnboardingWizard />}
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
@@ -226,7 +226,6 @@ function Stage0Status() {
 }
 
 function UsersTab() {
-
   const [roles, setRoles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -1542,7 +1541,7 @@ function MFASetupTab() {
 function MLARolloutTab() {
   const { data, isLoading } = useQuery({
     queryKey: ['rollout-status'],
-    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
+    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/rollout/status`).then(res => res.json())
   });
 
   if (isLoading) return <p>Loading rollout status...</p>;
@@ -1575,70 +1574,11 @@ function MLARolloutTab() {
   );
 }
 
-function OnboardingFlow() {
-  const [step, setStep] = useState(0);
-  const steps = [
-    { title: "Admin Setup", desc: "Change your default password and verify admin email." },
-    { title: "Security", desc: "Enable TOTP MFA for your account." },
-    { title: "Connect Channel", desc: "Connect your primary YouTube channel." },
-    { title: "Magic Box", desc: "Upload your first video to start Stage 0." }
-  ];
-
-  return (
-    <div className="max-w-2xl mx-auto space-y-12 py-12">
-      <div className="text-center">
-        <h2 className="text-4xl font-black mb-4">Welcome, Admin!</h2>
-        <p className="text-muted-foreground font-bold">Let's get your Control Center ready for production.</p>
-      </div>
-
-      <div className="relative">
-        <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-muted" />
-        <div className="space-y-12">
-          {steps.map((s, i) => (
-            <div key={i} className={`relative flex gap-8 items-start transition-opacity ${i > step ? 'opacity-30' : 'opacity-100'}`}>
-              <div className={`w-16 h-16 rounded-full flex items-center justify-center font-black text-xl z-10 transition-colors ${
-                i < step ? 'bg-green-500 text-white' : i === step ? 'bg-primary text-white shadow-xl shadow-primary/20' : 'bg-muted text-muted-foreground'
-              }`}>
-                {i < step ? <CheckCircle2 size={24} /> : i + 1}
-              </div>
-              <div className="pt-2">
-                <h3 className="text-xl font-black">{s.title}</h3>
-                <p className="text-sm font-bold text-muted-foreground mt-1">{s.desc}</p>
-                {i === step && (
-                  <button 
-                    onClick={() => setStep(s => s + 1)}
-                    className="mt-6 bg-primary text-white px-8 py-3 rounded-2xl font-black text-sm shadow-lg hover:scale-[1.02] transition-all"
-                  >
-                    Complete Step
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {step === steps.length && (
-        <div className="bg-green-50 p-8 rounded-[2rem] border border-green-200 text-center animate-in fade-in zoom-in duration-500">
-          <Zap className="mx-auto text-green-500 mb-4" size={48} />
-          <h3 className="text-2xl font-black text-green-700">Ready for Launch!</h3>
-          <p className="text-sm font-bold text-green-600 mb-8">All onboarding steps complete. You can now manage your channels.</p>
-          <button 
-            onClick={() => window.location.reload()}
-            className="w-full bg-green-500 text-white py-4 rounded-2xl font-black hover:bg-green-600 transition-all"
-          >
-            Go to Dashboard
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({
     queryKey: ['health-logs'],
-    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/health/status`).then(res => res.json()),
     refetchInterval: 5000
   });
 

@@ -37,7 +37,10 @@ import io
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import sentry_sdk
+try:
+    import sentry_sdk
+except ImportError:
+    sentry_sdk = None
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,12 +48,12 @@ from pydantic import BaseModel, Field
 
 from fastapi.middleware.cors import CORSMiddleware
 from config import LANGUAGES, OUTPUT, ROOT
-from app import auth, db, sync_engine
+from app import auth, db, sync_engine, health_monitor
 
 
 # Initialize Sentry if DSN is provided
 SENTRY_DSN = os.getenv("SENTRY_DSN")
-if SENTRY_DSN:
+if SENTRY_DSN and sentry_sdk:
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         traces_sample_rate=1.0,
@@ -81,6 +84,7 @@ async def lifespan(_app: FastAPI):
     # Start background tasks
     asyncio.create_task(sync_engine.sync_worker())
     asyncio.create_task(auto_poller())
+    asyncio.create_task(health_monitor.run_health_checks())
     
     yield
 
@@ -93,6 +97,10 @@ app = FastAPI(
     openapi_url="/api/openapi.json" if APP_ENV != "prod" else None,
     lifespan=lifespan,
 )
+
+@app.get("/api/health/live")
+def api_health_live():
+    return {"status": "ok", "time": time.time(), "env": APP_ENV}
 
 app.add_middleware(
     CORSMiddleware,
@@ -111,6 +119,7 @@ async def security_headers(request: Request, call_next):
     LATENCY_SAMPLES.append(latency)
     if len(LATENCY_SAMPLES) > 100:
         LATENCY_SAMPLES.pop(0)
+    return resp
 @app.get("/api/auth/sessions")
 def api_list_sessions(user: dict = Depends(auth.require_admin)):
     return auth.list_sessions(user["id"])
