@@ -114,7 +114,6 @@ function Index() {
                   href={ch.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  rel="noopener noreferrer"
                   className="group relative bg-muted rounded-3xl p-8 text-center hover:scale-105 transition-all border-4 border-transparent hover:border-primary/20 shadow-sm hover:shadow-xl"
                 >
                   <div className={`w-20 h-20 ${ch.color} rounded-2xl mx-auto mb-6 flex items-center justify-center shadow-lg group-hover:rotate-12 transition-transform`}>
