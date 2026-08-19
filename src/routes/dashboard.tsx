@@ -1322,7 +1322,7 @@ function SessionsTab() {
                       </button>
                     ) : (
                       <div className="text-[9px] text-muted-foreground font-bold uppercase text-right">
-                        Revoked by User ID: {s.revoked_by_id || 'System'}
+                        Revoked by: {s.revoked_by_email || s.revoked_by_id || 'System'}
                       </div>
                     )}
                   </div>
