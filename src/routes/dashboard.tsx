@@ -1693,7 +1693,7 @@ function MFASetupTab() {
 function MLARolloutTab() {
   const { data, isLoading } = useQuery({
     queryKey: ['rollout-status'],
-    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/rollout/status`).then(res => res.json())
+    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
   });
 
   if (isLoading) return <p>Loading rollout status...</p>;
