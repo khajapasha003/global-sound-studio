@@ -20,6 +20,6 @@ sudo systemctl reload nginx
 
 # 4. Run Certbot
 # This will handle the initial cert generation if it doesn't exist
-sudo certbot --nginx -d totomimi.com -d www.totomimi.com -d nextorainsight.com -d www.nextorainsight.com --non-interactive --agree-tos --email webmaster@nextorainsight.com --redirect
+sudo certbot --nginx -d totomimi.com -d www.totomimi.com --non-interactive --agree-tos --email webmaster@totomimi.com --redirect
 
 echo "HTTPS activation complete!"
