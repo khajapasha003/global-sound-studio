@@ -10,7 +10,7 @@ Subsequent runs use the cached token.json (auto-refreshed).
 Public interface:
   upload(video_path, title, description, tags, publish_at, thumb_path, playlist_id)
 """
-import sys, pickle
+import sys, json
 from pathlib import Path
 import datetime as dt
 
@@ -44,12 +44,17 @@ def token_path_for(lang: str | None) -> Path:
 
 def _get_credentials(lang: str | None = None):
     """Load or refresh OAuth2 credentials for one channel."""
-    token = token_path_for(lang)
+    token_path = token_path_for(lang)
     creds = None
 
-    if token.exists():
-        with token.open("rb") as f:
-            creds = pickle.load(f)
+    if token_path.exists():
+        try:
+            with token_path.open("r") as f:
+                info = json.load(f)
+                from google.oauth2.credentials import Credentials
+                creds = Credentials.from_authorized_user_info(info, _SCOPES)
+        except Exception as e:
+            print(f"   Warning: could not load token from {token_path}: {e}")
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
@@ -66,9 +71,9 @@ def _get_credentials(lang: str | None = None):
                 str(YT_CLIENT_SECRET), _SCOPES)
             creds = flow.run_local_server(port=0)
 
-        token.parent.mkdir(parents=True, exist_ok=True)
-        with token.open("wb") as f:
-            pickle.dump(creds, f)
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        with token_path.open("w") as f:
+            f.write(creds.to_json())
 
     return creds
 
