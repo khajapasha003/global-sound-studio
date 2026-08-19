@@ -383,6 +383,17 @@ def api_series(lang: str, days: int = 30, user: dict = Depends(auth.require_user
     return db.channel_series(lang, days=days)
 
 
+@app.get("/api/videos/{youtube_id}/retention")
+def api_retention(youtube_id: str, lang: str = "te", user: dict = Depends(auth.require_user)):
+    """Fetch retention data for a specific video."""
+    from app import youtube_stats
+    return youtube_stats.sync_retention(lang, youtube_id)
+
+    if lang not in LANGUAGES:
+        raise HTTPException(404, f"Unknown language {lang!r}")
+    return db.channel_series(lang, days=days)
+
+
 @app.get("/api/events")
 def api_events(limit: int = 50, user: dict = Depends(auth.require_user)):
     return db.recent_events(limit=limit)
