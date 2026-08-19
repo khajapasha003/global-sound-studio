@@ -90,9 +90,8 @@ export function OnboardingWizard() {
     }
   ];
 
-  if (!isOpen) return null;
+  if (!isOpen || !currentStep) return null;
 
-  const currentStep = steps[step];
   const Icon = currentStep.icon;
 
   return (
