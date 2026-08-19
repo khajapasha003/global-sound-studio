@@ -75,9 +75,11 @@ function Dashboard() {
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Settings", icon: Settings },
+    { id: "mfa", label: "Security & MFA", icon: ShieldCheck },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
     { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
   ];
+
 
 
   const userRole = user?.user_metadata?.role || "admin"; // Defaulting to admin for now if meta is missing
@@ -147,8 +149,10 @@ function Dashboard() {
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
+        {activeTab === "mfa" && <MFASetupTab />}
         { activeTab === "users" && <UsersTab /> }
         { activeTab === "sessions" && <SessionsTab /> }
+
 
 
       </main>
@@ -278,9 +282,10 @@ function AuthLogsTab() {
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User/Email</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Event</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">IP Address</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Detail</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Audit / Detail</th>
             </tr>
           </thead>
+
           <tbody className="divide-y divide-border">
             {filteredLogs.map((log: any) => (
               <tr key={log.id} className="hover:bg-muted/30 transition-colors">
@@ -308,25 +313,63 @@ function AuthLogsTab() {
           </tbody>
         </table>
       </div>
-      <div className="bg-white p-6 rounded-3xl border border-border shadow-sm flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.tampered) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
-            <ShieldCheck size={24} />
+      <div className="bg-white p-6 rounded-3xl border border-border shadow-sm space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.tampered) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+              <ShieldCheck size={24} />
+            </div>
+            <div>
+              <h4 className="font-black">Integrity Status</h4>
+              <p className="text-xs font-bold text-muted-foreground">
+                {logs.length > 0 && logs.some((l: any) => l.tampered) 
+                  ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
+                  : "All logs verified with cryptographic signatures."}
+              </p>
+            </div>
           </div>
+          <div className="text-right">
+            <h4 className="font-black text-sm">Retention</h4>
+            <p className="text-xs font-bold text-muted-foreground uppercase">90 Days (Standard)</p>
+          </div>
+        </div>
+        
+        <div className="pt-6 border-t border-border flex justify-between items-center">
           <div>
-            <h4 className="font-black">Integrity Status</h4>
-            <p className="text-xs font-bold text-muted-foreground">
-              {logs.length > 0 && logs.some((l: any) => l.tampered) 
-                ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
-                : "All logs verified with cryptographic signatures."}
+            <h4 className="font-black text-sm">Retention Management</h4>
+            <p className="text-[10px] font-bold text-muted-foreground uppercase mt-1">
+              Manual purge removes logs older than 90 days.
             </p>
           </div>
-        </div>
-        <div className="text-right">
-          <h4 className="font-black text-sm">Retention</h4>
-          <p className="text-xs font-bold text-muted-foreground uppercase">90 Days (Standard)</p>
+          <div className="flex gap-4">
+            <button 
+              onClick={async () => {
+                if(!confirm("Are you sure you want to verify all log signatures? This may take a moment.")) return;
+                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/verify`, { method: "POST" });
+                const data = await res.json();
+                alert(data.ok ? "Integrity check passed! No tampering detected." : `Integrity check FAILED! ${data.tampered_ids.length} records tampered.`);
+                fetchLogs();
+              }}
+              className="text-xs font-black text-primary hover:underline"
+            >
+              Verify Integrity Now
+            </button>
+            <button 
+              onClick={async () => {
+                if(!confirm("Purge all logs older than 90 days? This action cannot be undone.")) return;
+                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/purge`, { method: "POST" });
+                const data = await res.json();
+                alert(`Purge complete. ${data.count} rows removed.`);
+                fetchLogs();
+              }}
+              className="text-xs font-black text-destructive hover:underline"
+            >
+              Trigger Manual Purge
+            </button>
+          </div>
         </div>
       </div>
+
     </div>
   );
 }
@@ -1218,9 +1261,10 @@ function SessionsTab() {
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Last Activity</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">MFA</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-              <th className="px-6 py-4 text-right text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action / Audit</th>
             </tr>
           </thead>
+
           <tbody className="divide-y divide-border">
             {sessions.map((s: any) => (
               <tr key={s.id} className="hover:bg-muted/30 transition-colors">
@@ -1243,16 +1287,23 @@ function SessionsTab() {
                   </span>
                 </td>
                 <td className="px-6 py-4 text-right">
-                  {!s.revoked_at && (
-                    <button 
-                      onClick={() => handleRevoke(s.id)}
-                      className="text-xs font-black text-destructive hover:underline"
-                    >
-                      Revoke
-                    </button>
-                  )}
+                  <div className="flex flex-col items-end gap-1">
+                    {!s.revoked_at ? (
+                      <button 
+                        onClick={() => handleRevoke(s.id)}
+                        className="text-xs font-black text-destructive hover:underline"
+                      >
+                        Revoke
+                      </button>
+                    ) : (
+                      <div className="text-[9px] text-muted-foreground font-bold uppercase text-right">
+                        Revoked by User ID: {s.revoked_by_id || 'System'}
+                      </div>
+                    )}
+                  </div>
                 </td>
               </tr>
+
             ))}
             {!loading && sessions.length === 0 && (
               <tr>
@@ -1262,6 +1313,139 @@ function SessionsTab() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+function MFASetupTab() {
+  const [enrollData, setEnrollData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const startEnrollment = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/2fa/enroll`, { method: "POST" });
+      const data = await res.json();
+      setEnrollData(data);
+    } catch (e) {
+      setError("Failed to start enrollment");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyAndEnable = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/2fa/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code })
+      });
+      if (res.ok) {
+        setSuccess(true);
+      } else {
+        const d = await res.json();
+        setError(d.message || "Invalid code");
+      }
+    } catch (e) {
+      setError("Verification failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl space-y-8">
+      <h2 className="text-3xl font-black">Security & MFA</h2>
+      
+      {!enrollData && !success && (
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm text-center">
+          <ShieldCheck size={48} className="mx-auto text-primary mb-4" />
+          <h3 className="text-xl font-black mb-2">Multi-Factor Authentication</h3>
+          <p className="text-sm text-muted-foreground mb-8">
+            Add an extra layer of security to your admin account. You'll need an authenticator app like Google Authenticator or Authy.
+          </p>
+          <button 
+            onClick={startEnrollment}
+            disabled={loading}
+            className="bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+          >
+            {loading ? "Initializing..." : "Enable TOTP MFA"}
+          </button>
+        </div>
+      )}
+
+      {enrollData && !success && (
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-8">
+          <div className="text-center">
+            <h3 className="text-xl font-black mb-2">Set up Authenticator</h3>
+            <p className="text-sm text-muted-foreground">Scan this QR code with your authenticator app.</p>
+          </div>
+
+          <div className="flex justify-center p-4 bg-muted rounded-2xl">
+            {/* Using a placeholder for QR - in real prod we'd use a QR lib, but we can display the URI for copy-paste too */}
+            <div className="text-center space-y-4">
+               <div className="w-48 h-48 bg-white border border-border rounded-xl flex items-center justify-center text-[10px] font-bold text-muted-foreground p-4">
+                 [QR CODE: {enrollData.secret}]
+               </div>
+               <div className="text-left">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Manual Entry Code</p>
+                  <code className="bg-white px-3 py-2 rounded-lg border border-border text-xs font-mono break-all block">{enrollData.secret}</code>
+               </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-black uppercase text-muted-foreground ml-1">Enter 6-digit Code</label>
+              <input 
+                type="text" 
+                maxLength={6}
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                placeholder="000000"
+                className="w-full mt-2 px-6 py-4 rounded-2xl bg-muted border-none text-xl font-black text-center tracking-widest"
+              />
+            </div>
+            {error && <p className="text-xs font-bold text-destructive text-center">{error}</p>}
+            <button 
+              onClick={verifyAndEnable}
+              disabled={loading || code.length < 6}
+              className="w-full bg-primary text-white py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+            >
+              {loading ? "Verifying..." : "Verify & Enable MFA"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {success && (
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm text-center">
+          <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <CheckCircle2 size={32} />
+          </div>
+          <h3 className="text-xl font-black mb-2">MFA Enabled!</h3>
+          <p className="text-sm text-muted-foreground mb-8">
+            Your account is now protected with TOTP Multi-Factor Authentication. 
+          </p>
+          <div className="p-6 bg-accent/5 rounded-2xl border border-accent/20 text-left mb-8">
+            <h4 className="text-sm font-black text-accent mb-2 uppercase">Recovery Instructions</h4>
+            <p className="text-xs font-medium text-muted-foreground leading-relaxed">
+              If you lose access to your authenticator app, you can recover your account using the recovery token sent during the "Forgot Password" flow. Keep your admin email secure.
+            </p>
+          </div>
+          <button 
+            onClick={() => window.location.reload()}
+            className="w-full bg-muted text-foreground py-4 rounded-2xl font-black hover:bg-muted/80 transition-all"
+          >
+            Back to Security
+          </button>
+        </div>
+      )}
     </div>
   );
 }
