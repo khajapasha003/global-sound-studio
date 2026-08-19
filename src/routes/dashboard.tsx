@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { 
   LayoutDashboard, 
   Video, 
@@ -1838,27 +1838,67 @@ function HealthQuickWidget() {
 }
 
 function HealthTimeline({ logs }: { logs: any[] }) {
+  const queryClient = useQueryClient();
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['health-logs'] });
+    queryClient.invalidateQueries({ queryKey: ['health-logs-quick'] });
+    queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
+  };
+
+  const ackOne = async (id: number) => {
+    setBusyId(id);
+    try {
+      await fetch(`${API_HOST}/api/health/checks/${id}/ack`, { method: 'POST', credentials: 'include' });
+      refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const ackAll = async () => {
+    setBusyId(-1);
+    try {
+      await fetch(`${API_HOST}/api/health/ack-all`, { method: 'POST', credentials: 'include' });
+      refresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (!logs || logs.length === 0) return null;
 
-  // Group logs by time bucket (e.g., last 24h) and only show interesting changes if possible, 
-  // but for a timeline we'll just show the last 20 events.
   const displayLogs = logs.slice(0, 20);
+  const openFailures = logs.filter((l: any) => l.status !== 'ok' && !l.acked_at).length;
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
-      <h3 className="text-xl font-black mb-6 flex items-center gap-2">
-        <Clock size={20} className="text-primary" />
-        Health History Timeline
-      </h3>
-      
+      <div className="flex items-center justify-between mb-6">
+        <h3 className="text-xl font-black flex items-center gap-2">
+          <Clock size={20} className="text-primary" />
+          Health History Timeline
+        </h3>
+        {openFailures > 0 && (
+          <button
+            onClick={ackAll}
+            disabled={busyId === -1}
+            className="px-4 py-2 rounded-xl bg-primary text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
+          >
+            {busyId === -1 ? 'Acknowledging…' : `Acknowledge all (${openFailures})`}
+          </button>
+        )}
+      </div>
+
       <div className="relative space-y-6 before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-muted before:via-muted before:to-transparent">
         {displayLogs.map((log, i) => {
           const isOk = log.status === 'ok';
+          const acked = Boolean(log.acked_at);
           return (
             <div key={log.id || i} className="relative flex items-center justify-between gap-4 group">
               <div className="flex items-center gap-4">
                 <div className={`relative w-10 h-10 flex items-center justify-center rounded-2xl border-4 border-white shadow-sm shrink-0 transition-transform group-hover:scale-110 ${
-                  isOk ? 'bg-green-500' : 'bg-red-500'
+                  isOk ? 'bg-green-500' : acked ? 'bg-orange-400' : 'bg-red-500'
                 }`}>
                   {isOk ? <CheckCircle2 size={16} className="text-white" /> : <AlertCircle size={16} className="text-white" />}
                 </div>
@@ -1870,19 +1910,40 @@ function HealthTimeline({ logs }: { logs: any[] }) {
                     }`}>
                       {log.status}
                     </span>
+                    {!isOk && acked && (
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded uppercase bg-orange-100 text-orange-700">
+                        Acknowledged
+                      </span>
+                    )}
                   </div>
                   <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
                     {log.error || (isOk ? `Response time: ${log.latency_ms}ms` : 'Service unavailable')}
                   </p>
+                  {!isOk && acked && (
+                    <p className="text-[10px] font-bold text-orange-600 mt-0.5">
+                      Acked by {log.acked_by || 'unknown'} · {new Date(log.acked_at).toLocaleString()}
+                    </p>
+                  )}
                 </div>
               </div>
-              <div className="text-right">
-                <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
-                  {new Date(log.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                </p>
-                <p className="text-[8px] font-bold text-muted-foreground/50">
-                  {new Date(log.ts).toLocaleDateString()}
-                </p>
+              <div className="flex items-center gap-3">
+                {!isOk && !acked && (
+                  <button
+                    onClick={() => ackOne(log.id)}
+                    disabled={busyId === log.id}
+                    className="px-3 py-1.5 rounded-lg border border-border text-[9px] font-black uppercase tracking-widest hover:bg-muted disabled:opacity-50"
+                  >
+                    {busyId === log.id ? '…' : 'Acknowledge'}
+                  </button>
+                )}
+                <div className="text-right">
+                  <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
+                    {new Date(log.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                  </p>
+                  <p className="text-[8px] font-bold text-muted-foreground/50">
+                    {new Date(log.ts).toLocaleDateString()}
+                  </p>
+                </div>
               </div>
             </div>
           );
@@ -1891,6 +1952,7 @@ function HealthTimeline({ logs }: { logs: any[] }) {
     </div>
   );
 }
+
 
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({

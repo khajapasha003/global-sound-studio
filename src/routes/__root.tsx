@@ -35,21 +35,24 @@ function HealthAlerter() {
 
   useEffect(() => {
     if (!logs || !Array.isArray(logs) || logs.length === 0) return;
-    
-    // Check for any NEW FAIL status in the last 40 seconds (slightly more than refetchInterval)
+
+    // Only alert on unacknowledged failures from the last 40 seconds
     const now = new Date().getTime();
-    const failures = logs.filter((l: any) => 
-      l.status !== 'ok' && 
+    const failures = logs.filter((l: any) =>
+      l.status !== 'ok' &&
+      !l.acked_at &&
       (now - new Date(l.ts).getTime()) < 40000
     );
-    
+
     failures.forEach((failure: any) => {
       toast.error(`System Alert: ${failure.service.toUpperCase()} is FAIL`, {
         description: failure.error || "Service is currently unreachable.",
         duration: 10000,
+        id: `health-${failure.id}`,
       });
     });
   }, [logs]);
+
 
   return null;
 }

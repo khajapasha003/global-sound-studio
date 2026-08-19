@@ -147,8 +147,11 @@ CREATE TABLE IF NOT EXISTS health_checks (
     service     TEXT    NOT NULL,
     status      TEXT    NOT NULL,
     latency_ms  INTEGER,
-    error       TEXT
+    error       TEXT,
+    acked_at    TEXT,
+    acked_by    TEXT
 );
+
 
 CREATE TABLE IF NOT EXISTS config (
     key   TEXT PRIMARY KEY,
@@ -179,7 +182,15 @@ def connect(path: Path | str | None = None):
 def init(path: Path | str | None = None):
     with connect(path) as c:
         c.executescript(_SCHEMA)
+        # lightweight migrations for existing databases
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(health_checks)")}
+        if "acked_at" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN acked_at TEXT")
+        if "acked_by" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN acked_by TEXT")
     return path or DB_PATH
+
+
 
 def get_config(key: str, default: str = "") -> str:
     with connect() as c:
@@ -276,6 +287,29 @@ def get_health_status(path=None) -> list[dict]:
     with connect(path) as c:
         rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT 50").fetchall()
     return [dict(r) for r in rows]
+
+def ack_health_check(check_id: int, acked_by: str, path=None) -> dict | None:
+    """Mark a single FAIL health check as acknowledged by an admin."""
+    with connect(path) as c:
+        row = c.execute("SELECT * FROM health_checks WHERE id=?", (check_id,)).fetchone()
+        if not row:
+            return None
+        if row["acked_at"]:
+            return dict(row)
+        c.execute("UPDATE health_checks SET acked_at=?, acked_by=? WHERE id=?",
+                  (now(), acked_by, check_id))
+        row = c.execute("SELECT * FROM health_checks WHERE id=?", (check_id,)).fetchone()
+    return dict(row)
+
+def ack_all_health_failures(acked_by: str, path=None) -> int:
+    """Acknowledge every outstanding failure. Returns the number acknowledged."""
+    with connect(path) as c:
+        cur = c.execute(
+            "UPDATE health_checks SET acked_at=?, acked_by=? "
+            "WHERE status != 'ok' AND (acked_at IS NULL OR acked_at = '')",
+            (now(), acked_by))
+        return cur.rowcount or 0
+
 
 def create_job(job_type: str, video_id: int | None = None, message: str = "", path=None) -> int:
     with connect(path) as c:
