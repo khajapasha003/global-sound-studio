@@ -23,8 +23,10 @@ import {
   Activity,
   RefreshCw,
   Zap,
-  Server
+  Server,
+  LockKeyhole
 } from "lucide-react";
+
 
 
 export const Route = createFileRoute("/dashboard")({
@@ -62,18 +64,24 @@ function Dashboard() {
   };
 
 
-  const tabs = [
+  const allTabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
-    { id: "audit", label: "Audit Log", icon: ShieldCheck },
-    { id: "health", label: "System Health", icon: Activity },
+    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
+    { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
+
+    { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
-    { id: "new-song", label: "New Song", icon: PlusCircle },
+    { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Settings", icon: Settings },
-    { id: "users", label: "Users", icon: Users },
+    { id: "users", label: "User Management", icon: Users, adminOnly: true },
   ];
+
+  const userRole = user?.user_metadata?.role || "admin"; // Defaulting to admin for now if meta is missing
+  const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
+
 
 
   return (
@@ -132,7 +140,9 @@ function Dashboard() {
         {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "integrations" && <IntegrationsTab />}
         {activeTab === "audit" && <AuditLogTab />}
+        {activeTab === "auth-logs" && <AuthLogsTab />}
         {activeTab === "health" && <HealthTab />}
+
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
@@ -200,6 +210,65 @@ function UsersTab() {
         <p className="text-sm font-medium text-accent">
           Admins can manage other users by assigning roles here. Use the Supabase dashboard to invite new users first.
         </p>
+      </div>
+    </div>
+  );
+}
+
+function AuthLogsTab() {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("http://127.0.0.1:8000/api/auth/logs")
+      .then(res => res.json())
+      .then(data => {
+        setLogs(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">Authentication Logs</h2>
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User/Email</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Event</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">IP Address</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Detail</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {logs.map((log: any) => (
+              <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
+                  {new Date(log.ts).toLocaleString()}
+                </td>
+                <td className="px-6 py-4 font-bold">{log.email || "Unknown"}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                    log.event.includes('ok') ? 'bg-green-100 text-green-700' : 
+                    log.event.includes('fail') ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
+                    {log.event}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-xs font-mono">{log.ip}</td>
+                <td className="px-6 py-4 text-sm font-medium">{log.reason}</td>
+              </tr>
+            ))}
+            {!loading && logs.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No auth logs found.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

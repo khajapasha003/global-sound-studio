@@ -29,12 +29,15 @@ type Mode = "signin" | "forgot";
 
 function AuthPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode | "otp">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loginErrorType, setLoginErrorType] = useState<string | null>(null);
+
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -47,20 +50,39 @@ function AuthPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
-    const { error, data } = await supabase.auth.signInWithPassword({ email, password });
-    
-    if (error) {
-      setLoading(false);
-      setError(error.message);
-    } else if (data?.user && !data.session) {
-      // User exists but requires 2FA or further verification
-      setLoading(false);
-      setNotice("Multi-factor authentication required. Please check your authenticator app.");
-      // In a full implementation, we would switch to a 2FA code input state here
-    } else {
+    setLoginErrorType(null);
+
+    try {
+      const response = await fetch("http://127.0.0.1:8000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          email, 
+          password, 
+          otp_code: mode === "otp" ? otpCode : "" 
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setLoading(false);
+        setError(data.message);
+        setLoginErrorType(data.error);
+        if (data.error === "otp_required") {
+          setMode("otp");
+          setNotice("A verification code was sent to your email.");
+        }
+        return;
+      }
+
       router.navigate({ to: "/dashboard" });
+    } catch (err: any) {
+      setLoading(false);
+      setError("Unable to connect to the authentication server.");
     }
   };
+
 
   const signInGoogle = async () => {
     setError(null);
@@ -97,34 +119,55 @@ function AuthPage() {
         </div>
 
         <div className="bg-white rounded-[2rem] shadow-xl border border-border p-8">
-          {mode === "signin" ? (
+          {mode === "signin" || mode === "otp" ? (
             <>
-              <h1 className="text-2xl font-black mb-1">Welcome back</h1>
+              <h1 className="text-2xl font-black mb-1">
+                {mode === "otp" ? "Verification" : "Welcome back"}
+              </h1>
               <p className="text-sm text-muted-foreground mb-6">
-                Sign in with your admin account to continue.
+                {mode === "otp" 
+                  ? "Enter the 6-digit code sent to your email." 
+                  : "Sign in with your admin account to continue."}
               </p>
 
               <form onSubmit={signIn} className="space-y-4">
-                <Field
-                  icon={<Mail size={18} />}
-                  label="Email"
-                  type="email"
-                  value={email}
-                  onChange={setEmail}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                />
-                <Field
-                  icon={<Lock size={18} />}
-                  label="Password"
-                  type="password"
-                  value={password}
-                  onChange={setPassword}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                />
+                {mode === "signin" && (
+                  <>
+                    <Field
+                      icon={<Mail size={18} />}
+                      label="Email"
+                      type="email"
+                      value={email}
+                      onChange={setEmail}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                    />
+                    <Field
+                      icon={<Lock size={18} />}
+                      label="Password"
+                      type="password"
+                      value={password}
+                      onChange={setPassword}
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                    />
+                  </>
+                )}
+
+                {mode === "otp" && (
+                  <Field
+                    icon={<ShieldCheck size={18} />}
+                    label="Verification Code"
+                    type="text"
+                    value={otpCode}
+                    onChange={setOtpCode}
+                    placeholder="000000"
+                    autoComplete="one-time-code"
+                  />
+                )}
 
                 {error && <Alert tone="error">{error}</Alert>}
+                {notice && <Alert tone="success">{notice}</Alert>}
 
                 <button
                   type="submit"
@@ -132,34 +175,52 @@ function AuthPage() {
                   className="w-full flex items-center justify-center gap-2 bg-primary text-white font-bold py-3 rounded-xl shadow-md shadow-primary/20 hover:opacity-90 transition disabled:opacity-60"
                 >
                   {loading && <Loader2 size={18} className="animate-spin" />}
-                  Sign in
+                  {mode === "otp" ? "Verify Code" : "Sign in"}
                 </button>
               </form>
 
-              <div className="flex items-center gap-3 my-6">
-                <div className="h-px flex-grow bg-border" />
-                <span className="text-xs text-muted-foreground font-semibold">OR</span>
-                <div className="h-px flex-grow bg-border" />
-              </div>
+              {mode === "signin" && (
+                <>
+                  <div className="flex items-center gap-3 my-6">
+                    <div className="h-px flex-grow bg-border" />
+                    <span className="text-xs text-muted-foreground font-semibold">OR</span>
+                    <div className="h-px flex-grow bg-border" />
+                  </div>
 
-              <button
-                onClick={signInGoogle}
-                className="w-full border border-border font-bold py-3 rounded-xl hover:bg-muted transition"
-              >
-                Continue with Google
-              </button>
+                  <button
+                    onClick={signInGoogle}
+                    className="w-full border border-border font-bold py-3 rounded-xl hover:bg-muted transition"
+                  >
+                    Continue with Google
+                  </button>
 
-              <button
-                onClick={() => {
-                  setMode("forgot");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="w-full text-sm font-semibold text-primary mt-6 hover:underline"
-              >
-                Forgot your password?
-              </button>
+                  <button
+                    onClick={() => {
+                      setMode("forgot");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="w-full text-sm font-semibold text-primary mt-6 hover:underline"
+                  >
+                    Forgot your password?
+                  </button>
+                </>
+              )}
+
+              {mode === "otp" && (
+                <button
+                  onClick={() => {
+                    setMode("signin");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 text-sm font-semibold text-muted-foreground mt-6 hover:text-foreground"
+                >
+                  <ArrowLeft size={16} /> Use different account
+                </button>
+              )}
             </>
+
           ) : (
             <>
               <h1 className="text-2xl font-black mb-1">Reset password</h1>

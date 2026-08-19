@@ -155,13 +155,16 @@ class LoginBody(BaseModel):
     email: str
     password: str
     totp_code: str = ""
+    otp_code: str = ""
 
 
 @app.post("/api/auth/login")
 def api_login(body: LoginBody, request: Request, response: Response):
     try:
         user, token, csrf = auth.login(
-            body.email, body.password, body.totp_code,
+            body.email, body.password, 
+            totp_code=body.totp_code,
+            otp_code=body.otp_code,
             ip=(request.client.host if request.client else ""),
             user_agent=request.headers.get("user-agent", ""))
     except auth.LoginError as e:
@@ -170,6 +173,12 @@ def api_login(body: LoginBody, request: Request, response: Response):
                             status_code=status)
     auth.set_auth_cookies(response, token, csrf)
     return {"user": auth.public_user(user), "csrf_token": csrf}
+
+
+@app.get("/api/auth/logs")
+def api_auth_logs(user: dict = Depends(auth.require_admin)):
+    return auth.get_auth_logs()
+
 
 
 @app.post("/api/auth/logout", status_code=204)
