@@ -123,10 +123,74 @@ function Dashboard() {
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
+        {activeTab === "users" && <UsersTab />}
       </main>
     </div>
   );
 }
+
+function UsersTab() {
+  const [roles, setRoles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchRoles();
+  }, []);
+
+  const fetchRoles = async () => {
+    const { data } = await supabase
+      .from("user_roles")
+      .select("*, user:user_id(email)")
+      .order("created_at", { ascending: false });
+    setRoles(data || []);
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">User Management</h2>
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Role</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Assigned</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {roles.map((r: any) => (
+              <tr key={r.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 font-bold">{(r.user as any)?.email || r.user_id}</td>
+                <td className="px-6 py-4">
+                  <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                    r.role === 'admin' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {r.role}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-xs text-muted-foreground">
+                  {r.created_at ? new Date(r.created_at).toLocaleDateString() : 'N/A'}
+                </td>
+              </tr>
+            ))}
+            {!loading && roles.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-6 py-10 text-center font-bold text-muted-foreground">No roles assigned yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="p-6 bg-accent/5 rounded-2xl border border-accent/20">
+        <p className="text-sm font-medium text-accent">
+          Admins can manage other users by assigning roles here. Use the Supabase dashboard to invite new users first.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 
 function OverviewTab() {
   const [data, setData] = useState<any>(null);
