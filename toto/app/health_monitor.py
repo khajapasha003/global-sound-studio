@@ -75,6 +75,16 @@ async def perform_check():
                 results["errors"].append(f"High API latency: {avg_latency:.0f}ms")
     except ImportError:
         pass
+
+    # 4. Check Nginx (internal check to frontend port)
+    try:
+        resp = requests.get("http://localhost:8080/api/health/live", timeout=2) # Proxied via Nginx or direct dev server
+        results["services"]["nginx"] = {"ok": resp.status_code == 200}
+        db.log_health("nginx", "ok")
+    except Exception as e:
+        results["services"]["nginx"] = {"ok": False, "error": str(e)}
+        db.log_health("nginx", "fail", error=str(e))
+
     
     return results
 
