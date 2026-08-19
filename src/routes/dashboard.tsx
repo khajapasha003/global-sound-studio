@@ -693,47 +693,6 @@ function PipelineTab() {
 }
 
 
-function SettingsTab() {
-  const [secrets, setSecrets] = useState<any[]>([]);
-  
-  useEffect(() => {
-    // In a real app, we'd fetch masked secret names from a secure endpoint
-    setSecrets([
-      { name: "ANTHROPIC_API_KEY", status: "configured" },
-      { name: "LEONARDO_API_KEY", status: "configured" },
-      { name: "KLING_ACCESS_KEY", status: "configured" },
-      { name: "KLING_SECRET_KEY", status: "configured" },
-      { name: "TELEGRAM_BOT_TOKEN", status: "configured" },
-      { name: "YOUTUBE_CLIENT_SECRET", status: "missing" },
-    ]);
-  }, []);
-
-  return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <h2 className="text-3xl font-black">System Settings</h2>
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
-        <div className="space-y-4">
-          {secrets.map(s => (
-            <div key={s.name} className="flex items-center justify-between p-4 bg-muted rounded-2xl">
-              <span className="font-mono text-sm font-bold">{s.name}</span>
-              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                s.status === "configured" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"
-              }`}>
-                {s.status}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-8 p-6 bg-primary/5 rounded-2xl border border-primary/20">
-          <p className="text-sm font-medium text-primary">
-            Secrets are managed via the Lovable Cloud environment settings. Update them there to refresh this list.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function MLAWizard({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(1);
