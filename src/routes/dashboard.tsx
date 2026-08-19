@@ -1417,64 +1417,6 @@ function SessionsTab() {
   );
 }
 
-function AuthLogsTab() {
-  const { data: logs, isLoading } = useQuery({
-    queryKey: ['auth-logs'],
-    queryFn: () => fetch(`${API_HOST}/api/auth/logs`).then(res => res.json())
-  });
-
-  return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-black">Security Audit Logs</h2>
-        <div className="flex gap-2">
-            <span className="text-[10px] font-black uppercase px-2 py-1 rounded bg-green-100 text-green-600 flex items-center gap-1">
-                <ShieldCheck size={12} /> Tamper-Evident Active
-            </span>
-        </div>
-      </div>
-      
-      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-muted/50">
-              <th className="px-6 py-4 text-[10px] font-black uppercase text-muted-foreground">Timestamp</th>
-              <th className="px-6 py-4 text-[10px] font-black uppercase text-muted-foreground">Event</th>
-              <th className="px-6 py-4 text-[10px] font-black uppercase text-muted-foreground">Account</th>
-              <th className="px-6 py-4 text-[10px] font-black uppercase text-muted-foreground">IP Address</th>
-              <th className="px-6 py-4 text-[10px] font-black uppercase text-muted-foreground">Integrity</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {isLoading ? (
-              <tr><td colSpan={5} className="px-6 py-10 text-center font-bold">Loading logs...</td></tr>
-            ) : logs?.map((l: any) => (
-              <tr key={l.id} className="hover:bg-muted/30 transition-colors">
-                <td className="px-6 py-4 text-[10px] font-bold">{l.ts}</td>
-                <td className="px-6 py-4">
-                  <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${
-                    l.event.includes('fail') || l.event === 'locked' ? 'bg-red-100 text-red-600' : 
-                    l.event === 'login' ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'
-                  }`}>
-                    {l.event}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-[10px] font-bold">{l.email}</td>
-                <td className="px-6 py-4 text-[10px] font-mono">{l.ip}</td>
-                <td className="px-6 py-4">
-                  {l.integrity ? 
-                    <CheckCircle2 size={16} className="text-green-500" /> : 
-                    <AlertCircle size={16} className="text-red-500" title="Tampered!" />
-                  }
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
 
 function MFASetupTab() {
 
