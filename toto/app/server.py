@@ -31,17 +31,21 @@ Endpoints
 import datetime as dt
 import os
 import time
+import asyncio
+import csv
+import io
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import sentry_sdk
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from config import LANGUAGES, OUTPUT, ROOT
 from app import auth, db
+
 
 
 # Initialize Sentry if DSN is provided
@@ -61,9 +65,42 @@ LATENCY_SAMPLES = []  # last 100 requests
 
 # ── internal sync state ─────────────────────────────────────────────────────
 SYNC_STATE = {
-    "youtube": {"last_sync": None, "status": "idle", "error": None},
-    "instagram": {"last_sync": None, "status": "idle", "error": None},
+    "youtube": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
+    "instagram": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
 }
+SYNC_QUEUE = []
+
+async def sync_worker():
+    """Background loop that processes sync requests one by one."""
+    while True:
+        if SYNC_QUEUE:
+            platform = SYNC_QUEUE.pop(0)
+            try:
+                SYNC_STATE[platform]["status"] = "running"
+                SYNC_STATE[platform]["error"] = None
+                for i in range(1, 11):
+                    SYNC_STATE[platform]["progress"] = i * 10
+                    await asyncio.sleep(1) # Simulated platform sync work
+                
+                SYNC_STATE[platform]["status"] = "idle"
+                SYNC_STATE[platform]["progress"] = 0
+                SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
+                
+                # In prod, we'd call the actual upload.py logic here
+            except Exception as e:
+                SYNC_STATE[platform]["status"] = "idle"
+                SYNC_STATE[platform]["progress"] = 0
+                SYNC_STATE[platform]["error"] = str(e)
+        await asyncio.sleep(2)
+
+async def auto_poller():
+    """Periodically check integration status automatically."""
+    while True:
+        await asyncio.sleep(900) # Every 15 minutes
+        for platform in ["youtube", "instagram"]:
+            if SYNC_STATE[platform]["status"] == "idle":
+                SYNC_QUEUE.append(platform)
+
 
 
 
@@ -73,7 +110,13 @@ async def lifespan(_app: FastAPI):
     auth.init()          # users + sessions tables
     with db.connect() as cx:
         cx.execute("PRAGMA journal_mode = WAL")   # dashboard + worker can coexist
+    
+    # Start background tasks
+    asyncio.create_task(sync_worker())
+    asyncio.create_task(auto_poller())
+    
     yield
+
 
 
 app = FastAPI(
@@ -369,38 +412,58 @@ async def api_sync_trigger(platform: str = Query(...), user: dict = Depends(auth
     if platform not in SYNC_STATE:
         raise HTTPException(400, f"Unknown platform {platform}")
     
-    if SYNC_STATE[platform]["status"] == "running":
-        return {"ok": False, "message": "Sync already in progress"}
+    if platform in SYNC_QUEUE or SYNC_STATE[platform]["status"] == "running":
+        return {"ok": False, "message": "Sync already in queue or progress"}
 
-    SYNC_STATE[platform]["status"] = "running"
-    SYNC_STATE[platform]["error"] = None
+    SYNC_QUEUE.append(platform)
+    db.log(f"Manual {platform} sync queued by {user['email']}", stage="sync")
     
-    # In a real app, this would be a background task
-    # For now, we simulate success for the demo/UI
-    try:
-        # Simulate work
-        time.sleep(1)
-        SYNC_STATE[platform]["status"] = "idle"
-        SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
-        db.log(f"Manual {platform} sync triggered by {user['email']}", stage="sync")
+    # Log to Supabase audit if enabled
+    if os.environ.get("STORAGE_BACKEND") == "supabase":
+        from app.supabase_db import request as sb_req
+        try:
+            sb_req("POST", "/audit_logs", data={
+                "action": "sync_queued",
+                "resource": platform,
+                "payload": {"user": user.get("email")}
+            })
+        except Exception: pass
         
-        # Log to Supabase audit if enabled
-        if os.environ.get("STORAGE_BACKEND") == "supabase":
-            from app.supabase_db import request as sb_req
-            try:
-                # Use a generic 'admin' label for payload if Supabase ID isn't wired yet
-                sb_req("POST", "/audit_logs", data={
-                    "action": "sync_trigger",
-                    "resource": platform,
-                    "payload": {"status": "success", "user": user.get("email")}
-                })
-            except Exception: pass
-            
-        return {"ok": True, "last_sync": SYNC_STATE[platform]["last_sync"]}
-    except Exception as e:
-        SYNC_STATE[platform]["status"] = "idle"
-        SYNC_STATE[platform]["error"] = str(e)
-        return {"ok": False, "error": str(e)}
+    return {"ok": True, "message": "Sync queued", "queue_position": len(SYNC_QUEUE)}
+
+@app.get("/api/audit/export")
+def api_audit_export(user: dict = Depends(auth.require_admin)):
+    """Export audit events as a CSV file."""
+    if os.environ.get("STORAGE_BACKEND") == "supabase":
+        from app.supabase_db import request as sb_req
+        rows = sb_req("GET", "/audit_logs?order=created_at.desc&limit=1000")
+    else:
+        # Fallback to local events table
+        rows = db.recent_events(limit=1000)
+        # Normalize local event keys to match audit_logs for the CSV
+        rows = [{"created_at": r["ts"], "action": r["stage"] or "info", "resource": r["lang"], "payload": r["message"]} for r in rows]
+
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=["created_at", "action", "resource", "payload"])
+    writer.writeheader()
+    for row in rows:
+        # payload can be a dict from Supabase or string from local
+        p = row.get("payload", "")
+        if isinstance(p, dict): p = json.dumps(p)
+        writer.writerow({
+            "created_at": row.get("created_at"),
+            "action": row.get("action"),
+            "resource": row.get("resource"),
+            "payload": p
+        })
+    
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=audit_export_{dt.date.today()}.csv"}
+    )
+
 
 
 @app.get("/api/health/stats")
