@@ -30,7 +30,7 @@ import {
   Shield
 } from "lucide-react";
 
-const API_HOST = `http://${window.location.hostname}:8000`;
+const API_HOST = window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`;
 
 
 
@@ -150,7 +150,7 @@ function Dashboard() {
         {activeTab === "integrations" && <IntegrationsTab />}
         {activeTab === "audit" && <AuditLogTab />}
         {activeTab === "auth-logs" && <AuthLogsTab />}
-        {activeTab === "health" && <HealthCheckTab />}
+        {activeTab === "health" && <HealthTab />}
         {activeTab === "onboarding" && <OnboardingWizard />}
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
@@ -294,7 +294,7 @@ function AuthLogsTab() {
 
   const fetchLogs = () => {
     setLoading(true);
-    fetch(`http://${window.location.hostname}:8000/api/auth/logs`)
+    fetch(`${API_HOST}/api/auth/logs`)
       .then(res => res.json())
       .then(data => {
         setLogs(Array.isArray(data) ? data : []);
@@ -308,7 +308,7 @@ function AuthLogsTab() {
   }, []);
 
   const handleExport = () => {
-    window.open(`http://${window.location.hostname}:8000/api/auth/logs/export`, '_blank');
+    window.open(`${API_HOST}/api/auth/logs/export`, '_blank');
   };
 
   const filteredLogs = logs.filter(log => 
@@ -421,7 +421,7 @@ function AuthLogsTab() {
             <button 
               onClick={async () => {
                 if(!confirm("Are you sure you want to verify all log signatures? This may take a moment.")) return;
-                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/verify`, { method: "POST" });
+                const res = await fetch(`${API_HOST}/api/auth/logs/verify`, { method: "POST" });
                 const data = await res.json();
                 alert(data.ok ? "Integrity check passed! No tampering detected." : `Integrity check FAILED! ${data.tampered_ids.length} records tampered.`);
                 fetchLogs();
@@ -433,7 +433,7 @@ function AuthLogsTab() {
             <button 
               onClick={async () => {
                 if(!confirm("Purge all logs older than 90 days? This action cannot be undone.")) return;
-                const res = await fetch(`http://${window.location.hostname}:8000/api/auth/logs/purge`, { method: "POST" });
+                const res = await fetch(`${API_HOST}/api/auth/logs/purge`, { method: "POST" });
                 const data = await res.json();
                 alert(`Purge complete. ${data.count} rows removed.`);
                 fetchLogs();
@@ -459,7 +459,7 @@ function OverviewTab() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const res = await fetch(`http://${window.location.hostname}:8000/api/overview`);
+        const res = await fetch(`${API_HOST}/api/overview`);
         const overviewData = await res.json();
         
         setData({
@@ -672,7 +672,7 @@ function PipelineTab() {
             
             <div className="aspect-video bg-black rounded-3xl mb-8 overflow-hidden shadow-inner">
               {selectedVideo.video_path ? (
-                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${window.location.protocol}//${window.location.hostname}${window.location.port ? ':' + window.location.port : ''}/api/media/${encodeURIComponent(selectedVideo.video_path)}`} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
+                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${API_HOST}/api/media/${encodeURIComponent(selectedVideo.video_path)}`} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
 
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
@@ -801,7 +801,7 @@ function NewSongTab() {
   );
 }
 
-function SettingsTab() {
+function AdminSettingsTab() {
   const [secrets, setSecrets] = useState<any[]>([]);
   
   useEffect(() => {
@@ -817,7 +817,7 @@ function SettingsTab() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-8">
-      <h2 className="text-3xl font-black">System Settings</h2>
+      <h2 className="text-3xl font-black">Secrets Status</h2>
       <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
         <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
         <div className="space-y-4">
@@ -834,6 +834,7 @@ function SettingsTab() {
     </div>
   );
 }
+
 
 
 
@@ -1047,7 +1048,7 @@ function IntegrationsTab() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/status`);
+      const res = await fetch(`${API_HOST}/api/sync/status`);
       const data = await res.json();
       setStatus(data);
     } catch (e) {
@@ -1058,7 +1059,7 @@ function IntegrationsTab() {
   const handleSync = async (platform: string) => {
     setSyncing(platform);
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/trigger?platform=${platform}`, {
+      const res = await fetch(`${API_HOST}/api/sync/trigger?platform=${platform}`, {
         method: "POST"
       });
       const data = await res.json();
@@ -1143,6 +1144,106 @@ function IntegrationsTab() {
   );
 }
 
+function SettingsTab() {
+  const [config, setConfig] = useState<any>({ DOMAIN: '', TELEGRAM_BOT_TOKEN: '', ALERT_WEBHOOK_URL: '', ALERT_EMAIL_TO: '' });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_HOST}/api/admin/config`)
+      .then(res => res.json())
+      .then(data => {
+        setConfig(data);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await fetch(`${API_HOST}/api/admin/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config)
+      });
+      alert('Config saved!');
+    } catch (e) {
+      alert('Failed to save config');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="p-10 animate-pulse font-black text-primary">Loading config...</div>;
+
+  return (
+    <div className="space-y-12">
+      <div className="max-w-2xl">
+        <div className="flex justify-between items-center mb-12">
+          <h2 className="text-4xl font-black">Admin Settings</h2>
+          <button 
+            onClick={handleSave}
+            disabled={saving}
+            className="bg-primary text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save Changes"}
+          </button>
+        </div>
+
+        <div className="space-y-8 bg-white p-10 rounded-[2.5rem] border border-border shadow-sm">
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Primary Domain</label>
+            <input 
+              type="text" 
+              value={config.DOMAIN}
+              onChange={e => setConfig({...config, DOMAIN: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="totomimi.com"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Telegram Bot Token</label>
+            <input 
+              type="password" 
+              value={config.TELEGRAM_BOT_TOKEN}
+              onChange={e => setConfig({...config, TELEGRAM_BOT_TOKEN: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="bot123:abc..."
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Webhook URL</label>
+            <input 
+              type="text" 
+              value={config.ALERT_WEBHOOK_URL}
+              onChange={e => setConfig({...config, ALERT_WEBHOOK_URL: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="https://hooks.slack.com/..."
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Email recipient</label>
+            <input 
+              type="email" 
+              value={config.ALERT_EMAIL_TO}
+              onChange={e => setConfig({...config, ALERT_EMAIL_TO: e.target.value})}
+              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              placeholder="admin@example.com"
+            />
+          </div>
+        </div>
+      </div>
+
+      <AdminSettingsTab />
+    </div>
+  );
+}
+
+
 
 function AuditLogTab() {
   const [logs, setLogs] = useState<any[]>([]);
@@ -1179,7 +1280,7 @@ function AuditLogTab() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await fetch("http://localhost:8000/api/audit/export");
+      const res = await fetch(`${API_HOST}/api/audit/export`);
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1277,8 +1378,59 @@ function AuditLogTab() {
 
 
 function HealthTab() {
-  return <HealthCheckTab />;
+  const [running, setRunning] = useState(false);
+  const [smokeResult, setSmokeResult] = useState<any>(null);
+
+  const runSmokeTest = async () => {
+    setRunning(true);
+    try {
+      const res = await fetch(`${API_HOST}/api/admin/smoke-test`, { method: 'POST' });
+      const data = await res.json();
+      setSmokeResult(data);
+    } catch (e) {
+      alert('Smoke test failed to trigger');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-12">
+      <div className="flex justify-between items-center">
+        <h2 className="text-4xl font-black">System Health</h2>
+        <button 
+          onClick={runSmokeTest}
+          disabled={running}
+          className="flex items-center gap-2 bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+        >
+          {running ? <RefreshCw className="animate-spin" /> : <Play size={20} />}
+          Run Smoke Test
+        </button>
+      </div>
+
+      {smokeResult && (
+        <div className={`p-8 rounded-[2rem] border ${smokeResult.ok ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+          <h3 className={`text-xl font-black mb-4 ${smokeResult.ok ? 'text-green-700' : 'text-red-700'}`}>
+            {smokeResult.ok ? 'Smoke Test Passed!' : 'Smoke Test Failed'}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {Object.entries(smokeResult.services || {}).map(([name, s]: [string, any]) => (
+              <div key={name} className="flex items-center justify-between p-4 bg-white/50 rounded-xl">
+                <span className="font-bold capitalize">{name}</span>
+                <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${s.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                  {s.ok ? 'OK' : 'FAIL'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <HealthCheckTab />
+    </div>
+  );
 }
+
 
 function SessionsTab() {
 
@@ -1288,7 +1440,7 @@ function SessionsTab() {
 
   const fetchSessions = () => {
     setLoading(true);
-    fetch(`http://${window.location.hostname}:8000/api/auth/sessions`)
+    fetch(`${API_HOST}/api/auth/sessions`)
       .then(res => res.json())
       .then(data => {
         setSessions(Array.isArray(data) ? data : []);
@@ -1303,7 +1455,7 @@ function SessionsTab() {
 
   const handleRevoke = async (token: string) => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/sessions/revoke`, {
+      const res = await fetch(`${API_HOST}/api/auth/sessions/revoke`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token })
@@ -1398,7 +1550,7 @@ function MFASetupTab() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/setup`);
+      const res = await fetch(`${API_HOST}/api/auth/mfa/setup`);
       if (!res.ok) throw new Error("Failed to start enrollment");
       const data = await res.json();
       setEnrollData(data);
@@ -1413,7 +1565,7 @@ function MFASetupTab() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/enroll`, {
+      const res = await fetch(`${API_HOST}/api/auth/mfa/enroll`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -1541,7 +1693,7 @@ function MFASetupTab() {
 function MLARolloutTab() {
   const { data, isLoading } = useQuery({
     queryKey: ['rollout-status'],
-    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/rollout/status`).then(res => res.json())
+    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
   });
 
   if (isLoading) return <p>Loading rollout status...</p>;
@@ -1578,7 +1730,7 @@ function MLARolloutTab() {
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({
     queryKey: ['health-logs'],
-    queryFn: () => fetch(`http://${window.location.hostname}:8000/api/health/status`).then(res => res.json()),
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
     refetchInterval: 5000
   });
 
