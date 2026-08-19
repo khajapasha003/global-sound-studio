@@ -190,26 +190,37 @@ def api_login(body: LoginBody, request: Request, response: Response):
 @app.get("/api/auth/logs")
 def api_auth_logs(user: dict = Depends(auth.require_admin), format: str | None = Query(None)):
     logs = auth.get_auth_logs()
+    
+    # Verify integrity and add to response
+    tampered_ids = auth.verify_log_integrity()
+    for log in logs:
+        log["tampered"] = log["id"] in tampered_ids
+
     if format == "csv":
         output = io.StringIO()
-        writer = csv.DictWriter(output, fieldnames=["id", "ts", "email", "event", "ip", "reason"])
+        writer = csv.DictWriter(output, fieldnames=["id", "ts", "email", "event", "ip", "reason", "tampered"])
         writer.writeheader()
         for log in logs:
-            # Flatten user_id if needed or just take email
             writer.writerow({
                 "id": log["id"],
                 "ts": log["ts"],
                 "email": log["email"],
                 "event": log["event"],
                 "ip": log["ip"],
-                "reason": log["reason"]
+                "reason": log["reason"],
+                "tampered": "YES" if log["tampered"] else "no"
             })
         return StreamingResponse(
             io.BytesIO(output.getvalue().encode()),
             media_type="text/csv",
             headers={"Content-Disposition": f"attachment; filename=auth_logs_{int(time.time())}.csv"}
         )
-    return logs
+    return {
+        "logs": logs,
+        "retention_days": 90,
+        "integrity_ok": len(tampered_ids) == 0
+    }
+
 
 
 
