@@ -2,6 +2,7 @@ import asyncio
 import os
 import json
 import time
+import requests
 from pathlib import Path
 from playwright.async_api import async_playwright
 
