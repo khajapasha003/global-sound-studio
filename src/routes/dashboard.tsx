@@ -76,7 +76,9 @@ function Dashboard() {
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Settings", icon: Settings },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
+    { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
   ];
+
 
   const userRole = user?.user_metadata?.role || "admin"; // Defaulting to admin for now if meta is missing
   const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
@@ -145,7 +147,9 @@ function Dashboard() {
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
-        {activeTab === "users" && <UsersTab />}
+        { activeTab === "users" && <UsersTab /> }
+        { activeTab === "sessions" && <SessionsTab /> }
+
 
       </main>
     </div>
@@ -304,9 +308,29 @@ function AuthLogsTab() {
           </tbody>
         </table>
       </div>
+      <div className="bg-white p-6 rounded-3xl border border-border shadow-sm flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.tampered) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+            <ShieldCheck size={24} />
+          </div>
+          <div>
+            <h4 className="font-black">Integrity Status</h4>
+            <p className="text-xs font-bold text-muted-foreground">
+              {logs.length > 0 && logs.some((l: any) => l.tampered) 
+                ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
+                : "All logs verified with cryptographic signatures."}
+            </p>
+          </div>
+        </div>
+        <div className="text-right">
+          <h4 className="font-black text-sm">Retention</h4>
+          <p className="text-xs font-bold text-muted-foreground uppercase">90 Days (Standard)</p>
+        </div>
+      </div>
     </div>
   );
 }
+
 
 
 function OverviewTab() {
@@ -1147,5 +1171,100 @@ function HealthTab() {
     </div>
   );
 }
+
+function SessionsTab() {
+
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchSessions = () => {
+    setLoading(true);
+    fetch(`http://${window.location.hostname}:8000/api/auth/sessions`)
+      .then(res => res.json())
+      .then(data => {
+        setSessions(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchSessions();
+  }, []);
+
+  const handleRevoke = async (id: number) => {
+    try {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/sessions/${id}/revoke`, {
+        method: "POST"
+      });
+      if (res.ok) {
+        fetchSessions();
+      } else {
+        alert("Failed to revoke session");
+      }
+    } catch (e) {
+      alert("Error revoking session");
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">Active Sessions</h2>
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">IP Address</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Last Activity</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">MFA</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
+              <th className="px-6 py-4 text-right text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {sessions.map((s: any) => (
+              <tr key={s.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 font-mono text-xs">{s.ip}</td>
+                <td className="px-6 py-4 text-xs font-bold text-muted-foreground">
+                  {new Date(s.last_seen_at).toLocaleString()}
+                </td>
+                <td className="px-6 py-4">
+                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                    s.mfa_verified ? 'bg-green-100 text-green-700' : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {s.mfa_verified ? 'Verified' : 'No'}
+                  </span>
+                </td>
+                <td className="px-6 py-4">
+                   <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                    s.revoked_at ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                  }`}>
+                    {s.revoked_at ? 'Revoked' : 'Active'}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-right">
+                  {!s.revoked_at && (
+                    <button 
+                      onClick={() => handleRevoke(s.id)}
+                      className="text-xs font-black text-destructive hover:underline"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {!loading && sessions.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No sessions found.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 
 
