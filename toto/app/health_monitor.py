@@ -99,11 +99,19 @@ def save_check(status):
 
 def send_alert(status):
     """Send alert to configured channels."""
-    msg = f"⚠️ SYSTEM ALERT: totomimi.com\n\nErrors:\n" + "\n".join(f"- {e}" for e in status["errors"])
+    errors_list = status.get("errors", [])
+    if not errors_list:
+        # Construct from services if errors list is empty but ok is False
+        for svc, info in status.get("services", {}).items():
+            if not info.get("ok"):
+                errors_list.append(f"{svc}: {info.get('error', 'Unknown error')}")
+
+    msg = f"⚠️ SYSTEM ALERT: totomimi.com\n\nErrors:\n" + "\n".join(f"- {e}" for e in errors_list)
+    subject = "SYSTEM ALERT: totomimi.com (FAIL status detected)"
     
     # Telegram
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or db.get_config("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or db.get_config("TELEGRAM_CHAT_ID")
     if token and chat_id:
         try:
             requests.post(f"https://api.telegram.org/bot{token}/sendMessage", 
@@ -112,31 +120,40 @@ def send_alert(status):
             print(f"Failed to send Telegram alert: {e}")
 
     # Webhook
-    webhook_url = os.getenv("ALERT_WEBHOOK_URL")
+    webhook_url = os.getenv("ALERT_WEBHOOK_URL") or db.get_config("ALERT_WEBHOOK_URL")
     if webhook_url:
         try:
             requests.post(webhook_url, json=status, timeout=5)
         except Exception as e:
             print(f"Failed to send Webhook alert: {e}")
 
-    # Email (if configured)
+    # Email
     email_to = os.getenv("ALERT_EMAIL_TO") or db.get_config("ALERT_EMAIL_TO")
     if email_to:
         try:
             import smtplib
             from email.mime.text import MIMEText
             email_msg = MIMEText(msg)
-            email_msg["Subject"] = "SYSTEM ALERT: totomimi.com"
+            email_msg["Subject"] = subject
             email_msg["From"] = "alerts@totomimi.com"
             email_msg["To"] = email_to
             
             smtp_host = os.getenv("SMTP_HOST", "localhost")
             smtp_port = int(os.getenv("SMTP_PORT", "25"))
             
+            # If using a real provider like Resend or SendGrid via SMTP
+            smtp_user = os.getenv("SMTP_USER")
+            smtp_pass = os.getenv("SMTP_PASS")
+            
             with smtplib.SMTP(smtp_host, smtp_port) as server:
+                if smtp_user and smtp_pass:
+                    server.starttls()
+                    server.login(smtp_user, smtp_pass)
                 server.send_message(email_msg)
+            print(f"Alert email sent to {email_to}")
         except Exception as e:
             print(f"Failed to send Email alert: {e}")
+
 
 async def run_smoke_test_background():
     """Background task to run periodic smoke tests for uptime monitoring."""
