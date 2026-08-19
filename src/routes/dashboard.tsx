@@ -150,7 +150,7 @@ function Dashboard() {
         {activeTab === "integrations" && <IntegrationsTab />}
         {activeTab === "audit" && <AuditLogTab />}
         {activeTab === "auth-logs" && <AuthLogsTab />}
-        {activeTab === "health" && <HealthCheckTab />}
+        {activeTab === "health" && <HealthTab />}
         {activeTab === "onboarding" && <OnboardingWizard />}
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
