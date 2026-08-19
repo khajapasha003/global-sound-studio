@@ -98,6 +98,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.get("/api/health/live")
+def api_health_live():
+    return {"status": "ok", "time": time.time(), "env": APP_ENV}
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:8080", "http://127.0.0.1:8080", "https://totomimi.com", "https://*.lovable.app"],
