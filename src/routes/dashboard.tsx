@@ -1,6 +1,7 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { 
   LayoutDashboard, 
   Video, 
@@ -16,7 +17,8 @@ import {
   Youtube,
   Play,
   Instagram,
-  BarChart3
+  BarChart3,
+  Users
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
