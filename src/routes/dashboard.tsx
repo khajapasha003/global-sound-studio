@@ -1440,7 +1440,7 @@ function SessionsTab() {
 
   const fetchSessions = () => {
     setLoading(true);
-    fetch(`http://${window.location.hostname}:8000/api/auth/sessions`)
+    fetch(`${API_HOST}/api/auth/sessions`)
       .then(res => res.json())
       .then(data => {
         setSessions(Array.isArray(data) ? data : []);
