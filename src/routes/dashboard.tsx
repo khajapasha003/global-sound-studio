@@ -801,7 +801,7 @@ function NewSongTab() {
   );
 }
 
-function SettingsTab() {
+function AdminSettingsTab() {
   const [secrets, setSecrets] = useState<any[]>([]);
   
   useEffect(() => {
@@ -817,7 +817,7 @@ function SettingsTab() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-8">
-      <h2 className="text-3xl font-black">System Settings</h2>
+      <h2 className="text-3xl font-black">Secrets Status</h2>
       <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
         <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
         <div className="space-y-4">
@@ -834,6 +834,7 @@ function SettingsTab() {
     </div>
   );
 }
+
 
 
 
