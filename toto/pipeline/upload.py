@@ -10,7 +10,7 @@ Subsequent runs use the cached token.json (auto-refreshed).
 Public interface:
   upload(video_path, title, description, tags, publish_at, thumb_path, playlist_id)
 """
-import sys, pickle
+import sys, json
 from pathlib import Path
 import datetime as dt
 
