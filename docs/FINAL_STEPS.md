@@ -45,12 +45,19 @@ chmod +x toto/deploy/full_deploy.sh
 sudo ./toto/deploy/full_deploy.sh
 ```
 
-## 5. Create Admin Account
+## 5. Create Admin Account & Security
 Create your credentials to log in to the dashboard:
 ```bash
 source .venv/bin/activate
 python3 -m app.auth create-admin
 ```
+
+### 🔒 Two-Factor Authentication (2FA)
+For professional-grade security, you can enable 2FA:
+1. Log in to the dashboard at **https://totomimi.com/dashboard**.
+2. Go to **Settings > Security**.
+3. Scan the QR code with an app like **Google Authenticator** or **Authy**.
+4. Once enabled, the Control Center will require your 2FA code at every login.
 
 ## 6. Finish & Verify
 1. Your site will be live at **https://totomimi.com**.
