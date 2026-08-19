@@ -52,11 +52,13 @@ CSRF_HEADER = "x-csrf-token"
 
 IDLE_TIMEOUT = dt.timedelta(hours=8)      # no activity for this long -> dead
 ABSOLUTE_TIMEOUT = dt.timedelta(days=7)   # hard ceiling, activity or not
+REMEMBER_ME_TIMEOUT = dt.timedelta(days=30)
 MAX_FAILED = 5
 LOCK_WINDOW = dt.timedelta(minutes=15)
 OTP_LIMIT = 3
 OTP_WINDOW = dt.timedelta(minutes=5)
 RESET_WINDOW = dt.timedelta(hours=1)
+
 
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
