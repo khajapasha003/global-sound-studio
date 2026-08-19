@@ -477,10 +477,12 @@ function OverviewTab() {
               <span className="text-xs font-black text-orange-500 uppercase">Awaiting Upload</span>
             </div>
           </div>
+        </div>
       </div>
     </div>
   );
 }
+
 
 
 function PipelineTab() {
