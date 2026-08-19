@@ -309,7 +309,7 @@ function AuthLogsTab() {
   }, []);
 
   const handleExport = () => {
-    window.open(`http://${window.location.hostname}:8000/api/auth/logs?format=csv`, '_blank');
+    window.open(`http://${window.location.hostname}:8000/api/auth/logs/export`, '_blank');
   };
 
   const filteredLogs = logs.filter(log => 
