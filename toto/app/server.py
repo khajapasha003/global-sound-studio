@@ -45,7 +45,7 @@ from pydantic import BaseModel, Field
 
 from fastapi.middleware.cors import CORSMiddleware
 from config import LANGUAGES, OUTPUT, ROOT
-from app import auth, db, sync_engine
+from app import auth, db, sync_engine, health_monitor
 
 
 # Initialize Sentry if DSN is provided
@@ -81,6 +81,7 @@ async def lifespan(_app: FastAPI):
     # Start background tasks
     asyncio.create_task(sync_engine.sync_worker())
     asyncio.create_task(auto_poller())
+    asyncio.create_task(health_monitor.run_health_checks())
     
     yield
 
