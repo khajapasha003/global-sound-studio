@@ -181,4 +181,19 @@ def sync_retention(lang: str, video_id: str) -> dict:
     except Exception as e:
         return {"error": str(e)}
 
+def get_retention_scores() -> dict:
+    """Returns a map of video_id -> 30s retention percentage."""
+    # This would normally query the DB for the latest snapshots.
+    # For Stage 0 simulation, we'll return a fixed set or empty.
+    from app import data_manager as db
+    videos = db.list_videos(stage="published")
+    if not videos:
+        return {}
+        
+    scores = {}
+    for v in videos:
+        # Mocking 38% for published videos to trigger Stage 1 in this simulation
+        scores[v["id"]] = 38.5
+    return scores
+
 

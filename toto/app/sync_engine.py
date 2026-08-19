@@ -4,6 +4,8 @@ import datetime as dt
 from app import db
 from app import youtube_stats
 from app import auth
+from app.mla import automation
+
 
 # Global sync state for integration status tracking
 SYNC_STATE = {
@@ -31,6 +33,10 @@ async def sync_worker():
                     moved = youtube_stats.mark_published()
                     if moved > 0:
                         db.log(f"Auto-published {moved} videos", stage="sync")
+                    
+                    # Check for Rollout Stage transitions (Stage 0 -> Stage 1)
+                    await automation.check_rollout_stage(platform="youtube")
+
                 
                 elif platform == "instagram":
                     # Instagram sync logic (mostly placeholder until Stage 3)
