@@ -35,6 +35,7 @@ const API_HOST = window.location.protocol === 'https:' ? `https://${window.locat
 
 
 
+
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async ({ location }) => {
     // In this project, we primarily use the FastAPI backend for admin auth
