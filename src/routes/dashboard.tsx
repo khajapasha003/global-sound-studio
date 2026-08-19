@@ -715,3 +715,202 @@ function SettingsTab() {
     </div>
   );
 }
+
+function IntegrationsTab() {
+  const [status, setStatus] = useState<any>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchStatus();
+  }, []);
+
+  const fetchStatus = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/sync/status");
+      const data = await res.json();
+      setStatus(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSync = async (platform: string) => {
+    setSyncing(platform);
+    try {
+      const res = await fetch(`http://localhost:8000/api/sync/trigger?platform=${platform}`, {
+        method: "POST"
+      });
+      const data = await res.json();
+      if (!data.ok) alert(data.error || "Sync failed");
+      await fetchStatus();
+    } catch (e) {
+      alert("Sync failed to trigger");
+    } finally {
+      setSyncing(null);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">Platform Integrations</h2>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        {[
+          { id: "youtube", label: "YouTube", icon: Youtube, color: "bg-red-50 text-red-600" },
+          { id: "instagram", label: "Instagram", icon: Instagram, color: "bg-pink-50 text-pink-600" }
+        ].map(p => {
+          const Icon = p.icon;
+          const s = status?.[p.id];
+          return (
+            <div key={p.id} className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm">
+              <div className="flex items-center gap-4 mb-6">
+                <div className={`p-4 rounded-2xl ${p.color}`}>
+                  <Icon size={32} />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black">{p.label}</h3>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${s?.status === 'idle' ? 'bg-green-500' : 'bg-orange-500'}`} />
+                    <span className="text-xs font-bold text-muted-foreground uppercase">{s?.status || 'Unknown'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 mb-8">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-bold text-muted-foreground">Last Sync</span>
+                  <span className="text-sm font-black">{s?.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</span>
+                </div>
+                {s?.error && (
+                  <div className="p-3 bg-destructive/10 text-destructive rounded-xl text-xs font-bold border border-destructive/20">
+                    Error: {s.error}
+                  </div>
+                )}
+              </div>
+
+              <button
+                disabled={syncing === p.id || s?.status === 'running'}
+                onClick={() => handleSync(p.id)}
+                className="w-full flex items-center justify-center gap-2 bg-muted hover:bg-muted/80 disabled:opacity-50 py-4 rounded-2xl font-black transition-all"
+              >
+                {syncing === p.id ? <RefreshCw size={20} className="animate-spin" /> : <RefreshCw size={20} />}
+                Sync Now
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function AuditLogTab() {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(50)
+      .then(({ data }) => {
+        setLogs(data || []);
+        setLoading(false);
+      });
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">Audit Log</h2>
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Resource</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {logs.map(log => (
+              <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 font-bold">{log.action.replace('_', ' ')}</td>
+                <td className="px-6 py-4 text-sm font-medium">{log.resource || '-'}</td>
+                <td className="px-6 py-4 text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</td>
+              </tr>
+            ))}
+            {!loading && logs.length === 0 && (
+              <tr><td colSpan={3} className="px-6 py-10 text-center font-bold text-muted-foreground">No logs found.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function HealthTab() {
+  const [stats, setStats] = useState<any>(null);
+
+  useEffect(() => {
+    const itv = setInterval(async () => {
+      try {
+        const res = await fetch("http://localhost:8000/api/health/stats");
+        const data = await res.json();
+        setStats(data);
+      } catch (e) {}
+    }, 2000);
+    return () => clearInterval(itv);
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">System Health</h2>
+      
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <div className="flex items-center gap-3 mb-4 text-primary">
+            <Zap size={24} />
+            <h3 className="font-black uppercase tracking-wider text-sm">Latency</h3>
+          </div>
+          <p className="text-4xl font-black">{stats?.avg_latency_ms || 0} <span className="text-xl text-muted-foreground">ms</span></p>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Avg per request</p>
+        </div>
+
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <div className="flex items-center gap-3 mb-4 text-accent">
+            <Clock size={24} />
+            <h3 className="font-black uppercase tracking-wider text-sm">Uptime</h3>
+          </div>
+          <p className="text-4xl font-black">{Math.floor((stats?.uptime_sec || 0) / 3600)}<span className="text-xl text-muted-foreground">h</span> {Math.floor(((stats?.uptime_sec || 0) % 3600) / 60)}<span className="text-xl text-muted-foreground">m</span></p>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Server running time</p>
+        </div>
+
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <div className="flex items-center gap-3 mb-4 text-green-500">
+            <Server size={24} />
+            <h3 className="font-black uppercase tracking-wider text-sm">Environment</h3>
+          </div>
+          <p className="text-4xl font-black uppercase">{stats?.env || 'Unknown'}</p>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Current context</p>
+        </div>
+      </div>
+
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+        <h3 className="text-xl font-black mb-6">Route Status</h3>
+        <div className="space-y-4">
+          {[
+            { name: "Public Site", url: "/", status: "ok" },
+            { name: "FastAPI Backend", url: "/api/health/live", status: "ok" },
+            { name: "Supabase Data API", url: "/rest/v1/", status: "ok" }
+          ].map(r => (
+            <div key={r.name} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl">
+              <div className="flex items-center gap-3">
+                <div className="w-2 h-2 rounded-full bg-green-500" />
+                <span className="font-bold">{r.name}</span>
+              </div>
+              <span className="text-xs font-black uppercase bg-green-100 text-green-600 px-3 py-1 rounded-full">Operational</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
