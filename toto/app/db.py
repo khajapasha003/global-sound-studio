@@ -157,7 +157,15 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 CREATE INDEX IF NOT EXISTS idx_events_ts       ON events(ts DESC);
 
-"""
+CREATE TABLE IF NOT EXISTS health_checks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          TEXT    NOT NULL,
+    service     TEXT    NOT NULL,
+    status      TEXT    NOT NULL, -- 'ok', 'fail'
+    latency_ms  INTEGER,
+    error       TEXT
+);
+
 
 
 def now() -> str:
