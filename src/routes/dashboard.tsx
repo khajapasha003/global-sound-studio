@@ -898,7 +898,7 @@ function IntegrationsTab() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/sync/status");
+      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/status`);
       const data = await res.json();
       setStatus(data);
     } catch (e) {
@@ -909,7 +909,7 @@ function IntegrationsTab() {
   const handleSync = async (platform: string) => {
     setSyncing(platform);
     try {
-      const res = await fetch(`http://localhost:8000/api/sync/trigger?platform=${platform}`, {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/trigger?platform=${platform}`, {
         method: "POST"
       });
       const data = await res.json();
