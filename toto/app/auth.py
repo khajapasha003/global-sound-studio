@@ -459,7 +459,10 @@ def _cli(argv: list[str]) -> int:
     init()
 
     if cmd == "create-admin":
-        email = (argv[1] if len(argv) > 1 else input("Email: ")).strip()
+        if len(argv) < 2:
+            print("  usage: python -m app.auth create-admin <email>")
+            return 1
+        email = argv[1].strip()
         pwd = argv[2] if len(argv) > 2 else _prompt_password()
         try:
             uid = create_user(email, pwd, "admin")
@@ -471,7 +474,10 @@ def _cli(argv: list[str]) -> int:
         return 0
 
     if cmd == "create-viewer":
-        email = (argv[1] if len(argv) > 1 else input("Email: ")).strip()
+        if len(argv) < 2:
+            print("  usage: python -m app.auth create-viewer <email>")
+            return 1
+        email = argv[1].strip()
         try:
             create_user(email, _prompt_password(), "viewer")
         except ValueError as e:
