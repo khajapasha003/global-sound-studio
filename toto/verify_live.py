@@ -55,10 +55,12 @@ def verify_deployment(url):
 
 if __name__ == "__main__":
     target_ip = "35.154.47.136"
-    domain = "totomimi.com"
+    domains = ["totomimi.com", "nextorainsight.com"]
     
     print("--- Production Verification ---")
-    check_dns(domain, target_ip)
+    for domain in domains:
+        check_dns(domain, target_ip)
+
     
     target = f"https://{domain}"
     if len(sys.argv) > 1:
