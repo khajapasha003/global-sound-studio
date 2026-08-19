@@ -357,11 +357,46 @@ class LoginError(Exception):
 
 def log_auth(event: str, email: str = "", user_id: int | None = None, 
              ip: str = "", reason: str = "", path=None):
+    ts = db.now()
+    # Simple tamper-evident signature (in a real app, use a secret key)
+    msg = f"{ts}|{event}|{email}|{ip}|{reason}"
+    signature = hashlib.sha256(msg.encode()).hexdigest()
+    
     with db.connect(path) as cx:
         cx.execute(
-            "INSERT INTO auth_logs (user_id, email, ip, event, reason, ts) VALUES (?,?,?,?,?,?)",
-            (user_id, email, ip, event, reason, db.now())
+            "INSERT INTO auth_logs (user_id, email, ip, event, reason, ts, signature) VALUES (?,?,?,?,?,?,?)",
+            (user_id, email, ip, event, reason, ts, signature)
         )
+    
+    # Trigger alerts for suspicious events
+    if event in ("login_fail", "locked", "otp_rate_limit", "reset_rate_limit"):
+        _trigger_security_alert(event, email, ip, reason)
+
+def _trigger_security_alert(event: str, email: str, ip: str, reason: str):
+    """Placeholder for automated security alerts (email/webhook)."""
+    # In a real app, send to Telegram, Email, or Slack
+    msg = f"SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
+    print(f"ALERT: {msg}")
+    # Example: if TELEGRAM_TOKEN: send_telegram(msg)
+
+def verify_log_integrity(path=None) -> list[int]:
+    """Check for tampered logs. Returns list of IDs with invalid signatures."""
+    tampered = []
+    with db.connect(path) as cx:
+        rows = cx.execute("SELECT id, ts, event, email, ip, reason, signature FROM auth_logs").fetchall()
+        for r in rows:
+            msg = f"{r['ts']}|{r['event']}|{r['email']}|{r['ip']}|{r['reason']}"
+            expected = hashlib.sha256(msg.encode()).hexdigest()
+            if r["signature"] and r["signature"] != expected:
+                tampered.append(r["id"])
+    return tampered
+
+def purge_old_logs(days: int = 90, path=None):
+    """Auth audit log retention policy."""
+    limit = _iso(_now() - dt.timedelta(days=days))
+    with db.connect(path) as cx:
+        cx.execute("DELETE FROM auth_logs WHERE ts < ?", (limit,))
+
 
 
 def send_otp(email: str, ip: str = "", path=None) -> str:
