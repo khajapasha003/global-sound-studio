@@ -363,18 +363,43 @@ def send_otp(email: str, path=None) -> str:
     return code
 
 
-def verify_otp(email: str, code: str, path=None) -> bool:
+def verify_otp(email: str, code: str, delete: bool = True, path=None) -> bool:
+    email = email.strip().lower()
     with db.connect(path) as cx:
-        row = cx.execute("SELECT code, expires_at FROM otp_codes WHERE email = ?",
-                         (email.lower(),)).fetchone()
+        row = cx.execute("SELECT code, expires_at FROM otp_codes WHERE email = ?", (email,)).fetchone()
         if not row:
             return False
-        if _now() > _parse(row["expires_at"]):
+        if row["expires_at"] < db.now():
+            cx.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
             return False
-        if not hmac.compare_digest(row["code"], code.strip()):
+        if not hmac.compare_digest(row["code"], code):
             return False
-        cx.execute("DELETE FROM otp_codes WHERE email = ?", (email.lower(),))
+        if delete:
+            cx.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
         return True
+
+
+def create_reset_token(email: str, path=None) -> str:
+    """Create a high-entropy reset token and store it in otp_codes table."""
+    email = email.strip().lower()
+    token = secrets.token_urlsafe(32)
+    expires = _iso(_now() + dt.timedelta(hours=1))
+    with db.connect(path) as cx:
+        cx.execute("INSERT OR REPLACE INTO otp_codes (email, code, expires_at) VALUES (?, ?, ?)",
+                   (email, token, expires))
+    return token
+
+
+def reset_password_with_token(email: str, token: str, new_password: str, path=None):
+    """Verify reset token and update password."""
+    if not verify_otp(email, token, delete=True, path=path):
+        raise LoginError("invalid_token", "Reset token is invalid or expired")
+    set_password(email, new_password, path=path)
+    # Revoke all sessions for this user for security
+    user = get_user(email, path)
+    if user:
+        revoke_all_sessions(user["id"], path=path)
+
 
 
 def login(email: str, password: str, totp_code: str = "", otp_code: str = "", 
