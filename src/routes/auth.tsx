@@ -34,11 +34,14 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [resetToken, setResetToken] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [loginErrorType, setLoginErrorType] = useState<string | null>(null);
+
+  // We use dynamic hostname to ensure it works in both local and preview environments
+  const API_BASE = `http://${window.location.hostname}:8000/api/auth`;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -51,16 +54,16 @@ function AuthPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
-    setLoginErrorType(null);
 
     try {
-      const response = await fetch(`http://${window.location.hostname}:8000/api/auth/login`, {
+      const response = await fetch(`${API_BASE}/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           email, 
           password, 
-          otp_code: mode === "otp" ? otpCode : "" 
+          otp_code: mode === "otp" ? otpCode : "",
+          remember_me: rememberMe
         }),
       });
 
@@ -69,7 +72,6 @@ function AuthPage() {
       if (!response.ok) {
         setLoading(false);
         setError(data.message);
-        setLoginErrorType(data.error);
         if (data.error === "otp_required") {
           setMode("otp");
           setNotice("A verification code was sent to your email.");
@@ -100,7 +102,7 @@ function AuthPage() {
     setNotice(null);
 
     try {
-      const response = await fetch(`http://${window.location.hostname}:8000/api/forgot-password`, {
+      const response = await fetch(`${API_BASE}/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -131,7 +133,7 @@ function AuthPage() {
     }
 
     try {
-      const response = await fetch(`http://${window.location.hostname}:8000/api/reset-password`, {
+      const response = await fetch(`${API_BASE}/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, token: resetToken, password }),
@@ -195,6 +197,18 @@ function AuthPage() {
                       placeholder="••••••••"
                       autoComplete="current-password"
                     />
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        id="rememberMe"
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                      />
+                      <label htmlFor="rememberMe" className="text-xs font-semibold text-muted-foreground cursor-pointer select-none">
+                        Remember this device for 30 days
+                      </label>
+                    </div>
                   </>
                 )}
 

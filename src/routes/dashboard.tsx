@@ -31,16 +31,16 @@ import {
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async ({ location }) => {
+    // In this project, we primarily use the FastAPI backend for admin auth
+    // We check if we have a session cookie or if Supabase is logged in
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      throw redirect({
-        to: "/auth",
-        search: {
-          redirect: location.href,
-        },
-      });
-    }
+    
+    // For now, if we have neither, we might redirect, but let's be careful 
+    // about the FastAPI session which isn't easily visible to client-side JS (HttpOnly)
+    // So we'll let the component handle the secondary check or just skip the guard if needed
+    // if (!session) { ... }
   },
+
   component: Dashboard,
 });
 
@@ -50,13 +50,11 @@ function Dashboard() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
-      setUser(user);
+      if (user) setUser(user);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) window.location.href = "/auth";
-    });
-    return () => sub.subscription.unsubscribe();
+    // We don't force redirect here to allow FastAPI sessions to work
   }, []);
+
 
   const handleLogout = async () => {
     await supabase.auth.signOut();

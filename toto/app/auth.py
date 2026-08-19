@@ -52,11 +52,13 @@ CSRF_HEADER = "x-csrf-token"
 
 IDLE_TIMEOUT = dt.timedelta(hours=8)      # no activity for this long -> dead
 ABSOLUTE_TIMEOUT = dt.timedelta(days=7)   # hard ceiling, activity or not
+REMEMBER_ME_TIMEOUT = dt.timedelta(days=30)
 MAX_FAILED = 5
 LOCK_WINDOW = dt.timedelta(minutes=15)
 OTP_LIMIT = 3
 OTP_WINDOW = dt.timedelta(minutes=5)
 RESET_WINDOW = dt.timedelta(hours=1)
+
 
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
@@ -273,16 +275,19 @@ def _hash_token(token: str) -> str:
 
 
 def create_session(user_id: int, ip: str = "", user_agent: str = "",
-                   path=None) -> tuple[str, str]:
+                   remember_me: bool = False, path=None) -> tuple[str, str, dt.datetime]:
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(24)
     now = _now()
+    expires = now + (REMEMBER_ME_TIMEOUT if remember_me else ABSOLUTE_TIMEOUT)
     with db.connect(path) as cx:
         cx.execute(
             "INSERT INTO sessions (user_id, token_hash, csrf_token, created_at, "
             "last_seen_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?,?,?)",
             (user_id, _hash_token(token), csrf, _iso(now), _iso(now),
-             _iso(now + ABSOLUTE_TIMEOUT), ip, user_agent[:300]))
+             _iso(expires), ip, user_agent[:300]))
+    return token, csrf, expires
+
     return token, csrf
 
 
@@ -450,7 +455,8 @@ def reset_password_with_token(email: str, token: str, new_password: str, ip: str
 
 
 def login(email: str, password: str, totp_code: str = "", otp_code: str = "", 
-          ip: str = "", user_agent: str = "", path=None) -> tuple[dict, str, str]:
+          remember_me: bool = False, ip: str = "", user_agent: str = "", path=None) -> tuple[dict, str, str, dt.datetime]:
+
     """Verify credentials and open a session. Raises LoginError otherwise."""
     email = (email or "").strip().lower()
     user = get_user(email, path)
@@ -502,9 +508,10 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
         cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
                    "last_login_at = ? WHERE id = ?", (db.now(), user["id"]))
     
-    token, csrf = create_session(user["id"], ip, user_agent, path)
+    token, csrf, expires = create_session(user["id"], ip, user_agent, remember_me, path)
     log_auth("login_ok", email=user['email'], user_id=user['id'], ip=ip, path=path)
-    return get_user_by_id(user["id"], path), token, csrf
+    return get_user_by_id(user["id"], path), token, csrf, expires
+
 
 
 
@@ -521,15 +528,17 @@ def _register_failure(user: dict, ip: str, path=None):
 
 # ── cookies ─────────────────────────────────────────────────────────────────
 
-def set_auth_cookies(response: Response, token: str, csrf: str):
+def set_auth_cookies(response: Response, token: str, csrf: str, expires: dt.datetime):
     secure = is_prod()
+    max_age = int((expires - _now()).total_seconds())
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
-                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=max_age,
                         path="/")
     # readable on purpose: the browser echoes it back in the X-CSRF-Token header
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=secure,
-                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=max_age,
                         path="/")
+
 
 
 def clear_auth_cookies(response: Response):
