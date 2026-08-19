@@ -528,15 +528,17 @@ def _register_failure(user: dict, ip: str, path=None):
 
 # ── cookies ─────────────────────────────────────────────────────────────────
 
-def set_auth_cookies(response: Response, token: str, csrf: str):
+def set_auth_cookies(response: Response, token: str, csrf: str, expires: dt.datetime):
     secure = is_prod()
+    max_age = int((expires - _now()).total_seconds())
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
-                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=max_age,
                         path="/")
     # readable on purpose: the browser echoes it back in the X-CSRF-Token header
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=secure,
-                        samesite="strict", max_age=int(ABSOLUTE_TIMEOUT.total_seconds()),
+                        samesite="strict", max_age=max_age,
                         path="/")
+
 
 
 def clear_auth_cookies(response: Response):
