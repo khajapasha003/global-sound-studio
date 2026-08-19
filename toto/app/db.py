@@ -442,18 +442,21 @@ def overview(path=None) -> dict:
         blocked = c.execute(
             "SELECT COUNT(*) n FROM videos WHERE stage IN ('failed', 'awaiting_approval')").fetchone()["n"]
 
-    return {
-        "counts": counts,
-        "total_songs": total_songs,
-        "total_videos": total_videos,
-        "published": published,
-        "blocked": blocked
-    }
+        chans = latest_channel_stats(path)
+        return {
+            "songs": total_songs,
+            "videos": total_videos,
+            "published": published,
+            "needs_you": blocked,
+            "subscribers": sum(c["subscribers"] for c in chans.values()),
+            "total_views": sum(c["total_views"] for c in chans.values()),
+            "by_stage": counts,
+            "channels": chans,
+            "stage_order": STAGES,
+            "stage_label": STAGE_LABEL,
+        }
 
-def get_job(job_id: int, path=None) -> dict | None:
-    with connect(path) as c:
-        r = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
-    return dict(r) if r else None
+# ── health & status ────────────────────────────────────────────────────────
 
 def log_health(service: str, status: str, latency_ms: int = 0, error: str = "", path=None):
     with connect(path) as c:
@@ -466,23 +469,6 @@ def get_health_status(path=None) -> list[dict]:
     with connect(path) as c:
         rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT 50").fetchall()
     return [dict(r) for r in rows]
-
-            "('failed','awaiting_approval','song_pending')").fetchone()["n"]
-
-    chans = latest_channel_stats(path)
-    return {
-        "songs": total_songs,
-        "videos": total_videos,
-        "published": published,
-        "needs_you": blocked,
-        "subscribers": sum(c["subscribers"] for c in chans.values()),
-        "total_views": sum(c["total_views"] for c in chans.values()),
-        "by_stage": counts,
-        "channels": chans,
-        "stage_order": STAGES,
-        "stage_label": STAGE_LABEL,
-    }
-
 
 # ── jobs ──────────────────────────────────────────────────────────────────
 
@@ -513,4 +499,5 @@ def update_job(job_id: int, status: str = None, progress: int = None, message: s
     
     with connect(path) as c:
         c.execute(f"UPDATE jobs SET {set_clause} WHERE id = ?", values)
+
 
