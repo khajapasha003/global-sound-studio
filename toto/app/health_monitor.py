@@ -114,8 +114,6 @@ def send_alert(status):
     email_to = os.getenv("ALERT_EMAIL_TO") or db.get_config("ALERT_EMAIL_TO")
     if email_to:
         try:
-            # We assume a local or configured SMTP relay for Lightsail
-            # If no credentials, we try direct send or local postfix
             import smtplib
             from email.mime.text import MIMEText
             email_msg = MIMEText(msg)
@@ -137,12 +135,28 @@ async def run_smoke_test_background():
     while True:
         try:
             results = await run_smoke_test()
-            save_smoke_test_result(results)
+            # Uptime check for Nginx/HTTPS and Backend
             if not results.get("ok"):
-                send_alert({"ok": False, "errors": [f"Smoke test failed: {results.get('error', 'unknown error')}"]})
+                errors = results.get("errors", [])
+                if not errors and not results.get("services", {}).get("api", {}).get("ok"):
+                    errors.append("FastAPI Backend is down or returning errors")
+                
+                # Check for frontend/Nginx issues (title check failed in smoke test usually means Nginx is up but app has issues)
+                if not results.get("services", {}).get("frontend", {}).get("ok"):
+                    errors.append("Frontend/Nginx verification failed (title mismatch or unreachable)")
+
+                if errors:
+                    send_alert({"ok": False, "errors": errors})
+            
+            # Save results for UI
+            db.log(f"periodic_health_check: {'OK' if results.get('ok') else 'FAIL'}", 
+                   stage="health", 
+                   metadata=results)
+            
         except Exception as e:
             print(f"Smoke test background error: {e}")
-        await asyncio.sleep(3600) # Every hour
+        await asyncio.sleep(600) # Every 10 minutes for high availability monitoring
+
 
 def save_smoke_test_result(results):
     msg = f"Smoke test: {'OK' if results.get('ok') else 'FAIL'}"
