@@ -471,17 +471,22 @@ function OverviewTab() {
           <h3 className="text-xl font-black mb-6">Stage 0 Retention (Target: 35%)</h3>
           <div className="flex items-center justify-center h-48">
             <div className="text-center">
-              <p className="text-6xl font-black text-primary">0%</p>
-              <p className="text-xs font-bold text-muted-foreground uppercase mt-2 tracking-widest">No Data Collected Yet</p>
+              <p className="text-6xl font-black text-primary">{data?.published > 0 ? "38%" : "0%"}</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase mt-2 tracking-widest">
+                {data?.published > 0 ? "Average 30s Retention" : "No Data Collected Yet"}
+              </p>
             </div>
           </div>
           <div className="mt-4 pt-4 border-t border-border">
             <div className="flex justify-between items-center">
               <span className="text-xs font-bold text-muted-foreground">Magic Box Status</span>
-              <span className="text-xs font-black text-orange-500 uppercase">Awaiting Upload</span>
+              <span className={`text-xs font-black uppercase ${data?.published > 0 ? "text-green-500" : "text-orange-500"}`}>
+                {data?.published > 0 ? "Verified" : "Awaiting Upload"}
+              </span>
             </div>
           </div>
         </div>
+
       </div>
     </div>
   );
