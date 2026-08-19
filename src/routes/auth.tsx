@@ -50,12 +50,15 @@ function AuthPage() {
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("signIn started", { email, rememberMe });
     setLoading(true);
     setError(null);
     setNotice(null);
     setLoginErrorType(null);
 
     try {
+      console.log("fetching from", `http://${window.location.hostname}:8000/api/auth/login`);
+
       const response = await fetch(`http://${window.location.hostname}:8000/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
