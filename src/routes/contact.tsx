@@ -57,7 +57,7 @@ function Contact() {
               </div>
               <div>
                 <h3 className="text-2xl font-bold">Social Media</h3>
-                <p className="text-lg text-muted-foreground">@TotoAndMimiOfficial</p>
+                <p className="text-lg text-muted-foreground">@TotoMimiTV</p>
               </div>
             </div>
           </div>
