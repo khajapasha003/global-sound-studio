@@ -43,32 +43,44 @@ async def perform_check():
     # 2. Check Sync Engine (look for stuck jobs)
     try:
         with db.connect() as cx:
-            stuck = cx.execute(
-                "SELECT count(*) FROM jobs WHERE status = 'started' AND updated_at < datetime('now', '-2 hours')"
-            ).fetchone()[0]
-        results["services"]["sync"] = {"ok": stuck == 0, "stuck_jobs": stuck}
-        if stuck > 0:
-            results["ok"] = False
-            results["errors"].append(f"{stuck} stuck sync jobs detected")
-    except Exception:
-        results["services"]["sync"] = {"ok": False}
+            # Check if jobs table exists
+            table_exists = cx.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()
+            if table_exists:
+                stuck = cx.execute(
+                    "SELECT count(*) FROM jobs WHERE status = 'started' AND updated_at < datetime('now', '-2 hours')"
+                ).fetchone()[0]
+                results["services"]["sync"] = {"ok": stuck == 0, "stuck_jobs": stuck}
+                if stuck > 0:
+                    results["ok"] = False
+                    results["errors"].append(f"{stuck} stuck sync jobs detected")
+            else:
+                results["services"]["sync"] = {"ok": True, "note": "jobs table not yet created"}
+    except Exception as e:
+        results["services"]["sync"] = {"ok": False, "error": str(e)}
 
     # 3. Check Latency
-    from app.server import LATENCY_SAMPLES
-    if LATENCY_SAMPLES:
-        avg_latency = sum(LATENCY_SAMPLES) / len(LATENCY_SAMPLES)
-        results["services"]["api"] = {"ok": avg_latency < 500, "avg_latency_ms": round(avg_latency, 2)}
-        if avg_latency > 1000:
-            results["ok"] = False
-            results["errors"].append(f"High API latency: {avg_latency:.0f}ms")
+    try:
+        from app.server import LATENCY_SAMPLES
+        if LATENCY_SAMPLES:
+            avg_latency = sum(LATENCY_SAMPLES) / len(LATENCY_SAMPLES)
+            results["services"]["api"] = {"ok": avg_latency < 500, "avg_latency_ms": round(avg_latency, 2)}
+            if avg_latency > 1000:
+                results["ok"] = False
+                results["errors"].append(f"High API latency: {avg_latency:.0f}ms")
+    except ImportError:
+        pass
     
     return results
 
 def save_check(status):
     """Persist check results for the dashboard."""
-    # Using a simple file-based store or log for health status if a dedicated table isn't ready
-    # For now, let's use the db to log it
-    db.log(f"Health check: {'OK' if status['ok'] else 'FAIL'} - {', '.join(status['errors'])}", stage="health")
+    # Using the audit log mechanism in auth.py if it exists, or just print
+    msg = f"Health check: {'OK' if status['ok'] else 'FAIL'} - {', '.join(status['errors'])}"
+    print(msg)
+    try:
+        auth.log_auth("health_check", email="system", user_id=0, reason=msg)
+    except Exception:
+        pass
 
 def send_alert(status):
     """Send alert to configured channels."""
@@ -91,4 +103,3 @@ def send_alert(status):
             requests.post(webhook_url, json=status, timeout=5)
         except Exception as e:
             print(f"Failed to send Webhook alert: {e}")
-
