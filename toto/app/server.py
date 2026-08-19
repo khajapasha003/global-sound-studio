@@ -164,6 +164,8 @@ class LoginBody(BaseModel):
     password: str
     totp_code: str = ""
     otp_code: str = ""
+    remember_me: bool = False
+
 
 
 @app.post("/api/auth/login")
