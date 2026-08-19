@@ -1170,7 +1170,10 @@ function HealthTab() {
       </div>
     </div>
   );
+}
+
 function SessionsTab() {
+
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
