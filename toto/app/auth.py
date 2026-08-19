@@ -98,8 +98,10 @@ CREATE TABLE IF NOT EXISTS auth_logs (
     ip          TEXT,
     event       TEXT NOT NULL,
     reason      TEXT,
-    ts          TEXT NOT NULL
+    ts          TEXT NOT NULL,
+    signature   TEXT NOT NULL DEFAULT ''
 );
+
 
 CREATE TABLE IF NOT EXISTS otp_codes (
     email       TEXT PRIMARY KEY,
