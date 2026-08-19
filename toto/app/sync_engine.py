@@ -59,4 +59,3 @@ def trigger_sync(platform: str):
     if platform not in SYNC_QUEUE:
         SYNC_QUEUE.append(platform)
     return True
-
