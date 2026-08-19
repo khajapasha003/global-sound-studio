@@ -30,7 +30,7 @@ import {
   Shield
 } from "lucide-react";
 
-const API_HOST = `http://${window.location.hostname}:8000`;
+const API_HOST = window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`;
 
 
 
