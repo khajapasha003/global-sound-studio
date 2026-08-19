@@ -42,8 +42,10 @@ import struct
 import time
 
 from fastapi import Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 
 from app import db
+
 
 # ── tunables ────────────────────────────────────────────────────────────────
 SESSION_COOKIE = "toto_session"
