@@ -450,12 +450,16 @@ def log_auth(event: str, email: str = "", user_id: int | None = None,
     
     # Trigger alerts for suspicious events
     if event in ("login_fail", "locked", "otp_rate_limit", "reset_rate_limit"):
-        _trigger_security_alert(event, email, ip, reason)
+        _trigger_security_alert_v2(event, email, ip, reason)
 
-def _trigger_security_alert(event: str, email: str, ip: str, reason: str):
+def _trigger_security_alert_v2(event: str, email: str, ip: str, reason: str):
     """Automated security alerts (email/webhook/telegram)."""
     msg = f"SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
     print(f"ALERT: {msg}")
+    
+    from app import health_monitor
+    health_monitor.send_alert({"ok": False, "errors": [msg]})
+
     
     # Payload for webhooks
     payload = {
