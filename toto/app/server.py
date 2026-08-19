@@ -33,6 +33,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import sentry_sdk
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -41,8 +42,18 @@ from pydantic import BaseModel, Field
 from config import LANGUAGES, OUTPUT, ROOT
 from app import auth, db
 
+# Initialize Sentry if DSN is provided
+SENTRY_DSN = os.getenv("SENTRY_DSN")
+if SENTRY_DSN:
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=1.0,
+        profiles_sample_rate=1.0,
+    )
+
 STATIC = Path(__file__).parent / "static"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
 APP_ENV = os.getenv("APP_ENV", "dev").lower()
 
 
