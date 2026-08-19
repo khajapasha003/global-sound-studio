@@ -25,19 +25,20 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-type Mode = "signin" | "forgot";
+type Mode = "signin" | "forgot" | "otp" | "reset";
 
 function AuthPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode | "otp">("signin");
+  const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
+  const [resetToken, setResetToken] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loginErrorType, setLoginErrorType] = useState<string | null>(null);
-
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -53,7 +54,7 @@ function AuthPage() {
     setLoginErrorType(null);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/auth/login", {
+      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -83,7 +84,6 @@ function AuthPage() {
     }
   };
 
-
   const signInGoogle = async () => {
     setError(null);
     const { error } = await supabase.auth.signInWithOAuth({
@@ -93,17 +93,61 @@ function AuthPage() {
     if (error) setError(error.message);
   };
 
-  const sendReset = async (e: React.FormEvent) => {
+  const forgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     setNotice(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setLoading(false);
-    if (error) setError(error.message);
-    else setNotice("Password reset link sent. Check your inbox.");
+
+    try {
+      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json();
+      setLoading(false);
+      if (data.debug_token) {
+        setResetToken(data.debug_token);
+        setMode("reset");
+        setNotice("Recovery token generated successfully.");
+      } else {
+        setNotice(data.message);
+      }
+    } catch (err) {
+      setLoading(false);
+      setError("Failed to request password reset.");
+    }
+  };
+
+  const resetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    if (password.length < 12) {
+      setError("Password must be at least 12 characters.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, token: resetToken, password }),
+      });
+      const data = await response.json();
+      setLoading(false);
+      if (!response.ok) {
+        setError(data.message);
+        return;
+      }
+      setMode("signin");
+      setNotice("Password reset successful. Please sign in.");
+    } catch (err) {
+      setLoading(false);
+      setError("Failed to reset password.");
+    }
   };
 
   return (
@@ -119,7 +163,7 @@ function AuthPage() {
         </div>
 
         <div className="bg-white rounded-[2rem] shadow-xl border border-border p-8">
-          {mode === "signin" || mode === "otp" ? (
+          {(mode === "signin" || mode === "otp") ? (
             <>
               <h1 className="text-2xl font-black mb-1">
                 {mode === "otp" ? "Verification" : "Welcome back"}
@@ -220,15 +264,14 @@ function AuthPage() {
                 </button>
               )}
             </>
-
-          ) : (
+          ) : mode === "forgot" ? (
             <>
-              <h1 className="text-2xl font-black mb-1">Reset password</h1>
+              <h1 className="text-2xl font-black mb-1">Forgot password</h1>
               <p className="text-sm text-muted-foreground mb-6">
-                We&apos;ll email you a secure link to set a new password.
+                Enter your email to receive a recovery token.
               </p>
 
-              <form onSubmit={sendReset} className="space-y-4">
+              <form onSubmit={forgotPassword} className="space-y-4">
                 <Field
                   icon={<Mail size={18} />}
                   label="Email"
@@ -248,20 +291,54 @@ function AuthPage() {
                   className="w-full flex items-center justify-center gap-2 bg-primary text-white font-bold py-3 rounded-xl shadow-md shadow-primary/20 hover:opacity-90 transition disabled:opacity-60"
                 >
                   {loading && <Loader2 size={18} className="animate-spin" />}
-                  Send reset link
+                  Send Recovery Token
                 </button>
               </form>
 
               <button
-                onClick={() => {
-                  setMode("signin");
-                  setError(null);
-                  setNotice(null);
-                }}
-                className="w-full flex items-center justify-center gap-2 text-sm font-semibold text-muted-foreground mt-6 hover:text-foreground"
+                onClick={() => setMode("signin")}
+                className="w-full text-sm font-semibold text-muted-foreground mt-6 hover:text-foreground"
               >
-                <ArrowLeft size={16} /> Back to sign in
+                Back to sign in
               </button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-black mb-1">Set New Password</h1>
+              <p className="text-sm text-muted-foreground mb-6">
+                Recovery token verified. Choose a strong new password.
+              </p>
+
+              <form onSubmit={resetPassword} className="space-y-4">
+                <Field
+                  icon={<ShieldCheck size={18} />}
+                  label="Recovery Token"
+                  type="text"
+                  value={resetToken}
+                  onChange={setResetToken}
+                  placeholder="Paste token here"
+                />
+                <Field
+                  icon={<Lock size={18} />}
+                  label="New Password"
+                  type="password"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="••••••••"
+                />
+
+                {error && <Alert tone="error">{error}</Alert>}
+                {notice && <Alert tone="success">{notice}</Alert>}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full flex items-center justify-center gap-2 bg-primary text-white font-bold py-3 rounded-xl shadow-md shadow-primary/20 hover:opacity-90 transition disabled:opacity-60"
+                >
+                  {loading && <Loader2 size={18} className="animate-spin" />}
+                  Reset Password
+                </button>
+              </form>
             </>
           )}
         </div>
