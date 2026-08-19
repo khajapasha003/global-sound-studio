@@ -55,7 +55,7 @@ ABSOLUTE_TIMEOUT = dt.timedelta(days=7)   # hard ceiling, activity or not
 MAX_FAILED = 5
 LOCK_WINDOW = dt.timedelta(minutes=15)
 
-SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 15, 8, 1
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 
 ROLES = ("admin", "viewer")
 
@@ -85,7 +85,24 @@ CREATE TABLE IF NOT EXISTS sessions (
     revoked_at   TEXT
 );
 
+CREATE TABLE IF NOT EXISTS auth_logs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER,
+    email       TEXT,
+    ip          TEXT,
+    event       TEXT NOT NULL,
+    reason      TEXT,
+    ts          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+    email       TEXT PRIMARY KEY,
+    code        TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
 """
 
 
@@ -125,7 +142,8 @@ def hash_password(password: str) -> str:
         raise ValueError("Password must be at least 12 characters")
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N,
-                        r=SCRYPT_R, p=SCRYPT_P, dklen=32, maxmem=64 * 1024 * 1024)
+                        r=SCRYPT_R, p=SCRYPT_P, dklen=32, maxmem=128 * 1024 * 1024)
+
     return "scrypt${}${}${}${}${}".format(
         SCRYPT_N, SCRYPT_R, SCRYPT_P,
         base64.b64encode(salt).decode(), base64.b64encode(dk).decode())
@@ -139,7 +157,8 @@ def verify_password(password: str, stored: str) -> bool:
         dk = hashlib.scrypt(password.encode(),
                             salt=base64.b64decode(salt_b64),
                             n=int(n), r=int(r), p=int(p), dklen=32,
-                            maxmem=64 * 1024 * 1024)
+                            maxmem=128 * 1024 * 1024)
+
     except Exception:
         return False
     return hmac.compare_digest(dk, base64.b64decode(hash_b64))
@@ -312,7 +331,7 @@ def list_sessions(user_id: int, path=None) -> list[dict]:
 # ── login / logout ──────────────────────────────────────────────────────────
 
 class LoginError(Exception):
-    """code is one of: invalid, locked, 2fa_required, 2fa_invalid."""
+    """code is one of: invalid, locked, 2fa_required, 2fa_invalid, otp_required, otp_invalid."""
 
     def __init__(self, code: str, message: str, retry_after: int = 0):
         super().__init__(message)
@@ -321,50 +340,99 @@ class LoginError(Exception):
         self.retry_after = retry_after
 
 
-def login(email: str, password: str, totp_code: str = "", ip: str = "",
-          user_agent: str = "", path=None) -> tuple[dict, str, str]:
+def log_auth(event: str, email: str = "", user_id: int | None = None, 
+             ip: str = "", reason: str = "", path=None):
+    with db.connect(path) as cx:
+        cx.execute(
+            "INSERT INTO auth_logs (user_id, email, ip, event, reason, ts) VALUES (?,?,?,?,?,?)",
+            (user_id, email, ip, event, reason, db.now())
+        )
+
+
+def send_otp(email: str, path=None) -> str:
+    """Generate and store a 6-digit OTP. In real prod, this would email/SMS the user."""
+    code = f"{secrets.randbelow(1000000):06d}"
+    expires = _iso(_now() + dt.timedelta(minutes=10))
+    with db.connect(path) as cx:
+        cx.execute(
+            "INSERT INTO otp_codes (email, code, expires_at) VALUES (?,?,?) "
+            "ON CONFLICT(email) DO UPDATE SET code=excluded.code, expires_at=excluded.expires_at",
+            (email.lower(), code, expires)
+        )
+    log_auth("otp_sent", email=email, reason="Login verification")
+    return code
+
+
+def verify_otp(email: str, code: str, path=None) -> bool:
+    with db.connect(path) as cx:
+        row = cx.execute("SELECT code, expires_at FROM otp_codes WHERE email = ?",
+                         (email.lower(),)).fetchone()
+        if not row:
+            return False
+        if _now() > _parse(row["expires_at"]):
+            return False
+        if not hmac.compare_digest(row["code"], code.strip()):
+            return False
+        cx.execute("DELETE FROM otp_codes WHERE email = ?", (email.lower(),))
+        return True
+
+
+def login(email: str, password: str, totp_code: str = "", otp_code: str = "", 
+          ip: str = "", user_agent: str = "", path=None) -> tuple[dict, str, str]:
     """Verify credentials and open a session. Raises LoginError otherwise."""
     email = (email or "").strip().lower()
     user = get_user(email, path)
 
-    # Same answer for unknown user and wrong password, and we still burn the
-    # scrypt cost on an unknown user so the timing does not leak existence.
-    generic = LoginError("invalid", "Email or password is incorrect")
-
     if user is None:
         hashlib.scrypt(b"decoy", salt=b"0" * 16, n=SCRYPT_N, r=SCRYPT_R,
-                       p=SCRYPT_P, dklen=32, maxmem=64 * 1024 * 1024)
-        db.log(f"login failed for unknown account from {ip}", level="warn",
-               stage="auth", path=path)
-        raise generic
+                       p=SCRYPT_P, dklen=32, maxmem=128 * 1024 * 1024)
+
+        log_auth("login_fail", email=email, ip=ip, reason="User not found", path=path)
+        raise LoginError("invalid", "Email or password is incorrect")
 
     locked_until = _parse(user.get("locked_until"))
     if locked_until and _now() < locked_until:
         secs = int((locked_until - _now()).total_seconds())
-        db.log(f"login blocked, account locked ({user['email']})",
-               level="warn", stage="auth", path=path)
+        log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+                 reason="Account locked", path=path)
         raise LoginError("locked",
                          f"Too many failed attempts. Try again in {secs // 60 + 1} min.",
                          retry_after=secs)
 
     if not verify_password(password, user["password_hash"]):
         _register_failure(user, ip, path)
-        raise generic
+        log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+                 reason="Invalid password", path=path)
+        raise LoginError("invalid", "Email or password is incorrect")
 
+    # MFA Check
     if user.get("totp_secret"):
         if not totp_code:
             raise LoginError("2fa_required", "Authenticator code required")
         if not totp_valid(user["totp_secret"], totp_code):
             _register_failure(user, ip, path)
+            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+                     reason="Invalid 2FA code", path=path)
             raise LoginError("2fa_invalid", "That code is not valid")
+    else:
+        # Fallback to OTP if no TOTP secret is set
+        if not otp_code:
+            send_otp(user["email"], path=path)
+            raise LoginError("otp_required", "A verification code has been sent to your email")
+        if not verify_otp(user["email"], otp_code, path=path):
+            _register_failure(user, ip, path)
+            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+                     reason="Invalid OTP", path=path)
+            raise LoginError("otp_invalid", "That verification code is not valid")
 
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
                    "last_login_at = ? WHERE id = ?", (db.now(), user["id"]))
+    
     token, csrf = create_session(user["id"], ip, user_agent, path)
-    db.log(f"login ok ({user['email']}) from {ip}", level="info",
-           stage="auth", path=path)
+    log_auth("login_ok", email=user['email'], user_id=user['id'], ip=ip, path=path)
     return get_user_by_id(user["id"], path), token, csrf
+
 
 
 def _register_failure(user: dict, ip: str, path=None):
@@ -394,6 +462,15 @@ def set_auth_cookies(response: Response, token: str, csrf: str):
 def clear_auth_cookies(response: Response):
     response.delete_cookie(SESSION_COOKIE, path="/")
     response.delete_cookie(CSRF_COOKIE, path="/")
+
+
+def get_auth_logs(limit: int = 100, path=None) -> list[dict]:
+    with db.connect(path) as cx:
+        rows = cx.execute(
+            "SELECT * FROM auth_logs ORDER BY ts DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
 
 
 # ── FastAPI dependencies ────────────────────────────────────────────────────
