@@ -53,7 +53,7 @@ function Watch() {
           <h1 className="text-5xl font-black mb-8 text-center">Watch Educational Songs & Kids Adventures</h1>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {videos.map((video) => (
-              <article key={video.title} className="bg-white p-4 rounded-[2rem] shadow-lg border border-border">
+              <article key={video.title} className="bg-white p-4 rounded-[2rem] shadow-lg border border-border flex flex-col">
                 <div 
                   className="aspect-video bg-muted rounded-2xl flex items-center justify-center mb-4"
                   role="img"
@@ -62,7 +62,18 @@ function Watch() {
                    <Play size={48} className="text-primary opacity-20" aria-hidden="true" />
                 </div>
                 <h2 className="text-2xl font-bold px-2">{video.title}</h2>
-                <p className="px-2 pt-1 text-muted-foreground">{video.description}</p>
+                <p className="px-2 pt-1 text-muted-foreground flex-grow">{video.description}</p>
+                <div className="mt-6 px-2 pb-2">
+                  <a 
+                    href="https://www.youtube.com/@TotoAndMimiEnglish" 
+                    target="_blank" 
+                    rel="noopener noreferrer" 
+                    className="inline-flex items-center gap-2 text-primary font-bold hover:underline"
+                  >
+                    <Play size={16} fill="currentColor" />
+                    Watch on YouTube
+                  </a>
+                </div>
               </article>
             ))}
           </div>

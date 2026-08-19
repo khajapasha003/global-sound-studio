@@ -35,7 +35,7 @@ function Parents() {
           
           <div className="bg-white p-12 rounded-[3rem] shadow-xl border border-border mb-12">
             <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">
-              <ShieldCheck className="text-ok text-green-500" size={32} aria-hidden="true" />
+              <ShieldCheck className="text-green-500" size={32} aria-hidden="true" />
               Our Commitment to Safety
             </h2>
             <p className="text-lg text-muted-foreground mb-8 leading-relaxed">
