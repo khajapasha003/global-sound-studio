@@ -31,7 +31,7 @@ export function OnboardingWizard() {
   const checkStatus = async () => {
     // Check API Keys (from our backend health check)
     try {
-      const resp = await fetch('http://localhost:8000/api/health', {
+      const resp = await fetch(`http://${window.location.hostname}:8000/api/health`, {
         headers: { 'Accept': 'application/json' }
       });
       if (resp.ok) {
