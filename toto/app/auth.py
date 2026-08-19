@@ -505,11 +505,7 @@ def verify_log_integrity(path=None) -> list[int]:
                 tampered.append(row["id"])
     return tampered
 
-            msg = f"{r['ts']}|{r['event']}|{r['email']}|{r['ip']}|{r['reason']}"
-            expected = hashlib.sha256(msg.encode()).hexdigest()
-            if r["signature"] and r["signature"] != expected:
-                tampered.append(r["id"])
-    return tampered
+
 
 def purge_old_logs(days: int = 90, path=None) -> int:
     """Auth audit log retention policy. Returns number of purged rows."""
