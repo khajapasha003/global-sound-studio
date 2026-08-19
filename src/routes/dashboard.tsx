@@ -294,7 +294,7 @@ function AuthLogsTab() {
 
   const fetchLogs = () => {
     setLoading(true);
-    fetch(`http://${window.location.hostname}:8000/api/auth/logs`)
+    fetch(`${API_HOST}/api/auth/logs`)
       .then(res => res.json())
       .then(data => {
         setLogs(Array.isArray(data) ? data : []);
@@ -308,7 +308,7 @@ function AuthLogsTab() {
   }, []);
 
   const handleExport = () => {
-    window.open(`http://${window.location.hostname}:8000/api/auth/logs/export`, '_blank');
+    window.open(`${API_HOST}/api/auth/logs/export`, '_blank');
   };
 
   const filteredLogs = logs.filter(log => 
@@ -459,7 +459,7 @@ function OverviewTab() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const res = await fetch(`http://${window.location.hostname}:8000/api/overview`);
+        const res = await fetch(`${API_HOST}/api/overview`);
         const overviewData = await res.json();
         
         setData({
