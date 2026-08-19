@@ -220,7 +220,7 @@ function AuthLogsTab() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/api/auth/logs")
+    fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/logs")
       .then(res => res.json())
       .then(data => {
         setLogs(Array.isArray(data) ? data : []);

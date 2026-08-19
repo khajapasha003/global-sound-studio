@@ -142,7 +142,7 @@ def hash_password(password: str) -> str:
         raise ValueError("Password must be at least 12 characters")
     salt = secrets.token_bytes(16)
     dk = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N,
-                        r=SCRYPT_R, p=SCRYPT_P, dklen=32, maxmem=128 * 1024 * 1024)
+                        r=SCRYPT_R, p=SCRYPT_P, dklen=32, maxmem=256 * 1024 * 1024)
 
     return "scrypt${}${}${}${}${}".format(
         SCRYPT_N, SCRYPT_R, SCRYPT_P,
@@ -157,7 +157,7 @@ def verify_password(password: str, stored: str) -> bool:
         dk = hashlib.scrypt(password.encode(),
                             salt=base64.b64decode(salt_b64),
                             n=int(n), r=int(r), p=int(p), dklen=32,
-                            maxmem=128 * 1024 * 1024)
+                            maxmem=256 * 1024 * 1024)
 
     except Exception:
         return False
@@ -410,7 +410,7 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
 
     if user is None:
         hashlib.scrypt(b"decoy", salt=b"0" * 16, n=SCRYPT_N, r=SCRYPT_R,
-                       p=SCRYPT_P, dklen=32, maxmem=128 * 1024 * 1024)
+                       p=SCRYPT_P, dklen=32, maxmem=256 * 1024 * 1024)
 
         log_auth("login_fail", email=email, ip=ip, reason="User not found", path=path)
         raise LoginError("invalid", "Email or password is incorrect")
