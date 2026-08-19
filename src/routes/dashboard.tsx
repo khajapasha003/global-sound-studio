@@ -1386,7 +1386,6 @@ function SessionsTab() {
 
 
 function MFASetupTab() {
-
   const [enrollData, setEnrollData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [code, setCode] = useState("");
@@ -1395,12 +1394,14 @@ function MFASetupTab() {
 
   const startEnrollment = async () => {
     setLoading(true);
+    setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/2fa/enroll`, { method: "POST" });
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/setup`);
+      if (!res.ok) throw new Error("Failed to start enrollment");
       const data = await res.json();
       setEnrollData(data);
     } catch (e) {
-      setError("Failed to start enrollment");
+      setError("Failed to start enrollment. Ensure you are logged in.");
     } finally {
       setLoading(false);
     }
@@ -1410,16 +1411,20 @@ function MFASetupTab() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/2fa/verify`, {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/enroll`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code })
+        body: JSON.stringify({ 
+          code, 
+          secret: enrollData.secret,
+          backup_codes: enrollData.backup_codes 
+        })
       });
       if (res.ok) {
         setSuccess(true);
       } else {
         const d = await res.json();
-        setError(d.message || "Invalid code");
+        setError(d.detail || "Invalid code");
       }
     } catch (e) {
       setError("Verification failed");
@@ -1427,6 +1432,7 @@ function MFASetupTab() {
       setLoading(false);
     }
   };
+
 
   return (
     <div className="max-w-2xl space-y-8">
