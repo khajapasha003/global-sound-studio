@@ -35,10 +35,12 @@ async def perform_check():
         with db.connect() as cx:
             cx.execute("SELECT 1").fetchone()
         results["services"]["db"] = {"ok": True}
+        db.log_health("db", "ok")
     except Exception as e:
         results["services"]["db"] = {"ok": False, "error": str(e)}
         results["ok"] = False
         results["errors"].append(f"DB failure: {e}")
+        db.log_health("db", "fail", error=str(e))
 
     # 2. Check Sync Engine (look for stuck jobs)
     try:
@@ -53,6 +55,9 @@ async def perform_check():
                 if stuck > 0:
                     results["ok"] = False
                     results["errors"].append(f"{stuck} stuck sync jobs detected")
+                    db.log_health("sync", "fail", error=f"{stuck} stuck jobs")
+                else:
+                    db.log_health("sync", "ok")
             else:
                 results["services"]["sync"] = {"ok": True, "note": "jobs table not yet created"}
     except Exception as e:
@@ -64,6 +69,7 @@ async def perform_check():
         if LATENCY_SAMPLES:
             avg_latency = sum(LATENCY_SAMPLES) / len(LATENCY_SAMPLES)
             results["services"]["api"] = {"ok": avg_latency < 500, "avg_latency_ms": round(avg_latency, 2)}
+            db.log_health("api", "ok", latency_ms=int(avg_latency))
             if avg_latency > 1000:
                 results["ok"] = False
                 results["errors"].append(f"High API latency: {avg_latency:.0f}ms")
@@ -74,7 +80,6 @@ async def perform_check():
 
 def save_check(status):
     """Persist check results for the dashboard."""
-    # Using the audit log mechanism in auth.py if it exists, or just print
     msg = f"Health check: {'OK' if status['ok'] else 'FAIL'} - {', '.join(status['errors'])}"
     print(msg)
     try:
