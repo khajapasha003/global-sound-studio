@@ -30,6 +30,7 @@ Endpoints
 """
 import datetime as dt
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -42,6 +43,7 @@ from pydantic import BaseModel, Field
 from config import LANGUAGES, OUTPUT, ROOT
 from app import auth, db
 
+
 # Initialize Sentry if DSN is provided
 SENTRY_DSN = os.getenv("SENTRY_DSN")
 if SENTRY_DSN:
@@ -53,8 +55,16 @@ if SENTRY_DSN:
 
 STATIC = Path(__file__).parent / "static"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-
 APP_ENV = os.getenv("APP_ENV", "dev").lower()
+START_TIME = time.time()
+LATENCY_SAMPLES = []  # last 100 requests
+
+# ── internal sync state ─────────────────────────────────────────────────────
+SYNC_STATE = {
+    "youtube": {"last_sync": None, "status": "idle", "error": None},
+    "instagram": {"last_sync": None, "status": "idle", "error": None},
+}
+
 
 
 @asynccontextmanager
@@ -78,7 +88,13 @@ app = FastAPI(
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    start = time.time()
     resp = await call_next(request)
+    latency = (time.time() - start) * 1000
+    LATENCY_SAMPLES.append(latency)
+    if len(LATENCY_SAMPLES) > 100:
+        LATENCY_SAMPLES.pop(0)
+
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -87,6 +103,7 @@ async def security_headers(request: Request, call_next):
         resp.headers.setdefault("Strict-Transport-Security",
                                 "max-age=31536000; includeSubDomains")
     return resp
+
 
 
 # ── auth routes ─────────────────────────────────────────────────────────────
@@ -340,7 +357,66 @@ def api_health(user: dict = Depends(auth.require_user)):
     }
 
 
+# ── health/sync endpoints ───────────────────────────────────────────────────
+
+@app.get("/api/sync/status")
+def api_sync_status(user: dict = Depends(auth.require_user)):
+    return SYNC_STATE
+
+
+@app.post("/api/sync/trigger")
+async def api_sync_trigger(platform: str = Query(...), user: dict = Depends(auth.require_admin)):
+    if platform not in SYNC_STATE:
+        raise HTTPException(400, f"Unknown platform {platform}")
+    
+    if SYNC_STATE[platform]["status"] == "running":
+        return {"ok": False, "message": "Sync already in progress"}
+
+    SYNC_STATE[platform]["status"] = "running"
+    SYNC_STATE[platform]["error"] = None
+    
+    # In a real app, this would be a background task
+    # For now, we simulate success for the demo/UI
+    try:
+        # Simulate work
+        time.sleep(1)
+        SYNC_STATE[platform]["status"] = "idle"
+        SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        db.log(f"Manual {platform} sync triggered by {user['email']}", stage="sync")
+        
+        # Log to Supabase audit if enabled
+        if os.environ.get("STORAGE_BACKEND") == "supabase":
+            from app.supabase_db import request as sb_req
+            try:
+                sb_req("POST", "/audit_logs", data={
+                    "actor_id": user.get("supabase_id"), # We'll need to pass this through auth
+                    "action": "sync_trigger",
+                    "resource": platform,
+                    "payload": {"status": "success"}
+                })
+            except Exception: pass
+            
+        return {"ok": True, "last_sync": SYNC_STATE[platform]["last_sync"]}
+    except Exception as e:
+        SYNC_STATE[platform]["status"] = "idle"
+        SYNC_STATE[platform]["error"] = str(e)
+        return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/health/stats")
+def api_health_stats(user: dict = Depends(auth.require_user)):
+    avg_latency = sum(LATENCY_SAMPLES) / len(LATENCY_SAMPLES) if LATENCY_SAMPLES else 0
+    return {
+        "uptime_sec": int(time.time() - START_TIME),
+        "avg_latency_ms": round(avg_latency, 2),
+        "requests_total": len(LATENCY_SAMPLES),
+        "sync_status": SYNC_STATE,
+        "env": APP_ENV
+    }
+
+
 # ── production / mla (any signed-in user) ──────────────────────────────────
+
 @app.get("/api/songs")
 def api_list_songs(user: dict = Depends(auth.require_user)):
     return db.list_songs()

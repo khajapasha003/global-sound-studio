@@ -18,8 +18,14 @@ import {
   Play,
   Instagram,
   BarChart3,
-  Users
+  Users,
+  ShieldCheck,
+  Activity,
+  RefreshCw,
+  Zap,
+  Server
 } from "lucide-react";
+
 
 export const Route = createFileRoute("/dashboard")({
   beforeLoad: async ({ location }) => {
@@ -60,11 +66,15 @@ function Dashboard() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
+    { id: "integrations", label: "Integrations", icon: Youtube },
+    { id: "audit", label: "Audit Log", icon: ShieldCheck },
+    { id: "health", label: "System Health", icon: Activity },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle },
     { id: "settings", label: "Settings", icon: Settings },
     { id: "users", label: "Users", icon: Users },
   ];
+
 
   return (
     <div className="flex min-h-screen bg-muted/30">
@@ -120,10 +130,14 @@ function Dashboard() {
         {activeTab === "overview" && <OverviewTab />}
         {activeTab === "pipeline" && <PipelineTab />}
         {activeTab === "mla" && <MLARolloutTab />}
+        {activeTab === "integrations" && <IntegrationsTab />}
+        {activeTab === "audit" && <AuditLogTab />}
+        {activeTab === "health" && <HealthTab />}
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
         {activeTab === "users" && <UsersTab />}
+
       </main>
     </div>
   );
