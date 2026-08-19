@@ -766,7 +766,7 @@ def api_list_sessions(user: dict = Depends(auth.current_user)):
     return auth.list_user_sessions(user["id"])
 
 
-@app.post("/api/auth/mfa/reset-admin")
+@app.post("/api/admin/mfa-reset")
 def api_reset_mfa_admin(body: dict, user: dict = Depends(auth.require_admin)):
     """Admin-only process to reset TOTP MFA for a user (with audit logging)."""
     target_email = body.get("email")
