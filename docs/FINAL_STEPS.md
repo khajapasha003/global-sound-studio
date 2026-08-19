@@ -1,63 +1,53 @@
-# 🚀 Toto & Mimi: Step-by-Step Deployment (Updated for PAT)
+# 🚀 Toto & Mimi: Step-by-Step Deployment (ULTIMATE FIX)
 
-Based on your terminal screenshot, GitHub is asking for a **Personal Access Token (PAT)** because they no longer accept regular passwords for command-line `git` commands.
+The error in your screenshot happened because GitHub needs a **Token**, not your password. Once we fix that, everything will work.
 
-### 1. Generate a GitHub PAT (If you don't have one)
-1. Go to GitHub **Settings** > **Developer settings** > **Personal access tokens** > **Tokens (classic)**.
+### 1. The ONLY Way to Fix GitHub (PAT Token)
+GitHub blocked passwords in 2021. You **must** use a Token:
+1. Go to [GitHub Token Settings](https://github.com/settings/tokens).
 2. Click **Generate new token (classic)**.
-3. Name it "Lightsail", select **`repo`** scope, and click **Generate**.
-4. **Copy the token.** You will use this instead of your password.
+3. Select the **`repo`** checkbox.
+4. Click **Generate** and **COPY THE TOKEN**.
 
 ---
 
-### 2. Fix the Git "Origin/Main" Error
-Run these commands exactly in your Lightsail terminal to link the code properly:
+### 2. Run These Commands (One by One)
+Copy and paste these into your AWS terminal:
 
 ```bash
-# 1. Go to the app folder
+# A. Go to the folder
 cd /srv/toto/app
 
-# 2. Reset the remote (using your username: khajapasha003)
-# When it asks for password, PASTE THE TOKEN you created above.
+# B. Fix the link to your code
 git remote remove origin
 git remote add origin https://github.com/khajapasha003/TotoAndMimi.git
-git fetch origin main
 
-# 3. Force the branch to match GitHub's main
+# C. Pull the code (WHEN IT ASKS FOR PASSWORD, PASTE YOUR TOKEN)
+git fetch origin main
 git checkout -B main origin/main
 ```
 
 ---
 
-### 3. Setup the Project
-Once the code is pulled, run these:
+### 3. Final Setup
+Now that the code is there, finish the install:
 
 ```bash
-# 1. Create the environment file
-nano /srv/toto/app/toto.env
-```
-*Paste your API keys (Anthropic, Supabase, etc.) and press `Ctrl+O` then `Ctrl+X`.*
+# 1. Create the settings file (Put your keys here)
+nano toto.env
+# (Paste keys, then press Ctrl+O, Enter, Ctrl+X)
 
-```bash
-# 2. Run the deployment master script
+# 2. Start everything
 chmod +x toto/deploy/full_deploy.sh
 sudo ./toto/deploy/full_deploy.sh
 ```
 
----
-
-### 4. Create Your Login
-You need a username and password to enter the dashboard:
+### 4. Create Your Dashboard Password
 ```bash
 source .venv/bin/activate
 python3 -m app.auth create-admin
 ```
 
----
+**Site will be live at:** `https://totomimi.com`
 
-### 5. Verify
-- **Public Site**: `https://totomimi.com`
-- **Control Center**: `https://totomimi.com/dashboard`
-
-If you get stuck, run `git remote -v` and send me the result.
-
+*If "fetch" fails, it means the Token was not copied correctly. Double check the Token!*
