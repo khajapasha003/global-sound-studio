@@ -8,10 +8,27 @@ echo "--- Toto & Mimi Full Deployment Starting ---"
 # 1. Repair and Sync Repo
 /srv/toto/app/toto/deploy/repair_repo.sh
 
-# 2. Check for YouTube OAuth Secret
-if [ ! -f "client_secret.json" ]; then
-    echo "WARNING: client_secret.json not found. YouTube uploads will fail."
+# 2. Check for Environment File
+if [ ! -f "toto.env" ]; then
+    if [ -f "toto.env.template" ]; then
+        echo "Creating toto.env from template. PLEASE EDIT IT!"
+        cp toto.env.template toto.env
+    else
+        echo "ERROR: toto.env not found and no template exists."
+        exit 1
+    fi
 fi
+
+# 3. Check for YouTube OAuth Secret
+if [ ! -f "client_secret.json" ]; then
+    if [ -f "client_secret.json.template" ]; then
+        echo "Creating client_secret.json from template. PLEASE EDIT IT!"
+        cp client_secret.json.template client_secret.json
+    else
+        echo "WARNING: client_secret.json not found. YouTube uploads will fail."
+    fi
+fi
+
 
 # 3. Setup Environment
 cd /srv/toto/app
