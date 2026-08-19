@@ -154,7 +154,6 @@ CREATE TABLE IF NOT EXISTS config (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-
 """
 
 def now() -> str:
@@ -181,6 +180,16 @@ def init(path: Path | str | None = None):
     with connect(path) as c:
         c.executescript(_SCHEMA)
     return path or DB_PATH
+
+def get_config(key: str, default: str = "") -> str:
+    with connect() as c:
+        r = c.execute("SELECT value FROM config WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+def set_config(key: str, value: str):
+    with connect() as c:
+        c.execute("INSERT INTO config (key, value) VALUES (?,?) "
+                  "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
 
 def create_song(slug: str, topic: str, title: str = "", langs: list[str] | None = None, path=None) -> int:
     langs = langs or list(LANGUAGES)
