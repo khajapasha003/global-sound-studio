@@ -388,11 +388,11 @@ async def api_sync_trigger(platform: str = Query(...), user: dict = Depends(auth
         if os.environ.get("STORAGE_BACKEND") == "supabase":
             from app.supabase_db import request as sb_req
             try:
+                # Use a generic 'admin' label for payload if Supabase ID isn't wired yet
                 sb_req("POST", "/audit_logs", data={
-                    "actor_id": user.get("supabase_id"), # We'll need to pass this through auth
                     "action": "sync_trigger",
                     "resource": platform,
-                    "payload": {"status": "success"}
+                    "payload": {"status": "success", "user": user.get("email")}
                 })
             except Exception: pass
             
@@ -413,6 +413,7 @@ def api_health_stats(user: dict = Depends(auth.require_user)):
         "sync_status": SYNC_STATE,
         "env": APP_ENV
     }
+
 
 
 # ── production / mla (any signed-in user) ──────────────────────────────────
