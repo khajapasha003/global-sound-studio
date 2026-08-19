@@ -45,8 +45,7 @@ from pydantic import BaseModel, Field
 
 from fastapi.middleware.cors import CORSMiddleware
 from config import LANGUAGES, OUTPUT, ROOT
-from app import auth, db
-
+from app import auth, db, sync_engine
 
 
 # Initialize Sentry if DSN is provided
@@ -64,45 +63,12 @@ APP_ENV = os.getenv("APP_ENV", "dev").lower()
 START_TIME = time.time()
 LATENCY_SAMPLES = []  # last 100 requests
 
-# ── internal sync state ─────────────────────────────────────────────────────
-SYNC_STATE = {
-    "youtube": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
-    "instagram": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
-}
-SYNC_QUEUE = []
-
-async def sync_worker():
-    """Background loop that processes sync requests one by one."""
-    while True:
-        if SYNC_QUEUE:
-            platform = SYNC_QUEUE.pop(0)
-            try:
-                SYNC_STATE[platform]["status"] = "running"
-                SYNC_STATE[platform]["error"] = None
-                for i in range(1, 11):
-                    SYNC_STATE[platform]["progress"] = i * 10
-                    await asyncio.sleep(1) # Simulated platform sync work
-                
-                SYNC_STATE[platform]["status"] = "idle"
-                SYNC_STATE[platform]["progress"] = 0
-                SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
-                
-                # In prod, we'd call the actual upload.py logic here
-            except Exception as e:
-                SYNC_STATE[platform]["status"] = "idle"
-                SYNC_STATE[platform]["progress"] = 0
-                SYNC_STATE[platform]["error"] = str(e)
-        await asyncio.sleep(2)
-
 async def auto_poller():
     """Periodically check integration status automatically."""
     while True:
-        await asyncio.sleep(900) # Every 15 minutes
+        await asyncio.sleep(3600) # Every 1 hour
         for platform in ["youtube", "instagram"]:
-            if SYNC_STATE[platform]["status"] == "idle":
-                SYNC_QUEUE.append(platform)
-
-
+            sync_engine.trigger_sync(platform)
 
 
 @asynccontextmanager
@@ -113,7 +79,7 @@ async def lifespan(_app: FastAPI):
         cx.execute("PRAGMA journal_mode = WAL")   # dashboard + worker can coexist
     
     # Start background tasks
-    asyncio.create_task(sync_worker())
+    asyncio.create_task(sync_engine.sync_worker())
     asyncio.create_task(auto_poller())
     
     yield
@@ -417,6 +383,17 @@ def api_series(lang: str, days: int = 30, user: dict = Depends(auth.require_user
     return db.channel_series(lang, days=days)
 
 
+@app.get("/api/videos/{youtube_id}/retention")
+def api_retention(youtube_id: str, lang: str = "te", user: dict = Depends(auth.require_user)):
+    """Fetch retention data for a specific video."""
+    from app import youtube_stats
+    return youtube_stats.sync_retention(lang, youtube_id)
+
+    if lang not in LANGUAGES:
+        raise HTTPException(404, f"Unknown language {lang!r}")
+    return db.channel_series(lang, days=days)
+
+
 @app.get("/api/events")
 def api_events(limit: int = 50, user: dict = Depends(auth.require_user)):
     return db.recent_events(limit=limit)
@@ -461,170 +438,19 @@ def api_languages(user: dict = Depends(auth.require_user)):
             for k, v in LANGUAGES.items()}
 
 
-@app.get("/api/health/live")
-def api_live():
-    """Uptime probe. No auth, and deliberately says nothing about configuration."""
-    return {"ok": True, "service": "toto-control"}
-
-
-@app.get("/api/health")
-def api_health(user: dict = Depends(auth.require_user)):
-    """
-    What is actually wired up right now. This is what makes the dashboard
-    honest - it reports configuration, it does not assume it.
-    """
-    import shutil
-    from config import (ANTHROPIC_API_KEY, LEONARDO_API_KEY, KLING_ACCESS_KEY,
-                        KLING_SECRET_KEY, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID,
-                        YT_CLIENT_SECRET, IG_ACCESS_TOKEN)
-    try:
-        from pipeline.upload import token_path_for
-    except Exception:      # optional google libs not installed on this machine
-        def token_path_for(_lg):
-            return Path("/nonexistent")
-
-    def state(v, label):
-        if not v:
-            return {"ok": False, "detail": f"{label} not set"}
-        if str(v).strip().endswith("..."):
-            return {"ok": False, "detail": f"{label} is still the placeholder"}
-        return {"ok": True, "detail": "configured"}
-
-    services = {
-        "claude":    state(ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY"),
-        "leonardo":  state(LEONARDO_API_KEY, "LEONARDO_API_KEY"),
-        "kling":     state(KLING_ACCESS_KEY and KLING_SECRET_KEY, "Kling key pair"),
-        "telegram":  state(TELEGRAM_TOKEN and TELEGRAM_CHAT_ID, "Telegram token + chat id"),
-        "instagram": state(IG_ACCESS_TOKEN, "IG_ACCESS_TOKEN"),
-    }
-    services["youtube"] = {
-        "ok": YT_CLIENT_SECRET.exists(),
-        "detail": "client_secret.json present" if YT_CLIENT_SECRET.exists()
-                  else "client_secret.json missing",
-    }
-
-    channels = {}
-    for lg, cfg in LANGUAGES.items():
-        channels[lg] = {
-            "name": cfg["name"],
-            "native": cfg["native"],
-            "channel": cfg["channel"],
-            "youtube_authorised": token_path_for(lg).exists(),
-            "instagram_configured": bool(os.getenv(cfg["ig_user_env"])),
-        }
-
-    total, used, free = shutil.disk_usage(str(ROOT))
-    ready = all(s["ok"] for s in services.values())
-    return {
-        "ready": ready, "services": services, "channels": channels,
-        "db": str(db.DB_PATH), "project": str(ROOT), "env": APP_ENV,
-        "disk": {"free_gb": round(free / 1e9, 1), "total_gb": round(total / 1e9, 1),
-                 "used_pct": round(used / total * 100)},
-    }
-
-
-# ── health/sync endpoints ───────────────────────────────────────────────────
-
 @app.get("/api/sync/status")
 def api_sync_status(user: dict = Depends(auth.require_user)):
-    return SYNC_STATE
-
+    return sync_engine.SYNC_STATE
 
 @app.post("/api/sync/trigger")
-async def api_sync_trigger(platform: str = Query(...), user: dict = Depends(auth.require_admin)):
-    if platform not in SYNC_STATE:
-        raise HTTPException(400, f"Unknown platform {platform}")
-    
-    if platform in SYNC_QUEUE or SYNC_STATE[platform]["status"] == "running":
-        return {"ok": False, "message": "Sync already in queue or progress"}
-
-    SYNC_QUEUE.append(platform)
-    db.log(f"Manual {platform} sync queued by {user['email']}", stage="sync")
-    
-    # Log to Supabase audit if enabled
-    if os.environ.get("STORAGE_BACKEND") == "supabase":
-        from app.supabase_db import request as sb_req
-        try:
-            sb_req("POST", "/audit_logs", data={
-                "action": "sync_queued",
-                "resource": platform,
-                "payload": {"user": user.get("email")}
-            })
-        except Exception: pass
-        
-    return {"ok": True, "message": "Sync queued", "queue_position": len(SYNC_QUEUE)}
-
-@app.get("/api/audit/export")
-def api_audit_export(user: dict = Depends(auth.require_admin)):
-    """Export audit events as a CSV file."""
-    if os.environ.get("STORAGE_BACKEND") == "supabase":
-        from app.supabase_db import request as sb_req
-        rows = sb_req("GET", "/audit_logs?order=created_at.desc&limit=1000")
-    else:
-        # Fallback to local events table
-        rows = db.recent_events(limit=1000)
-        # Normalize local event keys to match audit_logs for the CSV
-        rows = [{"created_at": r["ts"], "action": r["stage"] or "info", "resource": r["lang"], "payload": r["message"]} for r in rows]
-
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=["created_at", "action", "resource", "payload"])
-    writer.writeheader()
-    for row in rows:
-        # payload can be a dict from Supabase or string from local
-        p = row.get("payload", "")
-        if isinstance(p, dict): p = json.dumps(p)
-        writer.writerow({
-            "created_at": row.get("created_at"),
-            "action": row.get("action"),
-            "resource": row.get("resource"),
-            "payload": p
-        })
-    
-    output.seek(0)
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=audit_export_{dt.date.today()}.csv"}
-    )
+def api_sync_trigger(platform: str, user: dict = Depends(auth.require_admin)):
+    if sync_engine.trigger_sync(platform):
+        return {"ok": True}
+    return JSONResponse({"ok": False, "message": "Invalid platform"}, status_code=400)
 
 
 
-@app.get("/api/health/stats")
-def api_health_stats(user: dict = Depends(auth.require_user)):
-    avg_latency = sum(LATENCY_SAMPLES) / len(LATENCY_SAMPLES) if LATENCY_SAMPLES else 0
-    return {
-        "uptime_sec": int(time.time() - START_TIME),
-        "avg_latency_ms": round(avg_latency, 2),
-        "requests_total": len(LATENCY_SAMPLES),
-        "sync_status": SYNC_STATE,
-        "env": APP_ENV
-    }
-
-
-
-# ── production / mla (any signed-in user) ──────────────────────────────────
-
-@app.get("/api/songs")
-def api_list_songs(user: dict = Depends(auth.require_user)):
-    return db.list_songs()
-
-
-@app.get("/api/videos/{video_id}")
-def api_get_video(video_id: int, user: dict = Depends(auth.require_user)):
-    v = db.get_video(video_id)
-    if not v:
-        raise HTTPException(404, f"No video {video_id}")
-    return v
-
-
-@app.get("/api/mla_rollout")
-def api_list_mla(user: dict = Depends(auth.require_user)):
-    # Check if we are in Supabase mode
-    if os.environ.get("STORAGE_BACKEND") == "supabase":
-        from app.supabase_db import request
-        return request("GET", "/mla_rollout?select=*,songs(topic)&order=created_at.desc")
-    # For local SQLite, we'd need to add the table, but the user is primarily on Supabase now
-    return []
+# ── write endpoints (admin only) ────────────────────────────────────────────
 
 
 class MLABody(BaseModel):
@@ -657,9 +483,6 @@ def api_serve_media(path: str, user: dict = Depends(auth.require_user)):
     if not safe_path.exists():
         raise HTTPException(404, "File not found")
     return FileResponse(safe_path)
-
-
-# ── write endpoints (admin only) ────────────────────────────────────────────
 
 
 class NewSong(BaseModel):

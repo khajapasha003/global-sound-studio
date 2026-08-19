@@ -1,8 +1,11 @@
 import asyncio
 import time
-from fastapi import BackgroundTasks
+import datetime as dt
+from app import db
+from app import youtube_stats
+from app import auth
 
-# Existing global sync state
+# Global sync state for integration status tracking
 SYNC_STATE = {
     "youtube": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
     "instagram": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
@@ -10,22 +13,49 @@ SYNC_STATE = {
 SYNC_QUEUE = []
 
 async def sync_worker():
+    """Background loop that processes sync requests for YouTube/Instagram."""
     while True:
         if SYNC_QUEUE:
             platform = SYNC_QUEUE.pop(0)
             try:
                 SYNC_STATE[platform]["status"] = "running"
+                SYNC_STATE[platform]["error"] = None
                 SYNC_STATE[platform]["progress"] = 10
-                await asyncio.sleep(2) # Simulate work
-                SYNC_STATE[platform]["progress"] = 50
-                await asyncio.sleep(2)
+                
+                if platform == "youtube":
+                    # Real sync call
+                    results = youtube_stats.sync_all()
+                    SYNC_STATE[platform]["progress"] = 80
+                    
+                    # Mark any scheduled videos as published if their time passed
+                    moved = youtube_stats.mark_published()
+                    if moved > 0:
+                        db.log(f"Auto-published {moved} videos", stage="sync")
+                
+                elif platform == "instagram":
+                    # Instagram sync logic (mostly placeholder until Stage 3)
+                    await asyncio.sleep(2)
+                    SYNC_STATE[platform]["progress"] = 100
+                
                 SYNC_STATE[platform]["progress"] = 100
                 SYNC_STATE[platform]["status"] = "idle"
-                SYNC_STATE[platform]["last_sync"] = time.time()
+                SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
+                
             except Exception as e:
                 SYNC_STATE[platform]["error"] = str(e)
                 SYNC_STATE[platform]["status"] = "idle"
+                auth.log_auth("sync_fail", email="system", reason=f"{platform} sync failed: {str(e)}")
+        
         await asyncio.sleep(1)
 
-# In your FastAPI lifespan or app setup:
-# asyncio.create_task(sync_worker())
+def trigger_sync(platform: str):
+    """Adds a platform to the sync queue if not already present/running."""
+    if platform not in SYNC_STATE:
+        return False
+    
+    if SYNC_STATE[platform]["status"] == "running":
+        return True
+        
+    if platform not in SYNC_QUEUE:
+        SYNC_QUEUE.append(platform)
+    return True

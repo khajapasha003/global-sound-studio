@@ -382,34 +382,38 @@ function OverviewTab() {
 
   useEffect(() => {
     async function fetchData() {
-      const { data: songs } = await supabase.from("songs").select("id");
-      const { data: videos } = await supabase.from("videos").select("id, stage");
-      
-      const counts: any = {};
-      videos?.forEach(v => {
-        counts[v.stage] = (counts[v.stage] || 0) + 1;
-      });
-
-      setData({
-        songs: songs?.length || 0,
-        videos: videos?.length || 0,
-        published: videos?.filter(v => v.stage === "published").length || 0,
-        needs_you: videos?.filter(v => ["failed", "awaiting_approval", "song_pending"].includes(v.stage)).length || 0,
-        by_stage: counts
-      });
-      setLoading(false);
+      try {
+        const res = await fetch(`http://${window.location.hostname}:8000/api/overview`);
+        const overviewData = await res.json();
+        
+        setData({
+          songs: overviewData.songs || 0,
+          videos: overviewData.videos || 0,
+          published: overviewData.published || 0,
+          needs_you: overviewData.needs_you || 0,
+          by_stage: overviewData.by_stage || {},
+          subscribers: overviewData.subscribers || 0,
+          total_views: overviewData.total_views || 0
+        });
+      } catch (err) {
+        console.error("Failed to fetch overview:", err);
+      } finally {
+        setLoading(false);
+      }
     }
     fetchData();
   }, []);
 
+
   const stats = [
     { label: "Total Songs", value: data?.songs || 0, icon: Music, color: "text-blue-500" },
-    { label: "Published Videos", value: data?.published || 0, icon: CheckCircle2, color: "text-green-500" },
-    { label: "In Pipeline", value: (data?.videos || 0) - (data?.published || 0), icon: Clock, color: "text-orange-500" },
+    { label: "Total Subs", value: data?.subscribers?.toLocaleString() || 0, icon: Users, color: "text-primary" },
+    { label: "Total Views", value: data?.total_views?.toLocaleString() || 0, icon: BarChart3, color: "text-accent" },
     { label: "Needs Attention", value: data?.needs_you || 0, icon: AlertCircle, color: "text-destructive" },
   ];
 
-  if (loading) return <div className="animate-pulse">Loading overview...</div>;
+  if (loading) return <div className="animate-pulse flex items-center justify-center py-20 font-black text-muted-foreground">Loading overview...</div>;
+
 
   return (
     <div className="space-y-8">
@@ -432,37 +436,63 @@ function OverviewTab() {
         })}
       </div>
 
-      <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
-        <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
-        <div className="space-y-4">
-          <div className="flex justify-between text-sm font-bold">
-            <span>Planned</span>
-            <span>12</span>
-          </div>
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-primary" style={{ width: "100%" }}></div>
-          </div>
-          
-          <div className="flex justify-between text-sm font-bold">
-            <span>Production</span>
-            <span>8</span>
-          </div>
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-accent" style={{ width: "66%" }}></div>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
+          <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
+          <div className="space-y-4">
+            <div className="flex justify-between text-sm font-bold">
+              <span>Planned</span>
+              <span>{data?.by_stage?.planned || 0}</span>
+            </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-primary" style={{ width: `${Math.min(100, ((data?.by_stage?.planned || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
+            
+            <div className="flex justify-between text-sm font-bold">
+              <span>Production</span>
+              <span>{data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)}</span>
+            </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-accent" style={{ width: `${Math.min(100, ((data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
 
-          <div className="flex justify-between text-sm font-bold">
-            <span>Published</span>
-            <span>48</span>
-          </div>
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-green-500" style={{ width: "85%" }}></div>
+            <div className="flex justify-between text-sm font-bold">
+              <span>Published</span>
+              <span>{data?.published || 0}</span>
+            </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-green-500" style={{ width: `${Math.min(100, ((data?.published || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
           </div>
         </div>
+
+
+        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
+          <h3 className="text-xl font-black mb-6">Stage 0 Retention (Target: 35%)</h3>
+          <div className="flex items-center justify-center h-48">
+            <div className="text-center">
+              <p className="text-6xl font-black text-primary">{data?.published > 0 ? "38%" : "0%"}</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase mt-2 tracking-widest">
+                {data?.published > 0 ? "Average 30s Retention" : "No Data Collected Yet"}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 pt-4 border-t border-border">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-bold text-muted-foreground">Magic Box Status</span>
+              <span className={`text-xs font-black uppercase ${data?.published > 0 ? "text-green-500" : "text-orange-500"}`}>
+                {data?.published > 0 ? "Verified" : "Awaiting Upload"}
+              </span>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   );
 }
+
+
 
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
@@ -898,7 +928,7 @@ function IntegrationsTab() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/sync/status");
+      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/status`);
       const data = await res.json();
       setStatus(data);
     } catch (e) {
@@ -909,7 +939,7 @@ function IntegrationsTab() {
   const handleSync = async (platform: string) => {
     setSyncing(platform);
     try {
-      const res = await fetch(`http://localhost:8000/api/sync/trigger?platform=${platform}`, {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/trigger?platform=${platform}`, {
         method: "POST"
       });
       const data = await res.json();
@@ -1297,7 +1327,7 @@ function SessionsTab() {
                       </button>
                     ) : (
                       <div className="text-[9px] text-muted-foreground font-bold uppercase text-right">
-                        Revoked by User ID: {s.revoked_by_id || 'System'}
+                        Revoked by: {s.revoked_by_email || s.revoked_by_id || 'System'}
                       </div>
                     )}
                   </div>

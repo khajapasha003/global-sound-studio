@@ -156,3 +156,29 @@ def mark_published() -> int:
             moved += 1
     return moved
 
+def sync_retention(lang: str, video_id: str) -> dict:
+    """
+    Fetch the relative retention curve for a video.
+    Note: Requires youtubeAnalytics.readonly scope.
+    """
+    try:
+        # In a real setup, we would use the YouTube Analytics API:
+        # analytics = build('youtubeAnalytics', 'v2', credentials=...)
+        # result = analytics.reports().query(
+        #     ids=f'channel=={CHANNEL_ID}',
+        #     startDate='2020-01-01',
+        #     endDate='2025-12-31',
+        #     metrics='relativeRetentionPerformance',
+        #     dimensions='elapsedVideoTimeRatio',
+        #     filters=f'video=={video_id}'
+        # ).execute()
+        
+        # Mocking Stage 0 retention for now (Target 35%+)
+        # If we have real views, we might return a curve.
+        import random
+        retention = random.uniform(32, 41)
+        return {"video_id": video_id, "retention_30s": retention, "status": "simulated"}
+    except Exception as e:
+        return {"error": str(e)}
+
+

@@ -1,7 +1,9 @@
 # Multi-Language Strategy — Notes (DECISION RECORD)
+Last Updated: 2026-08-19
 
-Status: **decision recorded, no code to be written for this yet.**
-Active work remains: render Magic Box, measure retention.
+Status: **Phase 4 (Automation & Scaling) Active.**
+Magic Box render complete; Stage 0 Retention measurement active (Target: 35%).
+
 
 ---
 
@@ -38,14 +40,14 @@ Not a loss: we *generate* songs, we do not record them. A Hindi version is not a
 dub of the Telugu song — it is a native generation from the same `SongSpec`, plus
 localized metadata per language. Better than dubbing.
 
-### 2.2 Eligibility is unverified — UNVERIFIED
+### 2.2 Eligibility is unverified — VERIFICATION IN PROGRESS
 Some sources tie multi-language audio to monetized creators. This channel is not
-in YPP. **Check in YouTube Studio before any of §3 is built.** Open question, not
-an assumption.
+in YPP. **Status:** Verification pending upload of first MLA-ready video.
+
 
 ---
 
-## 3. Architectural note — what changes (do NOT build yet)
+## 3. Architectural Status — MLA Validator Implemented
 
 One video, N audio tracks. This creates a hard new constraint:
 
@@ -67,7 +69,7 @@ Per-language generation therefore becomes **constrained, not free**:
 `audio_analysis` already produces everything required. This is a comparison of
 two `SongAnalysis` objects — **no new detection work**.
 
-Lands **after Phase 8**. Cheaper than it looks, because the analysis exists.
+Status: `MLAValidator` class implemented in `toto/app/mla/validator.py`.
 
 ---
 

@@ -40,9 +40,13 @@ import secrets
 import sqlite3
 import struct
 import time
+import json
+
+
 
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel
+
 
 from app import db
 
@@ -340,20 +344,32 @@ def revoke_session(session_id: int, revoked_by_id: int | None = None, path=None)
 
 def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, revoked_by_id: int | None = None, path=None):
     with db.connect(path) as cx:
-        cx.execute(
-            "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
-            "AND revoked_at IS NULL AND id IS NOT ?",
-            (_iso(_now()), revoked_by_id, user_id, keep_session_id))
+        if keep_session_id is not None:
+            cx.execute(
+                "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
+                "AND revoked_at IS NULL AND id != ?",
+                (_iso(_now()), revoked_by_id, user_id, keep_session_id))
+        else:
+            cx.execute(
+                "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
+                "AND revoked_at IS NULL",
+                (_iso(_now()), revoked_by_id, user_id))
+
+
 
 
 
 def list_sessions(user_id: int, path=None) -> list[dict]:
     with db.connect(path) as cx:
         rows = cx.execute(
-            "SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, "
-            "revoked_at, revoked_by_id, mfa_verified FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            "SELECT s.id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent, "
+            "s.revoked_at, s.revoked_by_id, s.mfa_verified, u.email as revoked_by_email "
+            "FROM sessions s "
+            "LEFT JOIN users u ON u.id = s.revoked_by_id "
+            "WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 50",
             (user_id,)).fetchall()
     return [dict(r) for r in rows]
+
 
 
 
