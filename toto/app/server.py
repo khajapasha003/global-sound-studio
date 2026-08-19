@@ -553,6 +553,28 @@ def api_health_status(user: dict = Depends(auth.require_admin)):
     """Return background health check history."""
     return db.get_health_status()
 
+
+@app.post("/api/health/checks/{check_id}/ack")
+def api_ack_health_check(check_id: int, user: dict = Depends(auth.require_admin)):
+    """Acknowledge a single FAIL health check, recording who acknowledged it."""
+    row = db.ack_health_check(check_id, acked_by=user["email"])
+    if not row:
+        raise HTTPException(404, "Health check not found")
+    auth.log_auth("health_alert_ack", email=user["email"], user_id=user["id"],
+                  reason=f"Acknowledged {row['service']} {row['status']} alert #{check_id}")
+    return {"ok": True, "check": row}
+
+
+@app.post("/api/health/ack-all")
+def api_ack_all_health(user: dict = Depends(auth.require_admin)):
+    """Acknowledge every outstanding failure at once."""
+    count = db.ack_all_health_failures(acked_by=user["email"])
+    auth.log_auth("health_alert_ack_all", email=user["email"], user_id=user["id"],
+                  reason=f"Acknowledged {count} outstanding health alerts")
+    return {"ok": True, "count": count}
+
+
+
 @app.get("/api/health/full")
 
 def api_health_full(user: dict = Depends(auth.require_admin)):
