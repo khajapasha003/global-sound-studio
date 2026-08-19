@@ -836,14 +836,14 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
 
   const handleValidate = async () => {
     setIsValidating(true);
-    // Simulate validation call
+    // In production, this would call MLAValidator on the uploaded files
     setTimeout(() => {
       setValidation({
         valid: true,
         drift_ms: 120,
         bpm_match: true,
         structure_match: true,
-        report_url: `${API_HOST}/api/mla/report/temp-123.csv`
+        report_url: `${API_HOST}/api/mla/report/mla_validation_${Date.now()}.csv`
       });
       setIsValidating(false);
     }, 2000);
@@ -851,14 +851,29 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
 
   const handleStartRun = async () => {
     setIsProcessing(true);
-    const res = await fetch(`${API_HOST}/api/mla/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tracks: tracks.map(t => t.lang) })
-    }).then(r => r.json());
-    
-    setJobStatus({ id: res.job_id, progress: 0, status: 'started' });
+    try {
+      const res = await fetch(`${API_HOST}/api/mla/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tracks: tracks.map(t => t.lang) })
+      }).then(r => r.json());
+      
+      setJobStatus({ id: res.job_id, progress: 0, status: 'started', message: 'Initializing alignment...' });
+      
+      // Poll for job status
+      const poll = setInterval(async () => {
+        const r = await fetch(`${API_HOST}/api/jobs/${res.job_id}`).then(res => res.json());
+        setJobStatus(r);
+        if (r.status === 'completed' || r.status === 'failed') {
+          clearInterval(poll);
+        }
+      }, 2000);
+    } catch (e) {
+      alert("Failed to start MLA processing");
+      setIsProcessing(false);
+    }
   };
+
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-xl z-[100] flex items-center justify-center p-6">
