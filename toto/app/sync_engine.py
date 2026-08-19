@@ -1,10 +1,21 @@
 import asyncio
+import os
 import time
 import datetime as dt
 from app import db
 from app import youtube_stats
 from app import auth
 from app.mla import automation
+
+# Optional: Alerts (Telegram/Webhook)
+ALERT_WEBHOOK = os.getenv("ALERT_WEBHOOK")
+
+async def send_alert(message: str):
+    """Placeholder for alert logic."""
+    print(f"ALERT: {message}")
+    db.log(f"ALERT: {message}", level="error")
+    # In real prod, use requests to send to Telegram/Discord/Slack
+
 
 
 # Global sync state for integration status tracking
