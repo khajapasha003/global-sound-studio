@@ -1,7 +1,20 @@
 import urllib.request
 import json
 import sys
-import time
+import socket
+
+def check_dns(domain, expected_ip):
+    try:
+        ip = socket.gethostbyname(domain)
+        if ip == expected_ip:
+            print(f"✅ DNS: {domain} points to {ip}")
+            return True
+        else:
+            print(f"❌ DNS: {domain} points to {ip} (expected {expected_ip})")
+            return False
+    except Exception as e:
+        print(f"❌ DNS error: {e}")
+        return False
 
 def verify_deployment(url):
     print(f"Verifying deployment at: {url}")
@@ -24,23 +37,13 @@ def verify_deployment(url):
     # 2. Check health stats (Latency/Uptime)
     stats_url = f"{url}/api/health/stats"
     try:
-        # Note: This might require auth in production, so we handle 401 gracefully
         with urllib.request.urlopen(stats_url, timeout=10) as response:
             data = json.loads(response.read().decode())
             print(f"✅ System Stats: Latency={data.get('avg_latency_ms')}ms, Uptime={data.get('uptime_sec')}s")
     except Exception as e:
         print(f"ℹ️ /api/health/stats: {e} (Expected if unauthenticated)")
 
-    # 3. Check Sync status
-    sync_url = f"{url}/api/sync/status"
-    try:
-        with urllib.request.urlopen(sync_url, timeout=10) as response:
-            data = json.loads(response.read().decode())
-            print(f"✅ Sync Status: YT={data.get('youtube', {}).get('status')}, IG={data.get('instagram', {}).get('status')}")
-    except Exception as e:
-        print(f"ℹ️ /api/sync/status: {e} (Expected if unauthenticated)")
-
-    # 4. Check public site
+    # 3. Check public site
     try:
         with urllib.request.urlopen(url, timeout=10) as response:
             if response.status == 200:
@@ -51,8 +54,15 @@ def verify_deployment(url):
         print(f"❌ Could not reach public site {url}: {e}")
 
 if __name__ == "__main__":
-    target = "https://totomimi.com"
+    target_ip = "35.154.47.136"
+    domain = "totomimi.com"
+    
+    print("--- Production Verification ---")
+    check_dns(domain, target_ip)
+    
+    target = f"https://{domain}"
     if len(sys.argv) > 1:
         target = sys.argv[1]
+    
     verify_deployment(target)
-
+    print("--- Verification Complete ---")
