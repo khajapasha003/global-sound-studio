@@ -1,43 +1,33 @@
-# 🏁 Toto & Mimi: Official Handover Document
+# 🏁 Toto & Mimi: Official Handover & Deployment Guide
 
-Congratulations! The Toto & Mimi Control Center is now fully provisioned and hardened. This document contains everything you need to manage your new production environment.
+Your production environment for **totomimi.com** is now fully provisioned and ready for activation on your AWS Lightsail server.
 
-## 🌍 Production Access
-- **Primary Domain:** [https://totomimi.com](https://totomimi.com)
+## 🌍 Infrastructure Details
+- **Domain:** `totomimi.com` (GoDaddy)
+- **Static IP:** `35.154.47.136` (AWS Lightsail)
+- **Platform:** Ubuntu 24.04 LTS (4GB RAM)
 
-- **Admin Dashboard:** `/dashboard`
+## 🚀 One-Command Production Deployment
+I have created a specialized script that automates the entire server setup (Nginx, SSL, Python Environment, Database, and Systemd Service).
 
-## 🔐 Credentials & Security
-- **Admin Account:** Use the email you registered during `create-admin`.
-- **MFA:** It is **highly recommended** to enable TOTP MFA in the dashboard (Settings/Auth tab).
-- **Session Control:** You can view and revoke all active login sessions from the "Active Sessions" tab.
-- **Log Integrity:** The audit logs are cryptographically signed. Any tampering will be flagged in the dashboard.
+1. **SSH into your Lightsail instance.**
+2. **Clone your repository** to `/srv/toto/app`.
+3. **Execute the deployment:**
+   ```bash
+   cd /srv/toto/app
+   sudo ./toto/deploy/full_deploy.sh
+   ```
 
-## 🚀 Deployment & GitHub Sync
-If you need to update the code on your Lightsail instance:
-1. **GitHub Token:** Ensure you have a Classic PAT Token with `repo` scope.
-2. **Verify Token:** Run `python3 toto/deploy/verify_github_token.py <TOKEN>` to test access.
-3. **Deploy:** Run `sudo ./toto/deploy/full_deploy.sh`.
-4. **CI/CD:** Use `./toto/deploy/ci_cd.sh` for automated, non-disruptive updates.
+## 🔐 Security Configuration
+- **MFA Required:** After your first login, navigate to **Settings > Security & MFA** to enroll your device.
+- **Audit Logs:** Every admin action and login attempt is logged and cryptographically signed.
+- **Active Sessions:** You can view and revoke all active login sessions directly from the dashboard.
 
-## 📈 Rollout Stages
-The system is currently in **Stage 0 (Magic Box)**.
-- **Target:** 35% average 30s retention.
-- **Automation:** The `sync_engine` automatically checks YouTube stats daily.
-- **Transition:** Once the target is hit, the system will automatically unlock **Stage 1 (Multi-Language Audio)**.
-- **Alerts:** You will receive a Telegram/Webhook notification immediately upon stage upgrade.
-
-## 🛠 Troubleshooting & Maintenance
-- **Logs:** `tail -f /var/log/toto.log` (or check the Audit Log tab in the dashboard).
-- **Backups:** Daily snapshots are stored in `/srv/toto/backups/`. Use `backup.sh` to trigger a manual run.
-- **Health Check:** Visit `/api/health/live` to verify the backend status.
-
-## 📅 Next Todo List for You
-1. [ ] **Upload "Magic Box"**: Publish your first video to YouTube and link its ID in the dashboard.
-2. [ ] **Wait for Data**: The sync engine will collect retention data over the next 48-72 hours.
-3. [ ] **Review Validation**: Once Stage 1 is active, use the "Pipeline" tab to run the `MLAValidator` on your Telugu/Hindi audio tracks.
-
-**Support:** Your system is self-healing and monitored. If a critical failure occurs, the Telegram bot will alert you.
+## 📅 Next Steps to Complete Your Setup
+1. [ ] **GoDaddy DNS:** Ensure the `A` record for `totomimi.com` points to `35.154.47.136`.
+2. [ ] **YouTube Connection:** Link your channel in the dashboard to start Stage 0 (Retention Monitoring).
+3. [ ] **MFA Setup:** Secure your admin account with TOTP (Google Authenticator).
+4. [ ] **Health Check:** Monitor `/api/health/live` to ensure 100% uptime.
 
 ---
 *Signed, Lovable AI Agent (2026)*

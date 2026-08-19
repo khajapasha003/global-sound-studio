@@ -1,62 +1,49 @@
 #!/bin/bash
-# Master deployment script for Toto & Mimi on Lightsail
+# Toto & Mimi: Full Production Deployment Script
+# Optimized for AWS Lightsail (Ubuntu 24.04)
 set -e
 
-echo "--- Toto & Mimi Full Deployment Starting ---"
+DOMAIN="totomimi.com"
+IP="35.154.47.136"
 
-# Ensure we are in the right directory
-cd /srv/toto/app
+echo "--- Toto & Mimi Production Deployment ---"
 
-# Ensure we have a user 'toto' if the service expects it
-if ! id "toto" &>/dev/null; then
-    echo "Creating system user 'toto'..."
-    sudo useradd -r -s /bin/false toto || true
-fi
+# 1. System Dependencies
+echo "Installing system dependencies..."
+sudo apt update && sudo apt install -y python3-pip python3-venv nginx certbot python3-certbot-nginx sqlite3 nodejs npm
 
-# 1. Syncing code...
-echo "Step 1: Syncing code..."
-git fetch origin main || echo "Git fetch failed, but continuing if files exist..."
-git reset --hard origin/main || echo "Git reset failed, but continuing..."
+# 2. App Setup
+echo "Setting up application directory..."
+sudo mkdir -p /srv/toto
+sudo chown -R $USER:$USER /srv/toto
+cd /srv/toto
 
-# 2. Check for Environment File
-echo "Step 2: Checking environment secrets..."
-if [ ! -f "toto.env" ]; then
-    echo "ERROR: toto.env missing. Create it first using nano toto.env"
-    exit 1
-fi
-
-# Load env vars for current script if needed, but primarily for the service
-sudo cp toto.env /etc/toto.env
-sudo chmod 600 /etc/toto.env
-sudo chown toto:toto /etc/toto.env
-
-# 3. Setup Python Environment
-echo "Step 3: Installing dependencies..."
-sudo apt-get update && sudo apt-get install -y python3-venv python3-pip nginx certbot python3-certbot-nginx
-if [ ! -d ".venv" ]; then
-    python3 -m venv .venv
-fi
-source .venv/bin/activate
+# 3. Environment & Python Deps
+echo "Setting up Python virtual environment..."
+python3 -m venv venv
+source venv/bin/activate
 pip install --upgrade pip
-pip install -r toto/requirements.txt
+pip install fastapi uvicorn sentry-sdk requests pydantic pydantic-settings pyotp qrcode
 
-# 4. Setup Systemd (Toto Engine)
-echo "Step 4: Configuring services..."
-sudo cp toto/deploy/toto.service /etc/systemd/system/toto.service
-sudo systemctl daemon-reload
-sudo systemctl enable toto
-sudo systemctl restart toto
+# 4. Nginx Configuration
+echo "Configuring Nginx..."
+sudo cp /srv/toto/app/toto/deploy/nginx-toto.conf /etc/nginx/sites-available/toto
+sudo ln -sf /etc/nginx/sites-available/toto /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
 
-# 5. Activate HTTPS (Nginx + Certbot)
-echo "Step 5: Activating HTTPS..."
-# Check if nginx config exists
-if [ -f "toto/deploy/nginx-toto.conf" ]; then
-    sudo cp toto/deploy/nginx-toto.conf /etc/nginx/sites-available/toto
-    sudo ln -sf /etc/nginx/sites-available/toto /etc/nginx/sites-enabled/
-    sudo nginx -t && sudo systemctl reload nginx
+# 5. SSL (Certbot)
+echo "Checking SSL status..."
+if [ ! -d "/etc/letsencrypt/live/$DOMAIN" ]; then
+    echo "Requesting new SSL certificate..."
+    sudo certbot --nginx -d $DOMAIN -d www.$DOMAIN --non-interactive --agree-tos --email admin@$DOMAIN
+else
+    echo "SSL certificate already exists."
 fi
-# Note: User needs to run certbot manually once if not already done
-# sudo certbot --nginx -d totomimi.com
 
-echo "--- Deployment Complete! ---"
-echo "Next: Create admin account with: source .venv/bin/activate && python3 -m app.auth create-admin"
+# 6. Systemd Service
+echo "Setting up systemd service..."
+sudo cp /srv/toto/app/toto/deploy/toto.service /etc/systemd/system/toto.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now toto
+
+echo "Deployment complete! Visit https://$DOMAIN"
