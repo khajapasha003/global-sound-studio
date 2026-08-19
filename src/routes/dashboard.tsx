@@ -1565,7 +1565,7 @@ function MFASetupTab() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/mfa/enroll`, {
+      const res = await fetch(`${API_HOST}/api/auth/mfa/enroll`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
