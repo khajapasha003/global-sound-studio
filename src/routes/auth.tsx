@@ -47,10 +47,19 @@ function AuthPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) setError(error.message);
-    else router.navigate({ to: "/dashboard" });
+    const { error, data } = await supabase.auth.signInWithPassword({ email, password });
+    
+    if (error) {
+      setLoading(false);
+      setError(error.message);
+    } else if (data?.user && !data.session) {
+      // User exists but requires 2FA or further verification
+      setLoading(false);
+      setNotice("Multi-factor authentication required. Please check your authenticator app.");
+      // In a full implementation, we would switch to a 2FA code input state here
+    } else {
+      router.navigate({ to: "/dashboard" });
+    }
   };
 
   const signInGoogle = async () => {
