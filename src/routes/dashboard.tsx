@@ -1162,7 +1162,7 @@ function SettingsTab() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await fetch(`http://${window.location.hostname}:8000/api/admin/config`, {
+      await fetch(`${API_HOST}/api/admin/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config)
