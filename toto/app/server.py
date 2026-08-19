@@ -64,45 +64,15 @@ APP_ENV = os.getenv("APP_ENV", "dev").lower()
 START_TIME = time.time()
 LATENCY_SAMPLES = []  # last 100 requests
 
-# ── internal sync state ─────────────────────────────────────────────────────
-SYNC_STATE = {
-    "youtube": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
-    "instagram": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
-}
-SYNC_QUEUE = []
-
-async def sync_worker():
-    """Background loop that processes sync requests one by one."""
-    while True:
-        if SYNC_QUEUE:
-            platform = SYNC_QUEUE.pop(0)
-            try:
-                SYNC_STATE[platform]["status"] = "running"
-                SYNC_STATE[platform]["error"] = None
-                for i in range(1, 11):
-                    SYNC_STATE[platform]["progress"] = i * 10
-                    await asyncio.sleep(1) # Simulated platform sync work
-                
-                SYNC_STATE[platform]["status"] = "idle"
-                SYNC_STATE[platform]["progress"] = 0
-                SYNC_STATE[platform]["last_sync"] = dt.datetime.now(dt.timezone.utc).isoformat()
-                
-                # In prod, we'd call the actual upload.py logic here
-            except Exception as e:
-                SYNC_STATE[platform]["status"] = "idle"
-                SYNC_STATE[platform]["progress"] = 0
-                SYNC_STATE[platform]["error"] = str(e)
-        await asyncio.sleep(2)
+# ── internal sync state (moved to sync_engine) ──────────────────────────────
+from app import sync_engine
 
 async def auto_poller():
     """Periodically check integration status automatically."""
     while True:
-        await asyncio.sleep(900) # Every 15 minutes
+        await asyncio.sleep(3600) # Every 1 hour in prod
         for platform in ["youtube", "instagram"]:
-            if SYNC_STATE[platform]["status"] == "idle":
-                SYNC_QUEUE.append(platform)
-
-
+            sync_engine.trigger_sync(platform)
 
 
 @asynccontextmanager
@@ -113,10 +83,11 @@ async def lifespan(_app: FastAPI):
         cx.execute("PRAGMA journal_mode = WAL")   # dashboard + worker can coexist
     
     # Start background tasks
-    asyncio.create_task(sync_worker())
+    asyncio.create_task(sync_engine.sync_worker())
     asyncio.create_task(auto_poller())
     
     yield
+
 
 
 
