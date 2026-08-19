@@ -432,21 +432,23 @@ function OverviewTab() {
         })}
       </div>
 
-      <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
-        <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
-        <div className="space-y-4">
-          <div className="flex justify-between text-sm font-bold">
-            <span>Planned</span>
-            <span>12</span>
-          </div>
-          <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-            <div className="h-full bg-primary" style={{ width: "100%" }}></div>
-          </div>
-          
-          <div className="flex justify-between text-sm font-bold">
-            <span>Production</span>
-            <span>8</span>
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
+          <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
+          <div className="space-y-4">
+            <div className="flex justify-between text-sm font-bold">
+              <span>Planned</span>
+              <span>{data?.by_stage?.planned || 0}</span>
+            </div>
+            <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
+              <div className="h-full bg-primary" style={{ width: `${Math.min(100, ((data?.by_stage?.planned || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+            </div>
+            
+            <div className="flex justify-between text-sm font-bold">
+              <span>Production</span>
+              <span>{data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)}</span>
+            </div>
+
           <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
             <div className="h-full bg-accent" style={{ width: "66%" }}></div>
           </div>
@@ -458,9 +460,26 @@ function OverviewTab() {
           <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
             <div className="h-full bg-green-500" style={{ width: "85%" }}></div>
           </div>
+          </div>
+        </div>
+
+        <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
+          <h3 className="text-xl font-black mb-6">Stage 0 Retention (Target: 35%)</h3>
+          <div className="flex items-center justify-center h-48">
+            <div className="text-center">
+              <p className="text-6xl font-black text-primary">0%</p>
+              <p className="text-xs font-bold text-muted-foreground uppercase mt-2 tracking-widest">No Data Collected Yet</p>
+            </div>
+          </div>
+          <div className="mt-4 pt-4 border-t border-border">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-bold text-muted-foreground">Magic Box Status</span>
+              <span className="text-xs font-black text-orange-500 uppercase">Awaiting Upload</span>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+
   );
 }
 
