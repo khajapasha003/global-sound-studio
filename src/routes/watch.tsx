@@ -63,7 +63,7 @@ function Watch() {
                 </div>
                 <h2 className="text-2xl font-bold px-2">{video.title}</h2>
                 <p className="px-2 pt-1 text-muted-foreground">{video.description}</p>
-              </div>
+              </article>
             ))}
           </div>
         </div>
