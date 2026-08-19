@@ -1659,7 +1659,7 @@ function MLARolloutTab() {
             <div className="w-10 h-10 rounded-full bg-muted text-muted-foreground flex items-center justify-center font-black flex-shrink-0">1</div>
             <div>
               <h4 className="font-black text-sm uppercase tracking-widest">Stage 1: Multi-Language Audio</h4>
-              <p className="text-xs font-bold text-muted-foreground mt-1">Unlock global audio tracks on the main channel once retention > 35%.</p>
+              <p className="text-xs font-bold text-muted-foreground mt-1">Unlock global audio tracks on the main channel once retention {">"} 35%.</p>
             </div>
           </div>
         </div>
