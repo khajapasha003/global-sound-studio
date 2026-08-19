@@ -766,7 +766,30 @@ def api_list_sessions(user: dict = Depends(auth.current_user)):
     return auth.list_user_sessions(user["id"])
 
 
-@app.post("/api/auth/sessions/revoke")
+@app.post("/api/admin/mfa-reset")
+def api_reset_mfa_admin(body: dict, user: dict = Depends(auth.require_admin)):
+    """Admin-only process to reset TOTP MFA for a user (with audit logging)."""
+    target_email = body.get("email")
+    if not target_email:
+        raise HTTPException(400, "Email required")
+    
+    target_user = auth.get_user(target_email)
+    if not target_user:
+        raise HTTPException(404, "User not found")
+        
+    with db.connect() as cx:
+        cx.execute("UPDATE users SET totp_secret = '', backup_codes = NULL WHERE id = ?", (target_user['id'],))
+    
+    auth.log_event(
+        email=user['email'], 
+        event="mfa_reset", 
+        ip="system", 
+        reason=f"Admin reset MFA for {target_email}",
+        metadata={"target_user": target_email}
+    )
+    return {"ok": True}
+
+
 def api_revoke_session(body: dict, user: dict = Depends(auth.current_user)):
     """Revoke a specific session."""
     token = body.get("token")

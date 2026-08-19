@@ -101,7 +101,6 @@ def send_alert(status):
         except Exception as e:
             print(f"Failed to send Telegram alert: {e}")
 
-
     # Webhook
     webhook_url = os.getenv("ALERT_WEBHOOK_URL")
     if webhook_url:
@@ -114,8 +113,6 @@ def send_alert(status):
     email_to = os.getenv("ALERT_EMAIL_TO") or db.get_config("ALERT_EMAIL_TO")
     if email_to:
         try:
-            # We assume a local or configured SMTP relay for Lightsail
-            # If no credentials, we try direct send or local postfix
             import smtplib
             from email.mime.text import MIMEText
             email_msg = MIMEText(msg)
@@ -132,20 +129,36 @@ def send_alert(status):
             print(f"Failed to send Email alert: {e}")
 
 async def run_smoke_test_background():
-    """Background task to run periodic smoke tests."""
+    """Background task to run periodic smoke tests for uptime monitoring."""
     from smoke_test import run_smoke_test
     while True:
         try:
             results = await run_smoke_test()
-            save_smoke_test_result(results)
+            
+            # Analyze results for alerts
+            errors = []
             if not results.get("ok"):
-                send_alert({"ok": False, "errors": [f"Smoke test failed: {results.get('error', 'unknown error')}"]})
+                errors = results.get("errors", []) or []
+                
+                # Check specific services from smoke test
+                services = results.get("services", {})
+                if not services.get("api", {}).get("ok"):
+                    errors.append("FastAPI Backend API is down or unreachable")
+                if not services.get("database", {}).get("ok"):
+                    errors.append("Database connectivity failed")
+                if not services.get("frontend", {}).get("ok"):
+                    errors.append("Nginx/HTTPS/Frontend verification failed (Title mismatch)")
+            
+            if errors:
+                send_alert({"ok": False, "errors": errors})
+            
+            # Save results for dashboard visibility
+            save_smoke_test_result(results)
+            
         except Exception as e:
             print(f"Smoke test background error: {e}")
-        await asyncio.sleep(3600) # Every hour
+        await asyncio.sleep(600) # Every 10 minutes
 
 def save_smoke_test_result(results):
     msg = f"Smoke test: {'OK' if results.get('ok') else 'FAIL'}"
     auth.log_auth("smoke_test", email="system", user_id=0, reason=msg, metadata=results)
-
-
