@@ -342,10 +342,17 @@ def revoke_session(session_id: int, revoked_by_id: int | None = None, path=None)
 
 def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, revoked_by_id: int | None = None, path=None):
     with db.connect(path) as cx:
-        cx.execute(
-            "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
-            "AND revoked_at IS NULL AND id != ?",
-            (_iso(_now()), revoked_by_id, user_id, keep_session_id or -1))
+        if keep_session_id is not None:
+            cx.execute(
+                "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
+                "AND revoked_at IS NULL AND id != ?",
+                (_iso(_now()), revoked_by_id, user_id, keep_session_id))
+        else:
+            cx.execute(
+                "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
+                "AND revoked_at IS NULL",
+                (_iso(_now()), revoked_by_id, user_id))
+
 
 
 
