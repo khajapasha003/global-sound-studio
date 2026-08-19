@@ -137,8 +137,8 @@ function Index() {
             <div className="bg-primary/20 aspect-video rounded-[3rem] shadow-inner flex items-center justify-center border-8 border-white overflow-hidden relative group">
                <iframe 
                  className="w-full h-full absolute inset-0"
-                 src="https://www.youtube.com/embed/videoseries?list=PLsome_playlist_id" // Placeholder for official playlist
-                 title="Toto & Mimi Latest Videos"
+                 src="https://www.youtube.com/embed/J2bNnI9K9S8"
+                 title="Toto & Mimi Latest Video"
                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
                  allowFullScreen
                ></iframe>
