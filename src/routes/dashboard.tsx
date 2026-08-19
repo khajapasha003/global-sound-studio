@@ -1059,7 +1059,7 @@ function IntegrationsTab() {
   const handleSync = async (platform: string) => {
     setSyncing(platform);
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/sync/trigger?platform=${platform}`, {
+      const res = await fetch(`${API_HOST}/api/sync/trigger?platform=${platform}`, {
         method: "POST"
       });
       const data = await res.json();
