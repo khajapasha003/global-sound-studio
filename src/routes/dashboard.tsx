@@ -803,24 +803,6 @@ function SettingsTab() {
   }, []);
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <h2 className="text-3xl font-black">System Settings</h2>
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
-        <div className="space-y-4">
-          {secrets.map(s => (
-            <div key={s.name} className="flex items-center justify-between p-4 bg-muted rounded-2xl">
-              <span className="font-mono text-sm font-bold">{s.name}</span>
-              <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === 'configured' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-                {s.status}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 
 function MLAWizard({ onClose }: { onClose: () => void }) {
