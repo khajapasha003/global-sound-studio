@@ -1837,6 +1837,61 @@ function HealthQuickWidget() {
   );
 }
 
+function HealthTimeline({ logs }: { logs: any[] }) {
+  if (!logs || logs.length === 0) return null;
+
+  // Group logs by time bucket (e.g., last 24h) and only show interesting changes if possible, 
+  // but for a timeline we'll just show the last 20 events.
+  const displayLogs = logs.slice(0, 20);
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
+      <h3 className="text-xl font-black mb-6 flex items-center gap-2">
+        <Clock size={20} className="text-primary" />
+        Health History Timeline
+      </h3>
+      
+      <div className="relative space-y-6 before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-muted before:via-muted before:to-transparent">
+        {displayLogs.map((log, i) => {
+          const isOk = log.status === 'ok';
+          return (
+            <div key={log.id || i} className="relative flex items-center justify-between gap-4 group">
+              <div className="flex items-center gap-4">
+                <div className={`relative w-10 h-10 flex items-center justify-center rounded-2xl border-4 border-white shadow-sm shrink-0 transition-transform group-hover:scale-110 ${
+                  isOk ? 'bg-green-500' : 'bg-red-500'
+                }`}>
+                  {isOk ? <CheckCircle2 size={16} className="text-white" /> : <AlertCircle size={16} className="text-white" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black uppercase tracking-tight">{log.service}</span>
+                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
+                      isOk ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                    }`}>
+                      {log.status}
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
+                    {log.error || (isOk ? `Response time: ${log.latency_ms}ms` : 'Service unavailable')}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
+                  {new Date(log.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </p>
+                <p className="text-[8px] font-bold text-muted-foreground/50">
+                  {new Date(log.ts).toLocaleDateString()}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function HealthCheckTab() {
   const { data: logs, isLoading } = useQuery({
     queryKey: ['health-logs'],
