@@ -30,7 +30,7 @@ function About() {
       <Navigation />
       <main className="flex-grow py-16 px-4">
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-5xl font-black mb-12 text-center">Meet the Friends</h1>
+          <h1 className="text-5xl font-black mb-12 text-center">Meet the Characters of Toto & Mimi</h1>
           
           <div className="space-y-16">
             <div className="flex flex-col md:row gap-12 items-center">
