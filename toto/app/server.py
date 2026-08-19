@@ -171,18 +171,20 @@ class LoginBody(BaseModel):
 @app.post("/api/auth/login")
 def api_login(body: LoginBody, request: Request, response: Response):
     try:
-        user, token, csrf = auth.login(
+        user, token, csrf, expires = auth.login(
             body.email, body.password, 
             totp_code=body.totp_code,
             otp_code=body.otp_code,
+            remember_me=body.remember_me,
             ip=(request.client.host if request.client else ""),
             user_agent=request.headers.get("user-agent", ""))
     except auth.LoginError as e:
         status = 429 if e.code == "locked" else 401
         return JSONResponse({"error": e.code, "message": e.message},
                             status_code=status)
-    auth.set_auth_cookies(response, token, csrf)
+    auth.set_auth_cookies(response, token, csrf, expires)
     return {"user": auth.public_user(user), "csrf_token": csrf}
+
 
 
 @app.get("/api/auth/logs")
