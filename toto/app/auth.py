@@ -106,28 +106,16 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS auth_logs (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts         TEXT NOT NULL,
-    email      TEXT NOT NULL,
-    event      TEXT NOT NULL,
-    ip         TEXT NOT NULL,
-    reason     TEXT,
-    signature  TEXT,
-    metadata   TEXT
-);
-);
-
-
-CREATE TABLE IF NOT EXISTS auth_logs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id     INTEGER,
-    email       TEXT,
-    ip          TEXT,
-    event       TEXT NOT NULL,
-    reason      TEXT,
     ts          TEXT NOT NULL,
-    signature   TEXT NOT NULL DEFAULT ''
+    email       TEXT NOT NULL,
+    event       TEXT NOT NULL,
+    ip          TEXT NOT NULL,
+    reason      TEXT,
+    signature   TEXT NOT NULL DEFAULT '',
+    metadata    TEXT
 );
+
 
 
 CREATE TABLE IF NOT EXISTS otp_codes (
