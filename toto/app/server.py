@@ -455,10 +455,19 @@ def api_rollout_status(user: dict = Depends(auth.require_user)):
 
 @app.post("/api/mla/upload")
 def api_mla_upload(body: dict, user: dict = Depends(auth.require_admin)):
-    """Triggers MLA processing run."""
-    # Placeholder for actual background job trigger
-    # In a real app, this would use the `jobs` table we added to db.py
-    return {"ok": True, "job_id": "job_123"}
+    """Triggers MLA processing run and creates a background job."""
+    job_id = db.create_job("mla_processing", message="Starting multi-language audio alignment...")
+    # In production, this would trigger the actual processing worker
+    return {"ok": True, "job_id": job_id}
+
+@app.get("/api/jobs/{job_id}")
+def api_get_job(job_id: int, user: dict = Depends(auth.require_user)):
+    """Fetch status of a background job."""
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return job
+
 
 
 
