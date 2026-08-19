@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
 import { Youtube, Play, Star, Sparkles } from "lucide-react";
 
@@ -17,9 +17,12 @@ export const Route = createFileRoute("/")({
         content: "Join Toto & Mimi's magical world of learning and songs!",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://totomimi.com/" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://totomimi.com/" }],
   }),
+
   component: Index,
 });
 
@@ -80,14 +83,15 @@ function Index() {
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
-              <button aria-label="Watch latest videos" className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
+              <Link to="/watch" aria-label="Watch latest videos" className="bg-primary text-white text-xl font-bold px-10 py-5 rounded-3xl shadow-xl hover:scale-105 hover:shadow-2xl transition-all flex items-center gap-3">
                 <Play className="fill-white" size={24} aria-hidden="true" />
                 Watch Now
-              </button>
-              <button aria-label="Meet the characters" className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
+              </Link>
+              <Link to="/about" aria-label="Meet the characters" className="bg-white text-foreground text-xl font-bold px-10 py-5 rounded-3xl shadow-lg border-2 border-border hover:bg-muted transition-all">
                 Meet the Team
-              </button>
+              </Link>
             </div>
+
           </div>
           
           {/* Decorative shapes */}
