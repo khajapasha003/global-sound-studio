@@ -254,9 +254,11 @@ def update_video(video_id: int, path=None, **fields):
         fields["tags"] = json.dumps(list(fields["tags"]))
 
     cols = ", ".join(f"{k}=?" for k in fields)
+    params = list(fields.values())
+    params.append(now())
+    params.append(video_id)
     with connect(path) as c:
-        c.execute(f"UPDATE videos SET {cols}, updated_at=? WHERE id=?",
-                  (*fields.values(), now(), video_id))
+        c.execute(f"UPDATE videos SET {cols}, updated_at=? WHERE id=?", params)
 
 
 def get_video(video_id: int, path=None) -> dict | None:

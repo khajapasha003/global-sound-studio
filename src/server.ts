@@ -66,7 +66,9 @@ export default {
         "img-src 'self' data: https:; " +
         "font-src 'self' https://fonts.gstatic.com; " +
         "frame-src 'self' https://www.youtube.com https://youtube.com; " +
-        "connect-src 'self' https://*.supabase.co wss://*.supabase.co;"
+        "connect-src 'self' https://*.supabase.co wss://*.supabase.co; " +
+        "object-src 'none'; " +
+        "base-uri 'self';"
       );
 
       // HSTS in production (assuming production environment if not localhost)
