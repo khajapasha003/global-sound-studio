@@ -732,6 +732,27 @@ def get_auth_logs(limit: int = 100, path=None) -> list[dict]:
         ).fetchall()
     return [dict(r) for r in rows]
 
+def revoke_session_by_token(token: str, revoked_by_id: Optional[int] = None, path=None):
+    """Revoke a specific session and audit the event."""
+    session = session_for(token, path)
+    if not session: return
+    
+    with db.connect(path) as cx:
+        cx.execute("UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE id = ?",
+                   (_iso(_now()), revoked_by_id, session["id"]))
+    
+    user = get_user_by_id(session["user_id"], path)
+    if user:
+        log_auth("session_revoked", email=user["email"], user_id=user["id"],
+                 ip="", reason=f"Session {session['id']} revoked by {revoked_by_id}", path=path)
+
+def list_user_sessions(user_id: int, path=None) -> list[dict]:
+    """List all active (non-revoked, non-expired) sessions for a user."""
+    with db.connect(path) as cx:
+        rows = cx.execute("SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, revoked_at, mfa_verified "
+                          "FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?", 
+                          (user_id, _iso(_now()))).fetchall()
+    return [dict(r) for r in rows]
 
 
 # ── FastAPI dependencies ────────────────────────────────────────────────────
