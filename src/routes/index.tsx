@@ -35,10 +35,10 @@ function OrganizationJsonLd() {
     "logo": "https://totomimi.com/logo.png",
     "description": "Fun animated learning for kids ages 3-5.",
     "sameAs": [
-      "https://www.youtube.com/@TotoAndMimiEnglish",
-      "https://www.youtube.com/@TotoAndMimiTelugu",
-      "https://www.youtube.com/@TotoAndMimiHindi",
-      "https://www.youtube.com/@TotoAndMimiTamil"
+      "https://www.youtube.com/@TotoMimiTV",
+      "https://www.youtube.com/@TotoMimiTelugu",
+      "https://www.youtube.com/@TotoMimiHindi",
+      "https://www.youtube.com/@TotoMimiTamil"
     ]
   };
 
@@ -52,10 +52,10 @@ function OrganizationJsonLd() {
 
 function Index() {
   const channels = [
-    { name: "English", lang: "en", color: "bg-blue-500", url: "https://www.youtube.com/@TotoAndMimiEnglish" },
-    { name: "తెలుగు (Telugu)", lang: "te", color: "bg-orange-500", url: "https://www.youtube.com/@TotoAndMimiTelugu" },
-    { name: "हिंदी (Hindi)", lang: "hi", color: "bg-red-500", url: "https://www.youtube.com/@TotoAndMimiHindi" },
-    { name: "தமிழ் (Tamil)", lang: "ta", color: "bg-green-500", url: "https://www.youtube.com/@TotoAndMimiTamil" },
+    { name: "English", lang: "en", color: "bg-blue-500", url: "https://www.youtube.com/@TotoMimiTV" },
+    { name: "తెలుగు (Telugu)", lang: "te", color: "bg-orange-500", url: "https://www.youtube.com/@TotoMimiTelugu" },
+    { name: "हिंदी (Hindi)", lang: "hi", color: "bg-red-500", url: "https://www.youtube.com/@TotoMimiHindi" },
+    { name: "தமிழ் (Tamil)", lang: "ta", color: "bg-green-500", url: "https://www.youtube.com/@TotoMimiTamil" },
   ];
 
   return (
@@ -134,10 +134,16 @@ function Index() {
         {/* Feature Section */}
         <section className="py-24 px-4 bg-background">
           <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
-            <div className="bg-primary/20 aspect-video rounded-[3rem] shadow-inner flex items-center justify-center border-8 border-white overflow-hidden">
-               <div className="text-center p-12">
-                  <Play size={80} className="text-primary mx-auto mb-4 opacity-50" aria-hidden="true" />
-                  <p className="text-primary font-bold text-xl uppercase tracking-widest">Latest Video Preview</p>
+            <div className="bg-primary/20 aspect-video rounded-[3rem] shadow-inner flex items-center justify-center border-8 border-white overflow-hidden relative group">
+               <iframe 
+                 className="w-full h-full absolute inset-0"
+                 src="https://www.youtube.com/embed/videoseries?list=PLsome_playlist_id" // Placeholder for official playlist
+                 title="Toto & Mimi Latest Videos"
+                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                 allowFullScreen
+               ></iframe>
+               <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors flex items-center justify-center pointer-events-none">
+                  <Youtube size={80} className="text-white opacity-80" aria-hidden="true" />
                </div>
             </div>
             <div>
