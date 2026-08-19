@@ -42,6 +42,9 @@ import struct
 import time
 import json
 import pyotp
+import qrcode
+from io import BytesIO
+
 
 
 
