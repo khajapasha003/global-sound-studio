@@ -50,16 +50,20 @@ function Watch() {
       <Navigation />
       <main className="flex-grow py-16 px-4">
         <div className="max-w-7xl mx-auto">
-          <h1 className="text-5xl font-black mb-8 text-center">Watch Toto & Mimi</h1>
+          <h1 className="text-5xl font-black mb-8 text-center">Watch Educational Songs & Kids Adventures</h1>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {videos.map((video) => (
-              <div key={video.title} className="bg-white p-4 rounded-[2rem] shadow-lg border border-border">
-                <div className="aspect-video bg-muted rounded-2xl flex items-center justify-center mb-4">
+              <article key={video.title} className="bg-white p-4 rounded-[2rem] shadow-lg border border-border">
+                <div 
+                  className="aspect-video bg-muted rounded-2xl flex items-center justify-center mb-4"
+                  role="img"
+                  aria-label={`Preview of ${video.title}`}
+                >
                    <Play size={48} className="text-primary opacity-20" aria-hidden="true" />
                 </div>
-                <h3 className="text-2xl font-bold px-2">{video.title}</h3>
+                <h2 className="text-2xl font-bold px-2">{video.title}</h2>
                 <p className="px-2 pt-1 text-muted-foreground">{video.description}</p>
-              </div>
+              </article>
             ))}
           </div>
         </div>

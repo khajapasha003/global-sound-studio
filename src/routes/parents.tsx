@@ -31,7 +31,7 @@ function Parents() {
       <Navigation />
       <main className="flex-grow py-16 px-4">
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-5xl font-black mb-8 text-center">Parent Resources</h1>
+          <h1 className="text-5xl font-black mb-8 text-center">Safety & Educational Resources for Parents</h1>
           
           <div className="bg-white p-12 rounded-[3rem] shadow-xl border border-border mb-12">
             <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">

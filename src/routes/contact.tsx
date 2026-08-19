@@ -31,7 +31,7 @@ function Contact() {
       <Navigation />
       <main className="flex-grow py-16 px-4">
         <div className="max-w-2xl mx-auto text-center">
-          <h1 className="text-5xl font-black mb-8">Say Hello!</h1>
+          <h1 className="text-5xl font-black mb-8">Contact the Toto & Mimi Team</h1>
           <p className="text-xl text-muted-foreground mb-12">
             We love hearing from our viewers and their families. 
             Reach out to us for collaborations, feedback, or just to say hi!
