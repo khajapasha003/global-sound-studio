@@ -455,7 +455,8 @@ def reset_password_with_token(email: str, token: str, new_password: str, ip: str
 
 
 def login(email: str, password: str, totp_code: str = "", otp_code: str = "", 
-          ip: str = "", user_agent: str = "", path=None) -> tuple[dict, str, str]:
+          remember_me: bool = False, ip: str = "", user_agent: str = "", path=None) -> tuple[dict, str, str, dt.datetime]:
+
     """Verify credentials and open a session. Raises LoginError otherwise."""
     email = (email or "").strip().lower()
     user = get_user(email, path)
