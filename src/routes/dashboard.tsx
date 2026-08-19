@@ -151,13 +151,14 @@ function Dashboard() {
         {activeTab === "audit" && <AuditLogTab />}
         {activeTab === "auth-logs" && <AuthLogsTab />}
         {activeTab === "health" && <HealthCheckTab />}
-        {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "new-song" && <NewSongTab />}
         {activeTab === "settings" && <SettingsTab />}
         {activeTab === "mfa" && <MFASetupTab />}
         {activeTab === "users" && <UsersTab />}
         {activeTab === "sessions" && <SessionsTab />}
+
+
 
 
 
@@ -358,16 +359,26 @@ function AuthLogsTab() {
                 <td className="px-6 py-4 font-bold">{log.email || "Unknown"}</td>
                 <td className="px-6 py-4">
                   <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    log.event.includes('ok') ? 'bg-green-100 text-green-700' : 
-                    log.event.includes('fail') ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
+                    log.event.includes('ok') || log.event === 'login' ? 'bg-green-100 text-green-700' : 
+                    log.event.includes('fail') || log.event === 'locked' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
                   }`}>
                     {log.event}
                   </span>
                 </td>
                 <td className="px-6 py-4 text-xs font-mono">{log.ip}</td>
-                <td className="px-6 py-4 text-sm font-medium">{log.reason}</td>
+                <td className="px-6 py-4">
+                  <div className="flex items-center gap-2">
+                    {log.integrity ? (
+                      <CheckCircle2 size={16} className="text-green-500" />
+                    ) : (
+                      <AlertCircle size={16} className="text-red-500" />
+                    )}
+                    <span className="text-[10px] font-medium max-w-[150px] truncate">{log.reason}</span>
+                  </div>
+                </td>
               </tr>
             ))}
+
             {!loading && logs.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No auth logs found.</td>
@@ -379,15 +390,16 @@ function AuthLogsTab() {
       <div className="bg-white p-6 rounded-3xl border border-border shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.tampered) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+            <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.integrity === false) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
               <ShieldCheck size={24} />
             </div>
             <div>
               <h4 className="font-black">Integrity Status</h4>
               <p className="text-xs font-bold text-muted-foreground">
-                {logs.length > 0 && logs.some((l: any) => l.tampered) 
+                {logs.length > 0 && logs.some((l: any) => l.integrity === false) 
                   ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
                   : "All logs verified with cryptographic signatures."}
+
               </p>
             </div>
           </div>
@@ -839,15 +851,17 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
     setIsValidating(true);
     // In production, this would call MLAValidator on the uploaded files
     setTimeout(() => {
+      const filename = `mla_report_${Date.now()}.csv`;
       setValidation({
         valid: true,
-        drift_ms: 120,
+        drift_ms: 112,
         bpm_match: true,
         structure_match: true,
-        report_url: `${API_HOST}/api/mla/report/mla_validation_${Date.now()}.csv`
+        report_url: `${API_HOST}/api/mla/report/${filename}`
       });
       setIsValidating(false);
     }, 2000);
+
   };
 
   const handleStartRun = async () => {
@@ -900,7 +914,24 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
                       </div>
                       <span className="font-bold">{track.lang === 'te' ? 'Telugu' : 'Hindi'} Audio</span>
                     </div>
-                    <input type="file" className="text-xs font-bold" />
+                    <input 
+                      type="file" 
+                      className="text-xs font-bold w-48" 
+                      onChange={(e) => {
+                        const file = e.target.files ? e.target.files[0] : null;
+                        const newTracks = [...tracks];
+                        const current = newTracks[idx];
+                        if (current) {
+                          newTracks[idx] = { lang: current.lang, file: file as File | null };
+                          setTracks(newTracks);
+                        }
+                      }}
+
+
+
+
+                    />
+
                   </div>
                 ))}
               </div>
@@ -1412,7 +1443,10 @@ function SessionsTab() {
     </div>
   );
 }
+
+
 function MFASetupTab() {
+
   const [enrollData, setEnrollData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [code, setCode] = useState("");
