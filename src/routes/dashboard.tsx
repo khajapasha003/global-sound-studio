@@ -76,7 +76,9 @@ function Dashboard() {
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Settings", icon: Settings },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
+    { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
   ];
+
 
   const userRole = user?.user_metadata?.role || "admin"; // Defaulting to admin for now if meta is missing
   const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
