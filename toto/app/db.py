@@ -182,7 +182,15 @@ def connect(path: Path | str | None = None):
 def init(path: Path | str | None = None):
     with connect(path) as c:
         c.executescript(_SCHEMA)
+        # lightweight migrations for existing databases
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(health_checks)")}
+        if "acked_at" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN acked_at TEXT")
+        if "acked_by" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN acked_by TEXT")
     return path or DB_PATH
+
+
 
 def get_config(key: str, default: str = "") -> str:
     with connect() as c:
