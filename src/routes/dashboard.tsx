@@ -63,10 +63,12 @@ function Dashboard() {
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle },
     { id: "settings", label: "Settings", icon: Settings },
+    { id: "users", label: "Users", icon: Users },
   ];
 
   return (
     <div className="flex min-h-screen bg-muted/30">
+      <OnboardingWizard />
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
