@@ -918,11 +918,12 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
                       type="file" 
                       className="text-xs font-bold w-48" 
                       onChange={(e) => {
-                        const file = e.target.files?.[0] || null;
+                        const file = e.target.files ? e.target.files[0] : null;
                         const newTracks = [...tracks];
                         newTracks[idx].file = file;
                         setTracks(newTracks);
                       }}
+
                     />
 
                   </div>
