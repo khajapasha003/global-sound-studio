@@ -3,8 +3,8 @@
 Congratulations! The Toto & Mimi Control Center is now fully provisioned and hardened. This document contains everything you need to manage your new production environment.
 
 ## 🌍 Production Access
-- **Primary Domain:** [https://nextorainsight.com](https://nextorainsight.com)
-- **Secondary Domain:** [https://totomimi.com](https://totomimi.com)
+- **Primary Domain:** [https://totomimi.com](https://totomimi.com)
+
 - **Admin Dashboard:** `/dashboard`
 
 ## 🔐 Credentials & Security

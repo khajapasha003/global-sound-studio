@@ -55,7 +55,7 @@ def verify_deployment(url):
 
 if __name__ == "__main__":
     target_ip = "35.154.47.136"
-    domains = ["totomimi.com", "nextorainsight.com"]
+    domains = ["totomimi.com"]
     
     print("--- Production Verification ---")
     for domain in domains:
