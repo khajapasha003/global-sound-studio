@@ -34,6 +34,7 @@ import time
 import asyncio
 import csv
 import io
+import hashlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -41,7 +42,7 @@ try:
     import sentry_sdk
 except ImportError:
     sentry_sdk = None
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, BackgroundTasks
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -49,6 +50,7 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from config import LANGUAGES, OUTPUT, ROOT
 from app import auth, db, sync_engine, health_monitor
+
 
 
 # Initialize Sentry if DSN is provided
@@ -268,8 +270,9 @@ def api_get_admin_config(user: dict = Depends(auth.require_admin)):
 @app.post("/api/admin/config")
 def api_set_admin_config(body: dict, user: dict = Depends(auth.require_admin)):
     """Update dynamic config in DB."""
+    allowed_keys = ["DOMAIN", "TELEGRAM_BOT_TOKEN", "ALERT_WEBHOOK_URL", "ALERT_EMAIL_TO"]
     for k, v in body.items():
-        if k in ["DOMAIN", "TELEGRAM_BOT_TOKEN", "ALERT_WEBHOOK_URL", "ALERT_EMAIL_TO"]:
+        if k in allowed_keys:
             db.set_config(k, v)
     auth.log_auth("config_update", email=user["email"], user_id=user["id"], reason=f"Updated keys: {list(body.keys())}")
     return {"ok": True}
@@ -277,10 +280,11 @@ def api_set_admin_config(body: dict, user: dict = Depends(auth.require_admin)):
 @app.post("/api/admin/smoke-test")
 async def api_trigger_smoke_test(user: dict = Depends(auth.require_admin)):
     """Manually trigger a smoke test."""
-    from toto.smoke_test import run_smoke_test
+    from smoke_test import run_smoke_test
     results = await run_smoke_test()
     health_monitor.save_smoke_test_result(results)
     return results
+
 
 @app.post("/api/auth/forgot-password")
 def api_forgot_password(body: dict, request: Request):

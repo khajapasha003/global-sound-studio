@@ -18,16 +18,18 @@ I have created a specialized script that automates the entire server setup (Ngin
    sudo ./toto/deploy/full_deploy.sh
    ```
 
-## 🔐 Security Configuration
-- **MFA Required:** After your first login, navigate to **Settings > Security & MFA** to enroll your device.
-- **Audit Logs:** Every admin action and login attempt is logged and cryptographically signed.
-- **Active Sessions:** You can view and revoke all active login sessions directly from the dashboard.
+## 🔐 Admin & Security Control
+- **MFA Required:** After your first login, navigate to **Security & MFA** to enroll your device.
+- **Admin Settings:** Update your primary domain, Telegram bot tokens, and alert email recipients via the **Admin Settings** tab without editing code.
+- **System Health:** Run automated smoke tests from the dashboard to verify API, Database, and Frontend connectivity.
+- **Audit Logs:** Every admin action is logged and HMAC-signed for tamper evidence.
+- **Active Sessions:** Monitor and revoke sessions from the **Active Sessions** tab.
 
 ## 📅 Next Steps to Complete Your Setup
 1. [ ] **GoDaddy DNS:** Ensure the `A` record for `totomimi.com` points to `35.154.47.136`.
 2. [ ] **YouTube Connection:** Link your channel in the dashboard to start Stage 0 (Retention Monitoring).
-3. [ ] **MFA Setup:** Secure your admin account with TOTP (Google Authenticator).
-4. [ ] **Health Check:** Monitor `/api/health/live` to ensure 100% uptime.
+3. [ ] **Admin Alerts:** In **Admin Settings**, configure your Telegram Bot Token or Alert Email to receive failure notifications.
+4. [ ] **Health Check:** Run a **Smoke Test** from the System Health tab to confirm your production bridge is active.
 
 ---
 *Signed, Lovable AI Agent (2026)*
