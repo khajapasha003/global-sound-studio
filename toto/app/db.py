@@ -288,6 +288,29 @@ def get_health_status(path=None) -> list[dict]:
         rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT 50").fetchall()
     return [dict(r) for r in rows]
 
+def ack_health_check(check_id: int, acked_by: str, path=None) -> dict | None:
+    """Mark a single FAIL health check as acknowledged by an admin."""
+    with connect(path) as c:
+        row = c.execute("SELECT * FROM health_checks WHERE id=?", (check_id,)).fetchone()
+        if not row:
+            return None
+        if row["acked_at"]:
+            return dict(row)
+        c.execute("UPDATE health_checks SET acked_at=?, acked_by=? WHERE id=?",
+                  (now(), acked_by, check_id))
+        row = c.execute("SELECT * FROM health_checks WHERE id=?", (check_id,)).fetchone()
+    return dict(row)
+
+def ack_all_health_failures(acked_by: str, path=None) -> int:
+    """Acknowledge every outstanding failure. Returns the number acknowledged."""
+    with connect(path) as c:
+        cur = c.execute(
+            "UPDATE health_checks SET acked_at=?, acked_by=? "
+            "WHERE status != 'ok' AND (acked_at IS NULL OR acked_at = '')",
+            (now(), acked_by))
+        return cur.rowcount or 0
+
+
 def create_job(job_type: str, video_id: int | None = None, message: str = "", path=None) -> int:
     with connect(path) as c:
         res = c.execute("INSERT INTO jobs (type, video_id, status, progress, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", (job_type, video_id, "pending", 0, message, now(), now()))
