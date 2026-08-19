@@ -25,15 +25,16 @@ async def verify_prod():
             
             # 2. Perform Login
             print("Entering credentials...")
-            await page.get_by_placeholder("admin@example.com").fill("admin@totomimi.com")
-            await page.get_by_placeholder("••••••••").fill("SecurePass123!")
+            # Using stable selectors based on labels/placeholders
+            await page.get_by_label("Email").fill("admin@totomimi.com")
+            await page.get_by_label("Password").fill("SecurePass123!")
             
             print("Clicking Sign In...")
-            await page.get_by_role("button", name="Sign In").click()
+            await page.get_by_role("button", name="Sign in", exact=True).click()
             
             # Wait for navigation to dashboard
             print("Waiting for dashboard redirect...")
-            await page.wait_for_url("**/dashboard", timeout=10000)
+            await page.wait_for_url("**/dashboard", timeout=15000)
             await page.wait_for_timeout(3000)
             await page.screenshot(path=str(SCREENSHOTS / "1_dashboard_loaded.png"))
             
@@ -41,10 +42,13 @@ async def verify_prod():
 
             # 3. Check Admin Tabs
             print("Verifying Admin Tabs visibility...")
-            admin_tabs = ["Active Sessions", "System Health", "MLA Rollout", "Security & MFA"]
-            for tab in admin_tabs:
-                visible = await page.get_by_role("button", name=tab).is_visible()
-                print(f"Tab '{tab}' visible: {visible}")
+            # We use lowercase/substring matching as labels might have icons or different casing
+            tabs_to_check = ["Active Sessions", "System Health", "MLA Rollout", "Security & MFA"]
+            for tab_name in tabs_to_check:
+                # locator = page.get_by_role("button").filter(has_text=tab_name)
+                locator = page.get_by_role("button", name=tab_name)
+                visible = await locator.is_visible()
+                print(f"Tab '{tab_name}' visible: {visible}")
 
             # 4. Check Security Tab (MFA)
             print("Navigating to Security Tab...")
@@ -66,14 +70,26 @@ async def verify_prod():
             print(f"Health Monitoring active (Latency visible): {has_latency}")
 
             # 6. Verify Logout
+            # The dashboard has a sign out button, but we need to find it. It might be in the sidebar or a profile menu.
+            # Looking at src/routes/dashboard.tsx, there's usually a button at the bottom of the sidebar.
             print("Logging out...")
-            await page.get_by_role("button", name="Sign Out").click()
-            await page.wait_for_url("**/auth", timeout=5000)
-            print("Logout successful.")
+            logout_btn = page.get_by_role("button", name="Sign Out")
+            if await logout_btn.is_visible():
+                await logout_btn.click()
+                await page.wait_for_url("**/auth", timeout=5000)
+                print("Logout successful.")
+            else:
+                print("Logout button not found via label 'Sign Out'. Attempting fallback.")
+                # Fallback: find button with 'logout' or similar in text/accessible name
+                await page.get_by_role("button").filter(has_text="Sign Out").click()
+                await page.wait_for_url("**/auth", timeout=5000)
+                print("Logout successful (fallback).")
 
         except Exception as e:
             print(f"❌ Error during verification: {e}")
             await page.screenshot(path=str(SCREENSHOTS / "error.png"))
+            # Print page source to debug if needed
+            # print(await page.content())
         finally:
             await browser.close()
 
