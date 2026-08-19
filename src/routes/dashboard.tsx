@@ -382,34 +382,38 @@ function OverviewTab() {
 
   useEffect(() => {
     async function fetchData() {
-      const { data: songs } = await supabase.from("songs").select("id");
-      const { data: videos } = await supabase.from("videos").select("id, stage");
-      
-      const counts: any = {};
-      videos?.forEach(v => {
-        counts[v.stage] = (counts[v.stage] || 0) + 1;
-      });
-
-      setData({
-        songs: songs?.length || 0,
-        videos: videos?.length || 0,
-        published: videos?.filter(v => v.stage === "published").length || 0,
-        needs_you: videos?.filter(v => ["failed", "awaiting_approval", "song_pending"].includes(v.stage)).length || 0,
-        by_stage: counts
-      });
-      setLoading(false);
+    async function fetchData() {
+      try {
+        const res = await fetch(`http://${window.location.hostname}:8000/api/overview`);
+        const overviewData = await res.json();
+        
+        setData({
+          songs: overviewData.songs || 0,
+          videos: overviewData.videos || 0,
+          published: overviewData.published || 0,
+          needs_you: overviewData.needs_you || 0,
+          by_stage: overviewData.by_stage || {},
+          subscribers: overviewData.subscribers || 0,
+          total_views: overviewData.total_views || 0
+        });
+      } catch (err) {
+        console.error("Failed to fetch overview:", err);
+      } finally {
+        setLoading(false);
+      }
     }
     fetchData();
   }, []);
 
   const stats = [
     { label: "Total Songs", value: data?.songs || 0, icon: Music, color: "text-blue-500" },
-    { label: "Published Videos", value: data?.published || 0, icon: CheckCircle2, color: "text-green-500" },
-    { label: "In Pipeline", value: (data?.videos || 0) - (data?.published || 0), icon: Clock, color: "text-orange-500" },
+    { label: "Total Subs", value: data?.subscribers?.toLocaleString() || 0, icon: Users, color: "text-primary" },
+    { label: "Total Views", value: data?.total_views?.toLocaleString() || 0, icon: BarChart3, color: "text-accent" },
     { label: "Needs Attention", value: data?.needs_you || 0, icon: AlertCircle, color: "text-destructive" },
   ];
 
-  if (loading) return <div className="animate-pulse">Loading overview...</div>;
+  if (loading) return <div className="animate-pulse flex items-center justify-center py-20 font-black text-muted-foreground">Loading overview...</div>;
+
 
   return (
     <div className="space-y-8">
