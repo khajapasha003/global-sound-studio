@@ -2,17 +2,14 @@
 
 This document summarizes the new production reliability tools and automated workflows.
 
-## 1. Monitoring & Alerting ()
-- **Health Check**: Pings `/api/health` every 60 seconds.
+## 1. Monitoring & Alerting (toto/deploy/monitor.py)
+- **Health Check**: Pings /api/health every 60 seconds.
 - **Alerting**: Sends Telegram notifications after 3 consecutive failures.
 - **Recovery**: Alerts when the system is back online.
 
-## 2. Automated Backups (--- Starting Backup 20260819_125214 ---
-⚠️ Database not found at /srv/toto/app/toto.db
-✅ Old backups cleaned up.
---- Backup Complete ---)
+## 2. Automated Backups (toto/deploy/backup_db.sh)
 - **Schedule**: Daily at 2 AM (recommended crontab).
-- **Scope**: Full SQLite database snapshot and `/etc/toto.env` config.
+- **Scope**: Full SQLite database snapshot and /etc/toto.env config.
 - **Retention**: Automatically keeps the last 7 days of backups.
 - **Restore Test**: Use `python3 toto/deploy/restore_test.py <backup_file>` to verify integrity.
 
@@ -34,7 +31,7 @@ This document summarizes the new production reliability tools and automated work
   - Time Range filtering (24h, 7d, All Time).
   - CSV Export for compliance and tracking.
 
-## 5. Smoke Tests (`toto/deploy/smoke_test.py`)
+## 5. Smoke Tests (toto/deploy/smoke_test.py)
 - Automated Playwright suite verifying:
   - Landing page availability.
   - Auth route responsiveness.
