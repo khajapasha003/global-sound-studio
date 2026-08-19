@@ -158,10 +158,14 @@ def log_event(email: str, event: str, ip: str, reason: str = "", metadata: dict 
         _trigger_security_alert(email, event, reason, ip)
 
 def _trigger_security_alert(email: str, event: str, reason: str, ip: str):
-    """Placeholder for Telegram/Webhook alerts."""
+    """Automated security alerts (email/webhook/telegram)."""
     msg = f"🚨 SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
     print(msg) 
-    # In prod, calls sync_engine.send_telegram_alert(msg)
+    
+    # We use the health_monitor to send the actual alerts
+    from app import health_monitor
+    health_monitor.send_alert({"ok": False, "errors": [msg]})
+
 
 def verify_log_integrity(log_row: dict) -> bool:
     expected = sign_log(
