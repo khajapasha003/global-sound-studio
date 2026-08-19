@@ -184,8 +184,29 @@ def api_login(body: LoginBody, request: Request, response: Response):
 
 
 @app.get("/api/auth/logs")
-def api_auth_logs(user: dict = Depends(auth.require_admin)):
-    return auth.get_auth_logs()
+def api_auth_logs(user: dict = Depends(auth.require_admin), format: str | None = Query(None)):
+    logs = auth.get_auth_logs()
+    if format == "csv":
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=["id", "ts", "email", "event", "ip", "reason"])
+        writer.writeheader()
+        for log in logs:
+            # Flatten user_id if needed or just take email
+            writer.writerow({
+                "id": log["id"],
+                "ts": log["ts"],
+                "email": log["email"],
+                "event": log["event"],
+                "ip": log["ip"],
+                "reason": log["reason"]
+            })
+        return StreamingResponse(
+            io.BytesIO(output.getvalue().encode()),
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=auth_logs_{int(time.time())}.csv"}
+        )
+    return logs
+
 
 
 
@@ -194,17 +215,15 @@ def api_forgot_password(body: dict, request: Request):
     email = body.get("email", "").strip().lower()
     user = auth.get_user(email)
     if user:
-        # In a real app, this sends an email. 
-        # For this setup, we log it so the admin can see it in logs or we return a reset token
-        # for "email-less" recovery if requested.
-        token = auth.create_reset_token(email)
-        auth.log_auth("reset_requested", email=email, ip=request.client.host if request.client else "", 
-                      reason=f"Reset token generated: {token}")
-        # Normally you'd hide the token from the response for security, but since the user
-        # asked for email-less reset tokens, we'll return it for this specific "single admin" context
-        # or just tell them to check the logs.
-        return {"ok": True, "message": "Check system logs for reset token", "debug_token": token}
-    return {"ok": True, "message": "If that email exists, a reset link has been generated."}
+        try:
+            token = auth.create_reset_token(email, ip=request.client.host if request.client else "")
+            # In a real app, this sends an email. 
+            # For this setup, we log it so the admin can see it in logs.
+            return {"ok": True, "message": "If that email exists, a reset code has been generated. Check system logs.", "debug_token": token}
+        except auth.LoginError as e:
+            return JSONResponse({"error": e.code, "message": e.message}, status_code=429)
+    return {"ok": True, "message": "If that email exists, a reset code has been generated."}
+
 
 
 class ResetBody(BaseModel):
@@ -216,9 +235,9 @@ class ResetBody(BaseModel):
 @app.post("/api/auth/reset-password")
 def api_reset_password(body: ResetBody, request: Request):
     try:
-        auth.reset_password_with_token(body.email, body.token, body.password)
-        auth.log_auth("reset_ok", email=body.email, ip=request.client.host if request.client else "")
+        auth.reset_password_with_token(body.email, body.token, body.password, ip=request.client.host if request.client else "")
         return {"ok": True}
+
     except auth.LoginError as e:
         return JSONResponse({"error": e.code, "message": e.message}, status_code=400)
 
