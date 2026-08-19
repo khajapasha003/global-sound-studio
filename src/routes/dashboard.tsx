@@ -829,14 +829,33 @@ function AuditLogTab() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [filters, setFilters] = useState({ user: "", action: "", timeRange: "24h" });
 
   useEffect(() => {
-    supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(50)
-      .then(({ data }) => {
-        setLogs(data || []);
-        setLoading(false);
-      });
-  }, []);
+    fetchLogs();
+  }, [filters]);
+
+  const fetchLogs = async () => {
+    setLoading(true);
+    let query = supabase.from("audit_logs").select("*").order("created_at", { ascending: false });
+    
+    if (filters.user) query = query.ilike("actor_id", `%${filters.user}%`);
+    if (filters.action) query = query.eq("action", filters.action);
+    
+    // Time filter logic
+    const now = new Date();
+    if (filters.timeRange === "24h") {
+      const yesterday = new Date(now.getTime() - (24 * 60 * 60 * 1000));
+      query = query.gte("created_at", yesterday.toISOString());
+    } else if (filters.timeRange === "7d") {
+      const lastWeek = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
+      query = query.gte("created_at", lastWeek.toISOString());
+    }
+
+    const { data } = await query.limit(100);
+    setLogs(data || []);
+    setLoading(false);
+  };
 
   const handleExport = async () => {
     setExporting(true);
@@ -871,12 +890,47 @@ function AuditLogTab() {
         </button>
       </div>
 
+      {/* Filters */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-6 rounded-3xl border border-border shadow-sm">
+        <div className="space-y-1">
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Actor ID</label>
+          <input 
+            type="text" 
+            placeholder="Filter by user..."
+            value={filters.user}
+            onChange={e => setFilters({...filters, user: e.target.value})}
+            className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Time Range</label>
+          <select 
+            value={filters.timeRange}
+            onChange={e => setFilters({...filters, timeRange: e.target.value})}
+            className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
+          >
+            <option value="24h">Last 24 Hours</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="all">All Time</option>
+          </select>
+        </div>
+        <div className="flex items-end">
+          <button 
+            onClick={() => setFilters({ user: "", action: "", timeRange: "24h" })}
+            className="w-full py-2 text-sm font-bold text-muted-foreground hover:text-primary transition-colors"
+          >
+            Clear Filters
+          </button>
+        </div>
+      </div>
+
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Resource</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
             </tr>
           </thead>
@@ -885,11 +939,15 @@ function AuditLogTab() {
               <tr key={log.id} className="hover:bg-muted/30 transition-colors">
                 <td className="px-6 py-4 font-bold">{log.action.replace('_', ' ')}</td>
                 <td className="px-6 py-4 text-sm font-medium">{log.resource || '-'}</td>
+                <td className="px-6 py-4 text-xs font-bold text-muted-foreground truncate max-w-[150px]">{log.actor_id}</td>
                 <td className="px-6 py-4 text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</td>
               </tr>
             ))}
             {!loading && logs.length === 0 && (
-              <tr><td colSpan={3} className="px-6 py-10 text-center font-bold text-muted-foreground">No logs found.</td></tr>
+              <tr><td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground">No logs found matching filters.</td></tr>
+            )}
+            {loading && (
+              <tr><td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground animate-pulse">Loading logs...</td></tr>
             )}
           </tbody>
         </table>
@@ -897,6 +955,7 @@ function AuditLogTab() {
     </div>
   );
 }
+
 
 function HealthTab() {
   const [stats, setStats] = useState<any>(null);
