@@ -115,6 +115,7 @@ async def security_headers(request: Request, call_next):
     LATENCY_SAMPLES.append(latency)
     if len(LATENCY_SAMPLES) > 100:
         LATENCY_SAMPLES.pop(0)
+    return resp
 @app.get("/api/auth/sessions")
 def api_list_sessions(user: dict = Depends(auth.require_admin)):
     return auth.list_sessions(user["id"])
