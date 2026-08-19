@@ -498,6 +498,13 @@ def verify_log_integrity(path=None) -> list[int]:
     with db.connect(path) as cx:
         rows = cx.execute("SELECT id, ts, event, email, ip, reason, signature FROM auth_logs").fetchall()
         for r in rows:
+            row = dict(r)
+            msg = f"{row['ts']}|{row['event']}|{row['email']}|{row['ip']}|{row['reason']}"
+            expected = hashlib.sha256(msg.encode()).hexdigest()
+            if not hmac.compare_digest(row["signature"] or "", expected):
+                tampered.append(row["id"])
+    return tampered
+
             msg = f"{r['ts']}|{r['event']}|{r['email']}|{r['ip']}|{r['reason']}"
             expected = hashlib.sha256(msg.encode()).hexdigest()
             if r["signature"] and r["signature"] != expected:
