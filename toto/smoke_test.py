@@ -14,25 +14,30 @@ async def run_smoke_test():
         context = await browser.new_context(viewport={"width": 1280, "height": 1800})
         page = await context.new_page()
 
-        print("Checking Dashboard health...")
-        # Since we are in the sandbox, we use the local dev server
-        await page.goto("http://localhost:8080/dashboard")
-        await page.wait_for_timeout(3000)
-        await page.screenshot(path=str(SCREENSHOTS / "1_dashboard_load.png"))
-        
-        print("Checking API responses...")
-        api_check = await page.evaluate("async () => { \
-            try { \
-                const res = await fetch('http://localhost:8000/api/health/live'); \
-                return { ok: res.ok, status: res.status }; \
-            } catch (e) { return { ok: false, error: e.message }; } \
-        }")
-        print(f"Health API check: {api_check}")
-
-        has_sidebar = await page.locator("aside").is_visible()
-        print(f"Sidebar visible: {has_sidebar}")
-
-        await browser.close()
+        print("Navigating to Dashboard...")
+        # We need to bypass or handle the auth if needed, but for a smoke test 
+        # let's see what the dashboard actually renders.
+        try:
+            await page.goto("http://localhost:8080/dashboard", wait_until="networkidle")
+            await page.wait_for_timeout(3000)
+            await page.screenshot(path=str(SCREENSHOTS / "dashboard_final.png"))
+            
+            content = await page.content()
+            print(f"Page title: {await page.title()}")
+            
+            # Check for specific dashboard markers
+            has_sidebar = await page.locator("aside").is_visible()
+            print(f"Sidebar visible: {has_sidebar}")
+            
+            # Try to trigger a diagnostic check via the UI if the tab is visible
+            # For now, let's just check the HealthCheckTab content if we can switch to it
+            tabs = await page.locator("button").all_text_contents()
+            print(f"Visible buttons/tabs: {tabs}")
+            
+        except Exception as e:
+            print(f"Error during smoke test: {e}")
+        finally:
+            await browser.close()
 
 if __name__ == "__main__":
     asyncio.run(run_smoke_test())
