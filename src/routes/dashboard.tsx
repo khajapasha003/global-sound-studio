@@ -1509,12 +1509,23 @@ function MFASetupTab() {
           <p className="text-sm text-muted-foreground mb-8">
             Your account is now protected with TOTP Multi-Factor Authentication. 
           </p>
-          <div className="p-6 bg-accent/5 rounded-2xl border border-accent/20 text-left mb-8">
-            <h4 className="text-sm font-black text-accent mb-2 uppercase">Recovery Instructions</h4>
-            <p className="text-xs font-medium text-muted-foreground leading-relaxed">
-              If you lose access to your authenticator app, you can recover your account using the recovery token sent during the "Forgot Password" flow. Keep your admin email secure.
-            </p>
-          </div>
+          
+          {enrollData?.backup_codes && (
+            <div className="p-6 bg-orange-50 rounded-2xl border border-orange-200 text-left mb-8">
+              <h4 className="text-sm font-black text-orange-700 mb-2 uppercase flex items-center gap-2">
+                <AlertCircle size={16} /> Backup Codes
+              </h4>
+              <p className="text-[10px] font-bold text-orange-600 mb-4">
+                Save these codes in a secure place. They can be used to access your account if you lose your MFA device.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {enrollData.backup_codes.map((c: string) => (
+                  <code key={c} className="bg-white px-2 py-1 rounded border border-orange-100 text-[10px] font-mono text-center">{c}</code>
+                ))}
+              </div>
+            </div>
+          )}
+
           <button 
             onClick={() => window.location.reload()}
             className="w-full bg-muted text-foreground py-4 rounded-2xl font-black hover:bg-muted/80 transition-all"
@@ -1523,6 +1534,7 @@ function MFASetupTab() {
           </button>
         </div>
       )}
+
     </div>
   );
 }
