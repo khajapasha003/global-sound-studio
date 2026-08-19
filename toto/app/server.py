@@ -267,12 +267,21 @@ def api_me(request: Request, user: dict = Depends(auth.current_user)):
 def api_sessions(user: dict = Depends(auth.require_user)):
     return auth.list_sessions(user["id"])
 
+@app.post("/api/auth/sessions/{session_id}/revoke")
+def api_revoke_session(session_id: int, user: dict = Depends(auth.require_user)):
+    # Verify the session belongs to the user
+    sessions = auth.list_sessions(user["id"])
+    if not any(s["id"] == session_id for s in sessions):
+        raise HTTPException(404, "Session not found")
+    auth.revoke_session(session_id)
+    return {"ok": True}
 
 @app.post("/api/auth/sessions/revoke-others")
 def api_revoke_others(request: Request, user: dict = Depends(auth.require_user)):
     auth.revoke_all_sessions(user["id"], keep_session_id=request.state.session["id"])
     db.log(f"other sessions revoked ({user['email']})", stage="auth")
     return {"ok": True}
+
 
 
 class PasswordBody(BaseModel):
