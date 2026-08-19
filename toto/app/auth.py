@@ -352,10 +352,14 @@ def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, revoke
 def list_sessions(user_id: int, path=None) -> list[dict]:
     with db.connect(path) as cx:
         rows = cx.execute(
-            "SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, "
-            "revoked_at, revoked_by_id, mfa_verified FROM sessions WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+            "SELECT s.id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent, "
+            "s.revoked_at, s.revoked_by_id, s.mfa_verified, u.email as revoked_by_email "
+            "FROM sessions s "
+            "LEFT JOIN users u ON u.id = s.revoked_by_id "
+            "WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 50",
             (user_id,)).fetchall()
     return [dict(r) for r in rows]
+
 
 
 
