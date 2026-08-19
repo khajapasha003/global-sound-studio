@@ -167,7 +167,63 @@ function Dashboard() {
   );
 }
 
+function Stage0Status() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['rollout-status'],
+    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
+  });
+
+  if (isLoading) return <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50 animate-pulse h-64" />;
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
+      <div className="flex justify-between items-start mb-6">
+        <div>
+          <h3 className="text-xl font-black">Stage 0 Retention (Target: 35%)</h3>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Average 30s Retention</p>
+        </div>
+        <div className={`px-4 py-2 rounded-2xl font-black text-sm ${data?.complete ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
+          {data?.complete ? 'Criteria Met' : 'In Progress'}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+        <div className="text-center md:text-left">
+          <p className="text-6xl font-black text-primary">{data?.avg_retention?.toFixed(1) || 0}%</p>
+          <div className="w-full h-3 bg-muted rounded-full mt-4 overflow-hidden">
+            <div 
+              className="h-full bg-primary transition-all duration-1000" 
+              style={{ width: `${Math.min(100, (data?.avg_retention / 35) * 100)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {data?.criteria?.map((c: any) => (
+            <div key={c.label} className="flex items-center justify-between p-3 bg-muted/30 rounded-2xl border border-border/50">
+              <div className="flex items-center gap-3">
+                <div className={`w-2 h-2 rounded-full ${c.met ? 'bg-green-500' : 'bg-orange-500'}`} />
+                <span className="text-xs font-bold">{c.label}</span>
+              </div>
+              {c.value && <span className="text-[10px] font-black bg-white px-2 py-1 rounded-lg border border-border">{c.value}</span>}
+              {c.met ? <CheckCircle2 size={16} className="text-green-500" /> : <AlertCircle size={16} className="text-orange-500" />}
+            </div>
+          ))}
+        </div>
+      </div>
+      
+      {data?.complete && (
+        <div className="mt-6 p-4 bg-green-50 rounded-2xl border border-green-200 flex items-center gap-3">
+          <Zap size={20} className="text-green-600" />
+          <p className="text-xs font-bold text-green-700">All Stage 0 criteria met! The system is ready to advance to Stage 1 MLA.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function UsersTab() {
+
   const [roles, setRoles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
