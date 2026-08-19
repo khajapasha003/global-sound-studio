@@ -304,9 +304,29 @@ function AuthLogsTab() {
           </tbody>
         </table>
       </div>
+      <div className="bg-white p-6 rounded-3xl border border-border shadow-sm flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.tampered) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+            <ShieldCheck size={24} />
+          </div>
+          <div>
+            <h4 className="font-black">Integrity Status</h4>
+            <p className="text-xs font-bold text-muted-foreground">
+              {logs.length > 0 && logs.some((l: any) => l.tampered) 
+                ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
+                : "All logs verified with cryptographic signatures."}
+            </p>
+          </div>
+        </div>
+        <div className="text-right">
+          <h4 className="font-black text-sm">Retention</h4>
+          <p className="text-xs font-bold text-muted-foreground uppercase">90 Days (Standard)</p>
+        </div>
+      </div>
     </div>
   );
 }
+
 
 
 function OverviewTab() {
