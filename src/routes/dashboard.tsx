@@ -2,6 +2,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
+import { useQuery } from "@tanstack/react-query";
 import { 
   LayoutDashboard, 
   Video, 
@@ -24,8 +25,13 @@ import {
   RefreshCw,
   Zap,
   Server,
-  LockKeyhole
+  LockKeyhole,
+  Cloud,
+  Shield
 } from "lucide-react";
+
+const API_HOST = `http://${window.location.hostname}:8000`;
+
 
 
 
