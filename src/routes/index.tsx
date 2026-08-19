@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
 import { Youtube, Play, Star, Sparkles } from "lucide-react";
 
@@ -17,9 +17,12 @@ export const Route = createFileRoute("/")({
         content: "Join Toto & Mimi's magical world of learning and songs!",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://totomimi.com/" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://totomimi.com/" }],
   }),
+
   component: Index,
 });
 
