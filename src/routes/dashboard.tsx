@@ -1035,68 +1035,6 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
   );
 }
 
-function HealthCheckTab() {
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['health-check'],
-    queryFn: () => fetch(`${API_HOST}/api/health/full`).then(res => res.json())
-  });
-
-  const checks = [
-    { id: 'dns', label: 'Domain & DNS (totomimi.com)', desc: 'Verify DNS/Lightsail link' },
-    { id: 'auth', label: 'Auth & Sessions', desc: 'Secure login & RBAC verified' },
-    { id: 'stats', label: 'YouTube Stats API', desc: 'Real-time channel data sync' },
-    { id: 'mla', label: 'MLA Validation Engine', desc: 'Timing & BPM processor' },
-    { id: 'db', label: 'Database Integrity', desc: 'SQLite WAL mode & audit logs' }
-  ];
-
-  return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-black">Production Health</h2>
-        <button 
-          onClick={() => refetch()}
-          className="px-6 py-2 bg-primary text-white font-black rounded-xl shadow-lg hover:scale-105 transition-all"
-        >
-          Run Diagnostic
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {checks.map(check => (
-          <div key={check.id} className="bg-white p-6 rounded-[2rem] border border-border shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center">
-                <Shield className={data?.[check.id] ? "text-green-500" : "text-muted-foreground"} />
-              </div>
-              <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${data?.[check.id] ? "bg-green-100 text-green-600" : "bg-muted text-muted-foreground"}`}>
-                {isLoading ? 'Checking...' : data?.[check.id] ? 'Healthy' : 'Unknown'}
-              </div>
-            </div>
-            <h4 className="font-black mb-1">{check.label}</h4>
-            <p className="text-xs font-bold text-muted-foreground">{check.desc}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">Deployment Logs</h3>
-        <div className="bg-muted rounded-3xl p-6 font-mono text-xs text-muted-foreground overflow-x-auto">
-          {isLoading ? (
-            <p>Scanning production environment...</p>
-          ) : (
-            <pre className="whitespace-pre-wrap">
-              [SYSTEM] Deployment branch: main
-              [SYSTEM] Domain: totomimi.com
-              [SYSTEM] SSL: Active (Let's Encrypt)
-              [SYSTEM] Environment: production
-              {data?.logs?.map((log: string) => `\n${log}`)}
-            </pre>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function IntegrationsTab() {
   const [status, setStatus] = useState<any>(null);
