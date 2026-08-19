@@ -158,6 +158,8 @@ function Dashboard() {
         {activeTab === "mfa" && <MFASetupTab />}
         {activeTab === "users" && <UsersTab />}
         {activeTab === "sessions" && <SessionsTab />}
+        {activeTab === "auth-logs" && <AuthLogsTab />}
+
 
 
 

@@ -41,6 +41,8 @@ import sqlite3
 import struct
 import time
 import json
+import pyotp
+
 
 
 
@@ -66,10 +68,13 @@ OTP_WINDOW = dt.timedelta(minutes=5)
 RESET_WINDOW = dt.timedelta(hours=1)
 
 
+# Secret key for log integrity - in production, this MUST come from an env var
+LOG_SIGNING_SECRET = os.getenv("AUTH_LOG_SECRET", "change-me-in-production-12345")
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 
 ROLES = ("admin", "viewer")
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -100,6 +105,18 @@ CREATE TABLE IF NOT EXISTS sessions (
     mfa_verified INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS auth_logs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts         TEXT NOT NULL,
+    email      TEXT NOT NULL,
+    event      TEXT NOT NULL,
+    ip         TEXT NOT NULL,
+    reason     TEXT,
+    signature  TEXT,
+    metadata   TEXT
+);
+);
+
 
 CREATE TABLE IF NOT EXISTS auth_logs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +143,45 @@ CREATE TABLE IF NOT EXISTS otp_codes (
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
 """
+
+def sign_log(ts: str, email: str, event: str, ip: str, reason: str = "") -> str:
+    """Generates a HMAC-SHA256 signature for a log entry."""
+    payload = f"{ts}|{email}|{event}|{ip}|{reason}"
+    return hmac.new(
+        LOG_SIGNING_SECRET.encode(),
+        payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+def log_event(email: str, event: str, ip: str, reason: str = "", metadata: dict = None, path=None):
+    ts = db.now()
+    sig = sign_log(ts, email, event, ip, reason)
+    with db.connect(path) as cx:
+        cx.execute(
+            "INSERT INTO auth_logs (ts, email, event, ip, reason, signature, metadata) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (ts, email, event, ip, reason, sig, json.dumps(metadata or {}))
+        )
+    # Automated alerts for critical events
+    if event in ("lockout", "tampering", "revocation"):
+        _trigger_security_alert(email, event, reason, ip)
+
+def _trigger_security_alert(email: str, event: str, reason: str, ip: str):
+    """Placeholder for Telegram/Webhook alerts."""
+    msg = f"🚨 SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
+    print(msg) 
+    # In prod, calls sync_engine.send_telegram_alert(msg)
+
+def verify_log_integrity(log_row: dict) -> bool:
+    expected = sign_log(
+        log_row["ts"], 
+        log_row["email"], 
+        log_row["event"], 
+        log_row["ip"], 
+        log_row.get("reason", "")
+    )
+    return hmac.compare_digest(log_row["signature"] or "", expected)
+
 
 
 def init(path=None):
@@ -205,20 +261,18 @@ def totp_now(secret: str, at: int | None = None, step: int = 30) -> str:
     code = struct.unpack(">I", mac[off:off + 4])[0] & 0x7FFFFFFF
     return f"{code % 1_000_000:06d}"
 
-
-
-def totp_valid(secret: str, code: str, drift: int = 1) -> bool:
-    code = (code or "").strip().replace(" ", "")
-    if not code.isdigit() or len(code) != 6:
-        return False
-    now = int(time.time())
-    return any(hmac.compare_digest(totp_now(secret, now + d * 30), code)
-               for d in range(-drift, drift + 1))
+def totp_valid(secret: str, code: str) -> bool:
+    if not secret: return False
+    totp = pyotp.TOTP(secret)
+    return totp.verify(code)
 
 
 def totp_uri(email: str, secret: str) -> str:
-    return (f"otpauth://totp/Toto%20%26%20Mimi:{email}"
-            f"?secret={secret}&issuer=Toto%20%26%20Mimi&digits=6&period=30")
+    return pyotp.totp.TOTP(secret).provisioning_uri(
+        name=email, 
+        issuer_name="Toto & Mimi"
+    )
+
 
 
 # ── users ───────────────────────────────────────────────────────────────────

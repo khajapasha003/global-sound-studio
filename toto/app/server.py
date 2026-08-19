@@ -111,15 +111,26 @@ async def security_headers(request: Request, call_next):
     LATENCY_SAMPLES.append(latency)
     if len(LATENCY_SAMPLES) > 100:
         LATENCY_SAMPLES.pop(0)
+@app.get("/api/auth/sessions")
+def api_list_sessions(user: dict = Depends(auth.require_admin)):
+    return auth.list_active_sessions(user["id"])
 
-    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
-    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    resp.headers.setdefault("X-Frame-Options", "DENY")
-    resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self' https://www.youtube.com https://youtube.com; media-src 'self' blob:; object-src 'none'; base-uri 'self';")
-    if APP_ENV == "prod":
-        resp.headers.setdefault("Strict-Transport-Security",
-                                "max-age=31536000; includeSubDomains; preload")
-    return resp
+@app.post("/api/auth/sessions/{session_id}/revoke")
+def api_revoke_session(session_id: int, user: dict = Depends(auth.require_admin)):
+    auth.revoke_session(session_id, revoked_by_id=user["id"])
+    return {"status": "ok"}
+
+@app.get("/api/auth/logs")
+def api_auth_logs(user: dict = Depends(auth.require_admin)):
+    with db.connect() as cx:
+        rows = cx.execute(
+            "SELECT * FROM auth_logs ORDER BY ts DESC LIMIT 1000"
+        ).fetchall()
+    logs = [dict(r) for r in rows]
+    # Check integrity for each log
+    for log in logs:
+        log["integrity"] = auth.verify_log_integrity(log)
+    return logs
 
 
 
