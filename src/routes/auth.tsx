@@ -54,7 +54,7 @@ function AuthPage() {
     setLoginErrorType(null);
 
     try {
-      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/login", {
+      const response = await fetch(`http://${window.location.hostname}:8000/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -100,7 +100,7 @@ function AuthPage() {
     setNotice(null);
 
     try {
-      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/forgot-password", {
+      const response = await fetch(`http://${window.location.hostname}:8000/api/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -131,7 +131,7 @@ function AuthPage() {
     }
 
     try {
-      const response = await fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/reset-password", {
+      const response = await fetch(`http://${window.location.hostname}:8000/api/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, token: resetToken, password }),

@@ -69,8 +69,9 @@ function Dashboard() {
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
-    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
+    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
+
 
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
@@ -218,20 +219,55 @@ function UsersTab() {
 function AuthLogsTab() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("");
 
-  useEffect(() => {
-    fetch("window.location.protocol + "//" + window.location.hostname + ":8000"/api/auth/logs")
+  const fetchLogs = () => {
+    setLoading(true);
+    fetch(`http://${window.location.hostname}:8000/api/auth/logs`)
       .then(res => res.json())
       .then(data => {
         setLogs(Array.isArray(data) ? data : []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchLogs();
   }, []);
+
+  const handleExport = () => {
+    window.open(`http://${window.location.hostname}:8000/api/auth/logs?format=csv`, '_blank');
+  };
+
+  const filteredLogs = logs.filter(log => 
+    (log.email || "").toLowerCase().includes(filter.toLowerCase()) ||
+    (log.event || "").toLowerCase().includes(filter.toLowerCase()) ||
+    (log.reason || "").toLowerCase().includes(filter.toLowerCase())
+  );
+
 
   return (
     <div className="space-y-8">
-      <h2 className="text-3xl font-black">Authentication Logs</h2>
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Authentication Logs</h2>
+        <div className="flex gap-4">
+          <input 
+            type="text" 
+            placeholder="Filter logs..." 
+            className="px-4 py-2 border rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <button 
+            onClick={handleExport}
+            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-sm hover:shadow-md transition-all"
+          >
+            Export CSV
+          </button>
+        </div>
+      </div>
+
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
@@ -244,7 +280,7 @@ function AuthLogsTab() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {logs.map((log: any) => (
+            {filteredLogs.map((log: any) => (
               <tr key={log.id} className="hover:bg-muted/30 transition-colors">
                 <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
                   {new Date(log.ts).toLocaleString()}

@@ -54,6 +54,10 @@ IDLE_TIMEOUT = dt.timedelta(hours=8)      # no activity for this long -> dead
 ABSOLUTE_TIMEOUT = dt.timedelta(days=7)   # hard ceiling, activity or not
 MAX_FAILED = 5
 LOCK_WINDOW = dt.timedelta(minutes=15)
+OTP_LIMIT = 3
+OTP_WINDOW = dt.timedelta(minutes=5)
+RESET_WINDOW = dt.timedelta(hours=1)
+
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 
@@ -98,8 +102,12 @@ CREATE TABLE IF NOT EXISTS auth_logs (
 CREATE TABLE IF NOT EXISTS otp_codes (
     email       TEXT PRIMARY KEY,
     code        TEXT NOT NULL,
-    expires_at  TEXT NOT NULL
+    expires_at  TEXT NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    requested_at TEXT NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0
 );
+
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
@@ -349,56 +357,95 @@ def log_auth(event: str, email: str = "", user_id: int | None = None,
         )
 
 
-def send_otp(email: str, path=None) -> str:
-    """Generate and store a 6-digit OTP. In real prod, this would email/SMS the user."""
-    code = f"{secrets.randbelow(1000000):06d}"
-    expires = _iso(_now() + dt.timedelta(minutes=10))
+def send_otp(email: str, ip: str = "", path=None) -> str:
+    """Generate and store a 6-digit OTP with rate limiting."""
+    email = email.lower().strip()
+    now = _now()
     with db.connect(path) as cx:
+        row = cx.execute("SELECT request_count, requested_at FROM otp_codes WHERE email = ?", (email,)).fetchone()
+        if row:
+            requested_at = _parse(row["requested_at"])
+            if requested_at and now - requested_at < OTP_WINDOW:
+                if row["request_count"] >= OTP_LIMIT:
+                    log_auth("otp_rate_limit", email=email, ip=ip, reason="Too many OTP requests", path=path)
+                    raise LoginError("rate_limit", f"Too many OTP requests. Please wait {OTP_WINDOW.seconds // 60} minutes.")
+                count = row["request_count"] + 1
+            else:
+                count = 1
+        else:
+            count = 1
+
+        code = f"{secrets.randbelow(1000000):06d}"
+        expires = _iso(now + dt.timedelta(minutes=10))
         cx.execute(
-            "INSERT INTO otp_codes (email, code, expires_at) VALUES (?,?,?) "
-            "ON CONFLICT(email) DO UPDATE SET code=excluded.code, expires_at=excluded.expires_at",
-            (email.lower(), code, expires)
+            "INSERT INTO otp_codes (email, code, expires_at, attempts, requested_at, request_count) VALUES (?,?,?,0,?,?) "
+            "ON CONFLICT(email) DO UPDATE SET code=excluded.code, expires_at=excluded.expires_at, attempts=0, "
+            "requested_at=excluded.requested_at, request_count=?",
+            (email, code, expires, _iso(now), count, count)
         )
-    log_auth("otp_sent", email=email, reason="Login verification")
+    log_auth("otp_sent", email=email, ip=ip, reason=f"Login OTP generated (request {count})", path=path)
     return code
 
 
-def verify_otp(email: str, code: str, delete: bool = True, path=None) -> bool:
+def verify_otp(email: str, code: str, delete: bool = True, ip: str = "", path=None) -> bool:
     email = email.strip().lower()
     with db.connect(path) as cx:
-        row = cx.execute("SELECT code, expires_at FROM otp_codes WHERE email = ?", (email,)).fetchone()
+        row = cx.execute("SELECT code, expires_at, attempts FROM otp_codes WHERE email = ?", (email,)).fetchone()
         if not row:
             return False
+        
+        if row["attempts"] >= MAX_FAILED:
+            log_auth("otp_fail", email=email, ip=ip, reason="OTP lockout (too many attempts)", path=path)
+            raise LoginError("locked", "Verification code locked. Please request a new one.")
+
         if row["expires_at"] < db.now():
             cx.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
+            log_auth("otp_fail", email=email, ip=ip, reason="OTP expired", path=path)
             return False
+            
         if not hmac.compare_digest(row["code"], code):
+            cx.execute("UPDATE otp_codes SET attempts = attempts + 1 WHERE email = ?", (email,))
             return False
+            
         if delete:
             cx.execute("DELETE FROM otp_codes WHERE email = ?", (email,))
         return True
 
 
-def create_reset_token(email: str, path=None) -> str:
-    """Create a high-entropy reset token and store it in otp_codes table."""
+def create_reset_token(email: str, ip: str = "", path=None) -> str:
+    """Create a high-entropy reset token and store it in otp_codes table with rate limiting."""
     email = email.strip().lower()
-    token = secrets.token_urlsafe(32)
-    expires = _iso(_now() + dt.timedelta(hours=1))
+    now = _now()
+    
     with db.connect(path) as cx:
-        cx.execute("INSERT OR REPLACE INTO otp_codes (email, code, expires_at) VALUES (?, ?, ?)",
-                   (email, token, expires))
+        row = cx.execute("SELECT request_count, requested_at FROM otp_codes WHERE email = ?", (email,)).fetchone()
+        if row:
+            requested_at = _parse(row["requested_at"])
+            if requested_at and now - requested_at < OTP_WINDOW and row["request_count"] >= OTP_LIMIT:
+                log_auth("reset_rate_limit", email=email, ip=ip, reason="Too many reset requests", path=path)
+                raise LoginError("rate_limit", "Too many password reset requests. Please wait.")
+
+        token = secrets.token_urlsafe(32)
+        expires = _iso(now + RESET_WINDOW)
+        cx.execute("INSERT OR REPLACE INTO otp_codes (email, code, expires_at, attempts, requested_at, request_count) "
+                   "VALUES (?, ?, ?, 0, ?, COALESCE((SELECT request_count + 1 FROM otp_codes WHERE email = ? AND requested_at > ?), 1))",
+                   (email, token, expires, _iso(now), email, _iso(now - OTP_WINDOW)))
+    
+    log_auth("reset_requested", email=email, ip=ip, reason="Reset token generated", path=path)
     return token
 
 
-def reset_password_with_token(email: str, token: str, new_password: str, path=None):
+def reset_password_with_token(email: str, token: str, new_password: str, ip: str = "", path=None):
     """Verify reset token and update password."""
-    if not verify_otp(email, token, delete=True, path=path):
+    if not verify_otp(email, token, delete=True, ip=ip, path=path):
         raise LoginError("invalid_token", "Reset token is invalid or expired")
     set_password(email, new_password, path=path)
     # Revoke all sessions for this user for security
     user = get_user(email, path)
     if user:
         revoke_all_sessions(user["id"], path=path)
+    log_auth("reset_ok", email=email, ip=ip, reason="Password reset successful", path=path)
+
 
 
 
@@ -442,13 +489,14 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
     else:
         # Fallback to OTP if no TOTP secret is set
         if not otp_code:
-            send_otp(user["email"], path=path)
+            send_otp(user["email"], ip=ip, path=path)
             raise LoginError("otp_required", "A verification code has been sent to your email")
-        if not verify_otp(user["email"], otp_code, path=path):
+        if not verify_otp(user["email"], otp_code, ip=ip, path=path):
             _register_failure(user, ip, path)
             log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
                      reason="Invalid OTP", path=path)
             raise LoginError("otp_invalid", "That verification code is not valid")
+
 
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
