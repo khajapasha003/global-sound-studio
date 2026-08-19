@@ -549,9 +549,10 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
         cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
                    "last_login_at = ? WHERE id = ?", (db.now(), user["id"]))
     
-    token, csrf, expires = create_session(user["id"], ip, user_agent, remember_me, path)
+    token, csrf, expires = create_session(user["id"], ip, user_agent, remember_me, mfa_verified=True, path=path)
     log_auth("login_ok", email=user['email'], user_id=user['id'], ip=ip, path=path)
     return get_user_by_id(user["id"], path), token, csrf, expires
+
 
 
 
