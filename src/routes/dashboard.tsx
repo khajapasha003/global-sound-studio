@@ -1302,10 +1302,12 @@ function SessionsTab() {
     fetchSessions();
   }, []);
 
-  const handleRevoke = async (id: number) => {
+  const handleRevoke = async (token: string) => {
     try {
-      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/sessions/${id}/revoke`, {
-        method: "POST"
+      const res = await fetch(`http://${window.location.hostname}:8000/api/auth/sessions/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token })
       });
       if (res.ok) {
         fetchSessions();
@@ -1316,6 +1318,7 @@ function SessionsTab() {
       alert("Error revoking session");
     }
   };
+
 
   return (
     <div className="space-y-8">
