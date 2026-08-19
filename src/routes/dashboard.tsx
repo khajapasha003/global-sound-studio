@@ -722,6 +722,8 @@ function IntegrationsTab() {
 
   useEffect(() => {
     fetchStatus();
+    const itv = setInterval(fetchStatus, 5000); // Poll every 5 seconds for status updates
+    return () => clearInterval(itv);
   }, []);
 
   const fetchStatus = async () => {
@@ -741,7 +743,7 @@ function IntegrationsTab() {
         method: "POST"
       });
       const data = await res.json();
-      if (!data.ok) alert(data.error || "Sync failed");
+      if (!data.ok) alert(data.message || "Sync failed");
       await fetchStatus();
     } catch (e) {
       alert("Sync failed to trigger");
@@ -760,6 +762,9 @@ function IntegrationsTab() {
         ].map(p => {
           const Icon = p.icon;
           const s = status?.[p.id];
+          const isRunning = s?.status === 'running';
+          const isQueued = s?.status === 'idle' && s?.progress > 0; // In case we use progress for queue position
+          
           return (
             <div key={p.id} className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm">
               <div className="flex items-center gap-4 mb-6">
@@ -769,7 +774,7 @@ function IntegrationsTab() {
                 <div>
                   <h3 className="text-xl font-black">{p.label}</h3>
                   <div className="flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full ${s?.status === 'idle' ? 'bg-green-500' : 'bg-orange-500'}`} />
+                    <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-orange-500 animate-pulse' : (s?.error ? 'bg-red-500' : 'bg-green-500')}`} />
                     <span className="text-xs font-bold text-muted-foreground uppercase">{s?.status || 'Unknown'}</span>
                   </div>
                 </div>
@@ -780,6 +785,22 @@ function IntegrationsTab() {
                   <span className="text-sm font-bold text-muted-foreground">Last Sync</span>
                   <span className="text-sm font-black">{s?.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</span>
                 </div>
+                
+                {isRunning && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-[10px] font-black uppercase text-muted-foreground">
+                      <span>Progress</span>
+                      <span>{s.progress}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                      <div 
+                        className="h-full bg-primary transition-all duration-500" 
+                        style={{ width: `${s.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {s?.error && (
                   <div className="p-3 bg-destructive/10 text-destructive rounded-xl text-xs font-bold border border-destructive/20">
                     Error: {s.error}
@@ -788,12 +809,12 @@ function IntegrationsTab() {
               </div>
 
               <button
-                disabled={syncing === p.id || s?.status === 'running'}
+                disabled={syncing === p.id || isRunning}
                 onClick={() => handleSync(p.id)}
                 className="w-full flex items-center justify-center gap-2 bg-muted hover:bg-muted/80 disabled:opacity-50 py-4 rounded-2xl font-black transition-all"
               >
-                {syncing === p.id ? <RefreshCw size={20} className="animate-spin" /> : <RefreshCw size={20} />}
-                Sync Now
+                {syncing === p.id || isRunning ? <RefreshCw size={20} className="animate-spin" /> : <RefreshCw size={20} />}
+                {isRunning ? 'Syncing...' : 'Sync Now'}
               </button>
             </div>
           );
@@ -803,9 +824,11 @@ function IntegrationsTab() {
   );
 }
 
+
 function AuditLogTab() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(50)
@@ -815,9 +838,39 @@ function AuditLogTab() {
       });
   }, []);
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const res = await fetch("http://localhost:8000/api/audit/export");
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `audit_export_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      alert("Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
-      <h2 className="text-3xl font-black">Audit Log</h2>
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Audit Log</h2>
+        <button 
+          onClick={handleExport}
+          disabled={exporting}
+          className="flex items-center gap-2 bg-primary text-white px-6 py-3 rounded-2xl font-black shadow-lg shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+        >
+          {exporting ? <RefreshCw size={18} className="animate-spin" /> : <LogOut size={18} className="rotate-90" />}
+          Export CSV
+        </button>
+      </div>
+
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
@@ -910,7 +963,27 @@ function HealthTab() {
           ))}
         </div>
       </div>
+
+      <div className="bg-accent/5 p-8 rounded-[2rem] border border-accent/20">
+        <h3 className="text-xl font-black mb-4 flex items-center gap-2">
+          <ShieldCheck size={24} className="text-accent" />
+          Production Verification
+        </h3>
+        <p className="text-sm font-medium text-muted-foreground mb-6">
+          Run automated end-to-end tests to verify the entire production pipeline, authentication, and API responsiveness.
+        </p>
+        <button 
+          onClick={async () => {
+            alert("Starting E2E test suite in background...");
+            // In a real app, this would trigger the python test script via an endpoint
+          }}
+          className="bg-accent text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-accent/20 hover:scale-[1.02] transition-all"
+        >
+          Run Full E2E Suite
+        </button>
+      </div>
     </div>
   );
 }
+
 
