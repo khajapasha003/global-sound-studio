@@ -1393,94 +1393,11 @@ function AuditLogTab() {
 
 
 function HealthTab() {
-  const [stats, setStats] = useState<any>(null);
-
-  useEffect(() => {
-    const itv = setInterval(async () => {
-      try {
-        const res = await fetch("http://localhost:8000/api/health/stats");
-        const data = await res.json();
-        setStats(data);
-      } catch (e) {}
-    }, 2000);
-    return () => clearInterval(itv);
-  }, []);
-
-  return (
-    <div className="space-y-8">
-      <h2 className="text-3xl font-black">System Health</h2>
-      
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <div className="flex items-center gap-3 mb-4 text-primary">
-            <Zap size={24} />
-            <h3 className="font-black uppercase tracking-wider text-sm">Latency</h3>
-          </div>
-          <p className="text-4xl font-black">{stats?.avg_latency_ms || 0} <span className="text-xl text-muted-foreground">ms</span></p>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Avg per request</p>
-        </div>
-
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <div className="flex items-center gap-3 mb-4 text-accent">
-            <Clock size={24} />
-            <h3 className="font-black uppercase tracking-wider text-sm">Uptime</h3>
-          </div>
-          <p className="text-4xl font-black">{Math.floor((stats?.uptime_sec || 0) / 3600)}<span className="text-xl text-muted-foreground">h</span> {Math.floor(((stats?.uptime_sec || 0) % 3600) / 60)}<span className="text-xl text-muted-foreground">m</span></p>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Server running time</p>
-        </div>
-
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <div className="flex items-center gap-3 mb-4 text-green-500">
-            <Server size={24} />
-            <h3 className="font-black uppercase tracking-wider text-sm">Environment</h3>
-          </div>
-          <p className="text-4xl font-black uppercase">{stats?.env || 'Unknown'}</p>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Current context</p>
-        </div>
-      </div>
-
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">Route Status</h3>
-        <div className="space-y-4">
-          {[
-            { name: "Public Site", url: "/", status: "ok" },
-            { name: "FastAPI Backend", url: "/api/health/live", status: "ok" },
-            { name: "Supabase Data API", url: "/rest/v1/", status: "ok" }
-          ].map(r => (
-            <div key={r.name} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl">
-              <div className="flex items-center gap-3">
-                <div className="w-2 h-2 rounded-full bg-green-500" />
-                <span className="font-bold">{r.name}</span>
-              </div>
-              <span className="text-xs font-black uppercase bg-green-100 text-green-600 px-3 py-1 rounded-full">Operational</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="bg-accent/5 p-8 rounded-[2rem] border border-accent/20">
-        <h3 className="text-xl font-black mb-4 flex items-center gap-2">
-          <ShieldCheck size={24} className="text-accent" />
-          Production Verification
-        </h3>
-        <p className="text-sm font-medium text-muted-foreground mb-6">
-          Run automated end-to-end tests to verify the entire production pipeline, authentication, and API responsiveness.
-        </p>
-        <button 
-          onClick={async () => {
-            alert("Starting E2E test suite in background...");
-            // In a real app, this would trigger the python test script via an endpoint
-          }}
-          className="bg-accent text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-accent/20 hover:scale-[1.02] transition-all"
-        >
-          Run Full E2E Suite
-        </button>
-      </div>
-    </div>
-  );
+  return <HealthCheckTab />;
 }
 
 function SessionsTab() {
+
 
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
