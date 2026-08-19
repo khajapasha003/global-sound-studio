@@ -1466,5 +1466,134 @@ function MLARolloutTab() {
     </div>
   );
 }
+function NewSongTab() {
+  const [topic, setTopic] = useState("");
+  const [slug, setSlug] = useState("");
+  const [langs, setLangs] = useState(["en", "te", "hi", "ta"]);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_HOST}/api/songs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, slug, langs })
+      });
+      if (!res.ok) throw new Error("Failed to initialize production");
+      alert("Production initialized!");
+      setTopic("");
+      setSlug("");
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      <h2 className="text-3xl font-black">Start New Production</h2>
+      
+      <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border">
+        <form className="space-y-6" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <label className="text-sm font-bold ml-1">Song Topic</label>
+            <input 
+              type="text" 
+              required
+              value={topic}
+              onChange={e => setTopic(e.target.value)}
+              placeholder="e.g. Learning colors with fruits"
+              className="w-full px-5 py-4 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-medium"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-bold ml-1">Internal Slug</label>
+            <input 
+              type="text" 
+              required
+              value={slug}
+              onChange={e => setSlug(e.target.value)}
+              placeholder="e.g. colors-fruits-01"
+              className="w-full px-5 py-4 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-mono text-sm"
+            />
+          </div>
+
+          <div className="space-y-4">
+            <label className="text-sm font-bold ml-1 block">Languages</label>
+            <div className="grid grid-cols-2 gap-4">
+              {[
+                { id: "en", label: "English" },
+                { id: "te", label: "Telugu" },
+                { id: "hi", label: "Hindi" },
+                { id: "ta", label: "Tamil" }
+              ].map(lang => (
+                <label key={lang.id} className="flex items-center gap-3 p-4 bg-muted rounded-2xl cursor-pointer hover:bg-muted/80 transition-colors">
+                  <input 
+                    type="checkbox" 
+                    checked={langs.includes(lang.id)}
+                    onChange={e => {
+                      if (e.target.checked) setLangs([...langs, lang.id]);
+                      else setLangs(langs.filter(l => l !== lang.id));
+                    }}
+                    className="w-5 h-5 rounded-md text-primary focus:ring-primary border-none bg-white" 
+                  />
+                  <span className="font-bold">{lang.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-4">
+            <button 
+              disabled={loading}
+              className="w-full bg-primary text-white text-lg font-black py-5 rounded-2xl shadow-xl hover:scale-[1.02] transition-all disabled:opacity-50"
+            >
+              {loading ? "Initializing..." : "Initialize Production"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function SettingsTab() {
+  const [secrets, setSecrets] = useState<any[]>([]);
+  
+  useEffect(() => {
+    setSecrets([
+      { name: "ANTHROPIC_API_KEY", status: "configured" },
+      { name: "LEONARDO_API_KEY", status: "configured" },
+      { name: "KLING_ACCESS_KEY", status: "configured" },
+      { name: "KLING_SECRET_KEY", status: "configured" },
+      { name: "TELEGRAM_BOT_TOKEN", status: "configured" },
+      { name: "YOUTUBE_CLIENT_SECRET", status: "missing" },
+    ]);
+  }, []);
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      <h2 className="text-3xl font-black">System Settings</h2>
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+        <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
+        <div className="space-y-4">
+          {secrets.map(s => (
+            <div key={s.name} className="flex items-center justify-between p-4 bg-muted rounded-2xl">
+              <span className="font-mono text-sm font-bold">{s.name}</span>
+              <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === 'configured' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                {s.status}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
