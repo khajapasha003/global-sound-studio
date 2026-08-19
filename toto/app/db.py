@@ -143,7 +143,20 @@ CREATE INDEX IF NOT EXISTS idx_videos_stage    ON videos(stage);
 CREATE INDEX IF NOT EXISTS idx_videos_song     ON videos(song_id);
 CREATE INDEX IF NOT EXISTS idx_vstats_video    ON video_stats(video_id, day);
 CREATE INDEX IF NOT EXISTS idx_cstats_lang     ON channel_stats(lang, day);
+CREATE TABLE IF NOT EXISTS jobs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    type        TEXT    NOT NULL,
+    video_id    INTEGER REFERENCES videos(id),
+    status      TEXT    NOT NULL DEFAULT 'pending',
+    progress    INTEGER NOT NULL DEFAULT 0,
+    message     TEXT    NOT NULL DEFAULT '',
+    result      TEXT    NOT NULL DEFAULT '{}',
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_ts       ON events(ts DESC);
+
 """
 
 
@@ -435,3 +448,35 @@ def overview(path=None) -> dict:
         "stage_order": STAGES,
         "stage_label": STAGE_LABEL,
     }
+
+
+# ── jobs ──────────────────────────────────────────────────────────────────
+
+def create_job(job_type: str, video_id: int | None = None, message: str = "", path=None) -> int:
+    with connect(path) as c:
+        res = c.execute(
+            "INSERT INTO jobs (type, video_id, status, progress, message, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (job_type, video_id, "pending", 0, message, now(), now())
+        )
+        return res.lastrowid
+
+def get_job(job_id: int, path=None) -> dict | None:
+    with connect(path) as c:
+        row = c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        return dict(row) if row else None
+
+def update_job(job_id: int, status: str = None, progress: int = None, message: str = None, result: str = None, path=None):
+    fields = {"updated_at": now()}
+    if status: fields["status"] = status
+    if progress is not None: fields["progress"] = progress
+    if message: fields["message"] = message
+    if result: fields["result"] = result
+    
+    set_clause = ", ".join([f"{k} = ?" for k in fields.keys()])
+    values = list(fields.values())
+    values.append(job_id)
+    
+    with connect(path) as c:
+        c.execute(f"UPDATE jobs SET {set_clause} WHERE id = ?", values)
+
