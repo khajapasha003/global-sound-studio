@@ -344,8 +344,9 @@ def revoke_all_sessions(user_id: int, keep_session_id: int | None = None, revoke
     with db.connect(path) as cx:
         cx.execute(
             "UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE user_id = ? "
-            "AND revoked_at IS NULL AND id IS NOT ?",
-            (_iso(_now()), revoked_by_id, user_id, keep_session_id))
+            "AND revoked_at IS NULL AND id != ?",
+            (_iso(_now()), revoked_by_id, user_id, keep_session_id or -1))
+
 
 
 
