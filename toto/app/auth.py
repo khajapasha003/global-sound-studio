@@ -279,7 +279,7 @@ def _hash_token(token: str) -> str:
 
 
 def create_session(user_id: int, ip: str = "", user_agent: str = "",
-                   remember_me: bool = False, path=None) -> tuple[str, str, dt.datetime]:
+                   remember_me: bool = False, mfa_verified: bool = False, path=None) -> tuple[str, str, dt.datetime]:
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(24)
     now = _now()
@@ -287,12 +287,11 @@ def create_session(user_id: int, ip: str = "", user_agent: str = "",
     with db.connect(path) as cx:
         cx.execute(
             "INSERT INTO sessions (user_id, token_hash, csrf_token, created_at, "
-            "last_seen_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?,?,?)",
+            "last_seen_at, expires_at, ip, user_agent, mfa_verified) VALUES (?,?,?,?,?,?,?,?,?)",
             (user_id, _hash_token(token), csrf, _iso(now), _iso(now),
-             _iso(expires), ip, user_agent[:300]))
+             _iso(expires), ip, user_agent[:300], 1 if mfa_verified else 0))
     return token, csrf, expires
 
-    return token, csrf
 
 
 def session_for(token: str, path=None) -> dict | None:
