@@ -12,9 +12,8 @@ Do not expose this app to the internet before that.**
 
 1. Lightsail → Create instance → Region closest to you (Mumbai `ap-south-1` for IST).
 2. Blueprint: **OS Only → Ubuntu 24.04 LTS**.
-3. Plan: start **2 GB RAM / 2 vCPU / 60 GB SSD**. If ffmpeg renders run on the
-   server, go **4 GB / 2 vCPU / 80 GB** and add a Lightsail block-storage disk for
-   `output/`.
+3. Plan: Use the **$20/month plan** (4 GB RAM / 2 vCPU / 80 GB SSD). 
+   *FFmpeg rendering and concurrent Python tasks require at least 4GB to prevent OOM errors.*
 4. Create an SSH key pair, download the `.pem`, `chmod 400` it.
 5. Attach a **static IP** (Networking → Create static IP → attach). Without this
    the IP changes on stop/start and DNS breaks.
