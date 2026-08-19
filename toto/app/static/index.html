@@ -214,8 +214,10 @@ const TABS = [
   ["settings",    "Settings",    viewSettings,   false],
   ["mla",         "MLA Rollout", viewMLA,        false],
   ["audit",       "Audit Log",   viewAudit,      false],
-
+  ["integrations", "Integrations", viewIntegrations, false],
+  ["health_stats", "System Health", viewHealthStats, false],
 ];
+
 function visibleTabs(){ return TABS.filter(t => !t[3] || ME.role === "admin"); }
 function currentTab(){
   const id = (location.hash || "#/overview").replace("#/","");

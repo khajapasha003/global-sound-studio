@@ -417,9 +417,15 @@ def current_user(request: Request) -> dict:
         if not sent or not hmac.compare_digest(sent, session["csrf_token"]):
             raise HTTPException(403, "CSRF token missing or invalid")
 
+    # Pass the session data along to the request state
     request.state.session = session
     request.state.user = user
+    
+    # Check if this user is a Supabase user by checking the STORAGE_BACKEND
+    # and trying to map the email to a Supabase user if needed.
+    # We'll just pass the user object as is, but ensuring we have the email.
     return user
+
 
 
 def require_user(user: dict = Depends(current_user)) -> dict:
