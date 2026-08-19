@@ -73,10 +73,9 @@ function Dashboard() {
     { id: "pipeline", label: "Pipeline", icon: Video },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
+    { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
-
-
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
@@ -84,6 +83,7 @@ function Dashboard() {
     { id: "mfa", label: "Security & MFA", icon: ShieldCheck },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
     { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
+
   ];
 
 
