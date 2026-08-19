@@ -432,7 +432,7 @@ class LoginError(Exception):
 
 
 def log_auth(event: str, email: str = "", user_id: int | None = None, 
-             ip: str = "", reason: str = "", path=None):
+             ip: str = "", reason: str = "", metadata: dict = None, path=None):
     ts = db.now()
     # Simple tamper-evident signature (in a real app, use a secret key)
     msg = f"{ts}|{event}|{email}|{ip}|{reason}"
@@ -440,8 +440,8 @@ def log_auth(event: str, email: str = "", user_id: int | None = None,
     
     with db.connect(path) as cx:
         cx.execute(
-            "INSERT INTO auth_logs (user_id, email, ip, event, reason, ts, signature) VALUES (?,?,?,?,?,?,?)",
-            (user_id, email, ip, event, reason, ts, signature)
+            "INSERT INTO auth_logs (ts, email, event, ip, reason, signature, metadata) VALUES (?,?,?,?,?,?,?)",
+            (ts, email, event, ip, reason, signature, json.dumps(metadata) if metadata else None)
         )
     
     # Trigger alerts for suspicious events
