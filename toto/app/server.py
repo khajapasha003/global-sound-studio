@@ -85,6 +85,8 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(sync_engine.sync_worker())
     asyncio.create_task(auto_poller())
     asyncio.create_task(health_monitor.run_health_checks())
+    asyncio.create_task(health_monitor.run_smoke_test_background())
+
     
     yield
 
@@ -253,8 +255,32 @@ def api_auth_logs_verify(user: dict = Depends(auth.require_admin)):
 
 
 
+@app.get("/api/admin/config")
+def api_get_admin_config(user: dict = Depends(auth.require_admin)):
+    """Read dynamic config from DB."""
+    return {
+        "DOMAIN": db.get_config("DOMAIN", "totomimi.com"),
+        "TELEGRAM_BOT_TOKEN": db.get_config("TELEGRAM_BOT_TOKEN", ""),
+        "ALERT_WEBHOOK_URL": db.get_config("ALERT_WEBHOOK_URL", ""),
+        "ALERT_EMAIL_TO": db.get_config("ALERT_EMAIL_TO", ""),
+    }
 
+@app.post("/api/admin/config")
+def api_set_admin_config(body: dict, user: dict = Depends(auth.require_admin)):
+    """Update dynamic config in DB."""
+    for k, v in body.items():
+        if k in ["DOMAIN", "TELEGRAM_BOT_TOKEN", "ALERT_WEBHOOK_URL", "ALERT_EMAIL_TO"]:
+            db.set_config(k, v)
+    auth.log_auth("config_update", email=user["email"], user_id=user["id"], reason=f"Updated keys: {list(body.keys())}")
+    return {"ok": True}
 
+@app.post("/api/admin/smoke-test")
+async def api_trigger_smoke_test(user: dict = Depends(auth.require_admin)):
+    """Manually trigger a smoke test."""
+    from toto.smoke_test import run_smoke_test
+    results = await run_smoke_test()
+    health_monitor.save_smoke_test_result(results)
+    return results
 
 @app.post("/api/auth/forgot-password")
 def api_forgot_password(body: dict, request: Request):

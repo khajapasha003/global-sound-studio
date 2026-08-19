@@ -101,6 +101,7 @@ def send_alert(status):
         except Exception as e:
             print(f"Failed to send Telegram alert: {e}")
 
+
     # Webhook
     webhook_url = os.getenv("ALERT_WEBHOOK_URL")
     if webhook_url:
@@ -108,3 +109,37 @@ def send_alert(status):
             requests.post(webhook_url, json=status, timeout=5)
         except Exception as e:
             print(f"Failed to send Webhook alert: {e}")
+
+    # Email (if configured)
+    email_user = os.getenv("ALERT_EMAIL_USER")
+    email_pass = os.getenv("ALERT_EMAIL_PASS")
+    email_to = os.getenv("ALERT_EMAIL_TO")
+    if email_user and email_pass and email_to:
+        try:
+            import smtplib
+            from email.mime.text import MIMEText
+            email_msg = MIMEText(msg)
+            email_msg["Subject"] = "SYSTEM ALERT: totomimi.com"
+            email_msg["From"] = email_user
+            email_msg["To"] = email_to
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+                server.login(email_user, email_pass)
+                server.send_message(email_msg)
+        except Exception as e:
+            print(f"Failed to send Email alert: {e}")
+
+async def run_smoke_test_background():
+    """Background task to run periodic smoke tests."""
+    from toto.smoke_test import run_smoke_test
+    while True:
+        try:
+            results = await run_smoke_test()
+            save_smoke_test_result(results)
+        except Exception as e:
+            print(f"Smoke test background error: {e}")
+        await asyncio.sleep(3600) # Every hour
+
+def save_smoke_test_result(results):
+    msg = f"Smoke test: {'OK' if results.get('ok') else 'FAIL'}"
+    auth.log_auth("smoke_test", email="system", user_id=0, reason=msg, metadata=results)
+

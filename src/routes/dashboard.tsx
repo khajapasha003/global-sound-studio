@@ -1277,8 +1277,59 @@ function AuditLogTab() {
 
 
 function HealthTab() {
-  return <HealthCheckTab />;
+  const [running, setRunning] = useState(false);
+  const [smokeResult, setSmokeResult] = useState<any>(null);
+
+  const runSmokeTest = async () => {
+    setRunning(true);
+    try {
+      const res = await fetch(`http://${window.location.hostname}:8000/api/admin/smoke-test`, { method: 'POST' });
+      const data = await res.json();
+      setSmokeResult(data);
+    } catch (e) {
+      alert('Smoke test failed to trigger');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="space-y-12">
+      <div className="flex justify-between items-center">
+        <h2 className="text-4xl font-black">System Health</h2>
+        <button 
+          onClick={runSmokeTest}
+          disabled={running}
+          className="flex items-center gap-2 bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+        >
+          {running ? <RefreshCw className="animate-spin" /> : <Play size={20} />}
+          Run Smoke Test
+        </button>
+      </div>
+
+      {smokeResult && (
+        <div className={`p-8 rounded-[2rem] border ${smokeResult.ok ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+          <h3 className={`text-xl font-black mb-4 ${smokeResult.ok ? 'text-green-700' : 'text-red-700'}`}>
+            {smokeResult.ok ? 'Smoke Test Passed!' : 'Smoke Test Failed'}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {Object.entries(smokeResult.services || {}).map(([name, s]: [string, any]) => (
+              <div key={name} className="flex items-center justify-between p-4 bg-white/50 rounded-xl">
+                <span className="font-bold capitalize">{name}</span>
+                <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${s.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                  {s.ok ? 'OK' : 'FAIL'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <HealthCheckTab />
+    </div>
+  );
 }
+
 
 function SessionsTab() {
 
