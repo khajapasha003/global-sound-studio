@@ -95,7 +95,7 @@ function Dashboard() {
 
   return (
     <div className="flex min-h-screen bg-muted/30">
-      <OnboardingWizard />
+      {/* OnboardingWizard removed from global level as it has its own tab */}
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
