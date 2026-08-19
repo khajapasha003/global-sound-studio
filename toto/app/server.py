@@ -448,6 +448,18 @@ def api_sync_trigger(platform: str, user: dict = Depends(auth.require_admin)):
         return {"ok": True}
     return JSONResponse({"ok": False, "message": "Invalid platform"}, status_code=400)
 
+@app.get("/api/rollout/status")
+def api_rollout_status(user: dict = Depends(auth.require_user)):
+    from app import youtube_stats
+    return youtube_stats.get_rollout_status()
+
+@app.post("/api/mla/upload")
+def api_mla_upload(body: dict, user: dict = Depends(auth.require_admin)):
+    """Triggers MLA processing run."""
+    # Placeholder for actual background job trigger
+    # In a real app, this would use the `jobs` table we added to db.py
+    return {"ok": True, "job_id": "job_123"}
+
 
 
 # ── write endpoints (admin only) ────────────────────────────────────────────
