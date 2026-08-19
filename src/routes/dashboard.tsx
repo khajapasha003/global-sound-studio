@@ -1456,18 +1456,16 @@ function MFASetupTab() {
             <p className="text-sm text-muted-foreground">Scan this QR code with your authenticator app.</p>
           </div>
 
-          <div className="flex justify-center p-4 bg-muted rounded-2xl">
-            {/* Using a placeholder for QR - in real prod we'd use a QR lib, but we can display the URI for copy-paste too */}
-            <div className="text-center space-y-4">
-               <div className="w-48 h-48 bg-white border border-border rounded-xl flex items-center justify-center text-[10px] font-bold text-muted-foreground p-4">
-                 [QR CODE: {enrollData.secret}]
-               </div>
-               <div className="text-left">
-                  <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Manual Entry Code</p>
-                  <code className="bg-white px-3 py-2 rounded-lg border border-border text-xs font-mono break-all block">{enrollData.secret}</code>
-               </div>
+          <div className="flex flex-col items-center gap-6 p-6 bg-muted rounded-[2rem]">
+            {enrollData.qr_code && (
+              <img src={enrollData.qr_code} alt="MFA QR Code" className="w-48 h-48 rounded-xl shadow-inner bg-white p-2" />
+            )}
+            <div className="w-full text-left">
+              <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Manual Entry Code</p>
+              <code className="bg-white px-3 py-2 rounded-lg border border-border text-xs font-mono break-all block">{enrollData.secret}</code>
             </div>
           </div>
+
 
           <div className="space-y-4">
             <div>
