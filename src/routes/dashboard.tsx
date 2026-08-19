@@ -971,14 +971,25 @@ function MLAWizard({ onClose }: { onClose: () => void }) {
                 </>
               ) : (
                 <div className="space-y-8">
-                  <h4 className="text-2xl font-black">Processing in Background</h4>
+                  <h4 className="text-2xl font-black">
+                    {jobStatus.status === 'completed' ? 'Processing Complete' : 
+                     jobStatus.status === 'failed' ? 'Processing Failed' : 'Processing in Background'}
+                  </h4>
                   <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-                    <div className="h-full bg-primary transition-all duration-1000" style={{ width: '45%' }}></div>
+                    <div 
+                      className={`h-full transition-all duration-1000 ${jobStatus.status === 'failed' ? 'bg-destructive' : 'bg-primary'}`} 
+                      style={{ width: `${jobStatus.progress || 0}%` }}
+                    />
                   </div>
                   <div className="p-4 bg-muted rounded-2xl text-sm font-bold">
-                    [JOB {jobStatus.id}] Step 2 of 5: Mastering Telugu track...
+                    [JOB {jobStatus.id}] {jobStatus.message}
                   </div>
-                  <p className="text-xs font-bold text-muted-foreground italic">You will receive a Telegram alert once complete.</p>
+                  <p className="text-xs font-bold text-muted-foreground italic">
+                    {jobStatus.status === 'completed' ? 'Success! You can now upload the audio tracks.' :
+                     jobStatus.status === 'failed' ? 'An error occurred during processing.' :
+                     'You will receive a Telegram alert once complete.'}
+                  </p>
+
                   <button onClick={onClose} className="w-full bg-muted py-4 rounded-2xl font-bold">Close Wizard</button>
                 </div>
               )}
