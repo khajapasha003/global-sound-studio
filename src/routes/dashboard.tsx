@@ -1875,6 +1875,8 @@ function HealthCheckTab() {
         </div>
       </div>
 
+      <HealthTimeline logs={logs} />
+
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
