@@ -101,7 +101,6 @@ def send_alert(status):
         except Exception as e:
             print(f"Failed to send Telegram alert: {e}")
 
-
     # Webhook
     webhook_url = os.getenv("ALERT_WEBHOOK_URL")
     if webhook_url:
@@ -130,36 +129,36 @@ def send_alert(status):
             print(f"Failed to send Email alert: {e}")
 
 async def run_smoke_test_background():
-    """Background task to run periodic smoke tests."""
+    """Background task to run periodic smoke tests for uptime monitoring."""
     from smoke_test import run_smoke_test
     while True:
         try:
             results = await run_smoke_test()
-            # Uptime check for Nginx/HTTPS and Backend
-            if not results.get("ok"):
-                errors = results.get("errors", [])
-                if not errors and not results.get("services", {}).get("api", {}).get("ok"):
-                    errors.append("FastAPI Backend is down or returning errors")
-                
-                # Check for frontend/Nginx issues (title check failed in smoke test usually means Nginx is up but app has issues)
-                if not results.get("services", {}).get("frontend", {}).get("ok"):
-                    errors.append("Frontend/Nginx verification failed (title mismatch or unreachable)")
-
-                if errors:
-                    send_alert({"ok": False, "errors": errors})
             
-            # Save results for UI
-            db.log(f"periodic_health_check: {'OK' if results.get('ok') else 'FAIL'}", 
-                   stage="health", 
-                   metadata=results)
+            # Analyze results for alerts
+            errors = []
+            if not results.get("ok"):
+                errors = results.get("errors", []) or []
+                
+                # Check specific services from smoke test
+                services = results.get("services", {})
+                if not services.get("api", {}).get("ok"):
+                    errors.append("FastAPI Backend API is down or unreachable")
+                if not services.get("database", {}).get("ok"):
+                    errors.append("Database connectivity failed")
+                if not services.get("frontend", {}).get("ok"):
+                    errors.append("Nginx/HTTPS/Frontend verification failed (Title mismatch)")
+            
+            if errors:
+                send_alert({"ok": False, "errors": errors})
+            
+            # Save results for dashboard visibility
+            save_smoke_test_result(results)
             
         except Exception as e:
             print(f"Smoke test background error: {e}")
-        await asyncio.sleep(600) # Every 10 minutes for high availability monitoring
-
+        await asyncio.sleep(600) # Every 10 minutes
 
 def save_smoke_test_result(results):
     msg = f"Smoke test: {'OK' if results.get('ok') else 'FAIL'}"
     auth.log_auth("smoke_test", email="system", user_id=0, reason=msg, metadata=results)
-
-
