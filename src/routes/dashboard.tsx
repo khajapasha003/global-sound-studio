@@ -165,6 +165,7 @@ function Dashboard() {
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
             {activeTab === "alerts" && <AlertsTab />}
+            {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
             {activeTab === "onboarding" && <OnboardingWizard />}
             {activeTab === "new-song" && <NewSongTab />}
