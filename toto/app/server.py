@@ -111,6 +111,20 @@ def validate_env():
 validate_env()
 
 app = FastAPI(
+
+@app.get("/api/videos")
+def get_videos_public():
+    import sqlite3
+    try:
+        conn = sqlite3.connect("toto/totomimi.db")
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        rows = cursor.execute("SELECT * FROM videos").fetchall()
+        data = [dict(r) for r in rows]
+        conn.close()
+        return data
+    except Exception as e:
+        return {"error": str(e)}
     title="Toto & Mimi Control",
     docs_url="/api/docs" if APP_ENV != "prod" else None,
     redoc_url=None,
