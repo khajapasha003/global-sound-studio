@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            nikasalu em cheyali clarity undha bliend ga try cheyaku with proofds tho commands and fixes chey
+                                            still you doing same mistake cler your self first
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
