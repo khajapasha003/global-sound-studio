@@ -164,7 +164,7 @@ def _trigger_security_alert(email: str, event: str, reason: str, ip: str):
     
     # We use the health_monitor to send the actual alerts
     from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]})
+    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
 
 
 def verify_log_integrity(log_row: dict) -> bool:
