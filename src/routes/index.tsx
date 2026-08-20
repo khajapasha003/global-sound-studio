@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            yes still failing
+                                            nv correct gane analise chesthunnava enthasepani ela chesthu veladham chala time waste chesthunnav cler ga asalu issue enti identify chesi cler steps evvu
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
