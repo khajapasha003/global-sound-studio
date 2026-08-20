@@ -660,8 +660,9 @@ function PipelineTab() {
                         {video.stage === "awaiting_approval" ? <Play size={40} /> : <Video size={40} />}
                       </div>
                       {video.thumb_path && (
-                        <img src={video.thumb_path} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                        <img src={video.thumb_path.startsWith('http') ? video.thumb_path : `${API_HOST}/api/media/${video.thumb_path}`} alt="" className="absolute inset-0 w-full h-full object-cover" />
                       )}
+
                     </div>
                     <h4 className="font-bold mb-1 group-hover:text-primary transition-colors">{video.songs?.topic}</h4>
                     <div className="flex justify-between items-center">
