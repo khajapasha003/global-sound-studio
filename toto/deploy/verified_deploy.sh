@@ -8,11 +8,16 @@ DOMAIN="totomimi.com"
 
 echo "--- Toto & Mimi: Deep Analysis & Verified Deployment ---"
 
+# 0. Fix Git Dubious Ownership
+echo "Fixing Git ownership issues..."
+git config --global --add safe.directory /srv/toto/app
+sudo chown -R ubuntu:ubuntu /srv/toto/app
+cd /srv/toto/app
+
 # 1. Clean up and establish the correct directory structure
 echo "Initializing clean deployment directory..."
 sudo mkdir -p /srv/toto/app
 sudo chown -R ubuntu:ubuntu /srv/toto/app
-cd /srv/toto/app
 
 # 2. Check if git is initialized, if not, do it correctly
 if [ ! -d ".git" ]; then
