@@ -1,38 +1,47 @@
 #!/bin/bash
-# Toto & Mimi: Full System Cleanup & Recovery
+# Toto & Mimi: Full Infrastructure Cleanup & Health Check Reset
+# Use this to clear port conflicts, crashed services, and incorrect Nginx states.
+
 set -e
 
-echo "--- 1. Killing conflicting processes ---"
+echo "--- STARTING FULL SYSTEM CLEANUP ---"
+
+# 1. Kill all potential backend/frontend processes
+echo "Stopping all application processes..."
 sudo pkill -f uvicorn || true
+sudo pkill -f node || true
 sudo systemctl stop toto || true
-sudo systemctl stop nginx || true
 
-echo "--- 2. Fixing DNS/SSL Nginx Block ---"
-# Create a minimal Nginx config that only serves the ACME challenge and redirects
-sudo tee /etc/nginx/sites-available/toto << 'INNER'
-server {
-    listen 80;
-    server_name totomimi.com www.totomimi.com;
+# 2. Reset Port 8000 (FastAPI)
+echo "Clearing Port 8000..."
+LSOF_CMD=$(sudo lsof -t -i:8000)
+if [ ! -z "$LSOF_CMD" ]; then
+    sudo kill -9 $LSOF_CMD
+fi
 
-    location /.well-known/acme-challenge/ {
-        root /var/www/html;
-    }
-
-    location / {
-        return 301 https://\$host\$request_uri;
-    }
-}
-INNER
-
-echo "--- 3. Defining Shared Memory Zones ---"
-# Ensure 'login' zone exists in nginx.conf
+# 3. Fix Nginx Shared Memory Zone 'login' (The common failure point)
+echo "Ensuring Nginx shared memory zones are defined..."
 if ! grep -q "limit_req_zone .* zone=login:" /etc/nginx/nginx.conf; then
     sudo sed -i '/http {/a \    limit_req_zone $binary_remote_addr zone=login:10m rate=1r/s;' /etc/nginx/nginx.conf
 fi
 
-echo "--- 4. Restarting Nginx ---"
-sudo systemctl start nginx
+# 4. Allow ACME Challenge (Fix 403 errors in Certbot)
+echo "Configuring Nginx to allow Certbot ACME challenges..."
+TOTO_CONF="/etc/nginx/sites-available/toto"
+if [ -f "$TOTO_CONF" ]; then
+    # Ensure the location block for acme-challenge exists before the redirect
+    if ! grep -q "acme-challenge" "$TOTO_CONF"; then
+        sudo sed -i 's|return 301 https://$host$request_uri;|location /.well-known/acme-challenge/ { root /var/www/html; } return 301 https://$host$request_uri;|g' "$TOTO_CONF"
+    fi
+fi
 
-echo "--- 5. Resetting Systemd Service ---"
-sudo systemctl daemon-reload
-sudo systemctl enable toto
+# 5. Verify Permissions
+echo "Fixing file ownership..."
+sudo chown -R ubuntu:ubuntu /srv/toto/app
+
+# 6. Restart Nginx
+echo "Restarting Nginx..."
+sudo nginx -t && sudo systemctl restart nginx
+
+echo "--- CLEANUP COMPLETE ---"
+echo "Next step: Run 'sudo bash toto/deploy/verified_deploy.sh'"
