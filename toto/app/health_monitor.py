@@ -111,8 +111,8 @@ def send_alert(status, path=None):
     subject = "SYSTEM ALERT: totomimi.com (FAIL status detected)"
     
     # Telegram
-    token = os.getenv("TELEGRAM_BOT_TOKEN") or db.get_config("TELEGRAM_BOT_TOKEN")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID") or db.get_config("TELEGRAM_CHAT_ID")
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or db.get_config("TELEGRAM_BOT_TOKEN", path=path)
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or db.get_config("TELEGRAM_CHAT_ID", path=path)
     if token and chat_id:
         try:
             requests.post(f"https://api.telegram.org/bot{token}/sendMessage", 
@@ -121,7 +121,7 @@ def send_alert(status, path=None):
             print(f"Failed to send Telegram alert: {e}")
 
     # Webhook
-    webhook_url = os.getenv("ALERT_WEBHOOK_URL") or db.get_config("ALERT_WEBHOOK_URL")
+    webhook_url = os.getenv("ALERT_WEBHOOK_URL") or db.get_config("ALERT_WEBHOOK_URL", path=path)
     if webhook_url:
         try:
             requests.post(webhook_url, json=status, timeout=5)
@@ -129,7 +129,7 @@ def send_alert(status, path=None):
             print(f"Failed to send Webhook alert: {e}")
 
     # Email
-    email_to = os.getenv("ALERT_EMAIL_TO") or db.get_config("ALERT_EMAIL_TO")
+    email_to = os.getenv("ALERT_EMAIL_TO") or db.get_config("ALERT_EMAIL_TO", path=path)
     if email_to:
         try:
             import smtplib
