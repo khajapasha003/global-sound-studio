@@ -81,15 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Deploy the application to my VPS (Lightsail) and verify the domain routing works end to end.
-
-Create separate staging and production environment configurations so deployments don’t break existing functionality.
-
-Add complete login and logout flows for the dashboard, including secure session handling and role checks.
-
-Display a real-time deployment/status banner on the homepage that reflects whether deployments are completed.
-
-Implement automated smoke tests for each deployment and enable a safe rollback plan if checks fail.
+                                            Deploy the application to my AWS Lightsail VPS and verify the domain routing end to end.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
