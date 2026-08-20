@@ -81,15 +81,15 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Verify that the homepage hero text change is correctly deployed and looks right on mobile and desktop.
+                                            Verify that the updated homepage hero text renders correctly on both mobile and desktop.
 
-Implement login and logout so I can access the dashboard securely.
+Implement login for the dashboard so I can access it securely.
 
-Create clear dashboard tabs for System Health, Alerts, and Audit Log so I can find everything fast.
+Add a logout button and session handling so my dashboard access ends securely.
+
+Create dashboard tabs for System Health, Alerts, and Audit Log so I can navigate quickly.
 
 Add an audit trail screen that lists alert acknowledgements with timestamps and admin identifiers.
-
-Write a step-by-step deployment checklist for the VPS (Lightsail), including environment variables and running the updated app.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
