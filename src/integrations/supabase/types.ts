@@ -68,6 +68,51 @@ export type Database = {
         }
         Relationships: []
       }
+      dns_alert_configs: {
+        Row: {
+          alert_on_dns_change: boolean
+          alert_on_ssl_failure: boolean
+          created_at: string | null
+          domain: string
+          email_alerts_enabled: boolean
+          email_recipients: string[] | null
+          id: string
+          last_known_ip: string | null
+          last_known_ssl_valid: boolean | null
+          updated_at: string | null
+          webhook_alerts_enabled: boolean
+          webhook_urls: string[] | null
+        }
+        Insert: {
+          alert_on_dns_change?: boolean
+          alert_on_ssl_failure?: boolean
+          created_at?: string | null
+          domain?: string
+          email_alerts_enabled?: boolean
+          email_recipients?: string[] | null
+          id?: string
+          last_known_ip?: string | null
+          last_known_ssl_valid?: boolean | null
+          updated_at?: string | null
+          webhook_alerts_enabled?: boolean
+          webhook_urls?: string[] | null
+        }
+        Update: {
+          alert_on_dns_change?: boolean
+          alert_on_ssl_failure?: boolean
+          created_at?: string | null
+          domain?: string
+          email_alerts_enabled?: boolean
+          email_recipients?: string[] | null
+          id?: string
+          last_known_ip?: string | null
+          last_known_ssl_valid?: boolean | null
+          updated_at?: string | null
+          webhook_alerts_enabled?: boolean
+          webhook_urls?: string[] | null
+        }
+        Relationships: []
+      }
       events: {
         Row: {
           id: string

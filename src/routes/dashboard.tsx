@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getDnsStatus } from "@/lib/dns.functions";
+import { getDnsStatus, getDnsAlertConfig, updateDnsAlertConfig } from "@/lib/dns.functions";
 import { 
   LayoutDashboard, 
   Video, 
@@ -2308,6 +2308,137 @@ function AuditLogV2Tab() {
 
 const DNS_POLL_INTERVAL_MS = 180000; // auto-refresh every 3 minutes
 
+function DNSAlertSettings({ domain }: { domain: string }) {
+  const queryClient = useQueryClient();
+  const { data: config, isLoading } = useQuery({
+    queryKey: ['dns-alert-config', domain],
+    queryFn: () => getDnsAlertConfig({ data: { domain } })
+  });
+
+  const [localConfig, setLocalConfig] = useState<any>(null);
+
+  useEffect(() => {
+    if (config) setLocalConfig(config);
+  }, [config]);
+
+  const handleSave = async () => {
+    try {
+      await updateDnsAlertConfig({ data: {
+        id: localConfig.id,
+        domain: localConfig.domain,
+        email_alerts_enabled: localConfig.email_alerts_enabled,
+        email_recipients: localConfig.email_recipients,
+        webhook_alerts_enabled: localConfig.webhook_alerts_enabled,
+        webhook_urls: localConfig.webhook_urls,
+        alert_on_dns_change: localConfig.alert_on_dns_change,
+        alert_on_ssl_failure: localConfig.alert_on_ssl_failure,
+      }});
+      queryClient.invalidateQueries({ queryKey: ['dns-alert-config'] });
+      alert("Alert settings saved!");
+    } catch (e) {
+      alert("Failed to save settings");
+    }
+  };
+
+  if (isLoading || !localConfig) return <div className="animate-pulse h-64 bg-muted rounded-3xl" />;
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-8">
+      <div className="flex items-center gap-4">
+        <div className="p-3 rounded-2xl bg-primary/10 text-primary">
+          <Settings size={24} />
+        </div>
+        <div>
+          <h3 className="text-xl font-black">Alert Configuration</h3>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Notification Channels & Triggers</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="space-y-6">
+          <h4 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Triggers</h4>
+          <div className="space-y-4">
+            <label className="flex items-center gap-3 cursor-pointer group">
+              <input 
+                type="checkbox" 
+                className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
+                checked={localConfig.alert_on_dns_change}
+                onChange={e => setLocalConfig({...localConfig, alert_on_dns_change: e.target.checked})}
+              />
+              <span className="font-bold text-sm group-hover:text-primary transition-colors">Alert on DNS A-record Change</span>
+            </label>
+            <label className="flex items-center gap-3 cursor-pointer group">
+              <input 
+                type="checkbox" 
+                className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
+                checked={localConfig.alert_on_ssl_failure}
+                onChange={e => setLocalConfig({...localConfig, alert_on_ssl_failure: e.target.checked})}
+              />
+              <span className="font-bold text-sm group-hover:text-primary transition-colors">Alert on SSL Verification Failure</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          <h4 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Channels</h4>
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <label className="flex items-center gap-3 cursor-pointer group">
+                <input 
+                  type="checkbox" 
+                  className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
+                  checked={localConfig.email_alerts_enabled}
+                  onChange={e => setLocalConfig({...localConfig, email_alerts_enabled: e.target.checked})}
+                />
+                <span className="font-bold text-sm">Email Notifications</span>
+              </label>
+              {localConfig.email_alerts_enabled && (
+                <input 
+                  type="text"
+                  placeholder="Comma separated emails..."
+                  className="w-full px-4 py-2 rounded-xl bg-muted border-none text-xs font-bold"
+                  value={localConfig.email_recipients.join(', ')}
+                  onChange={e => setLocalConfig({...localConfig, email_recipients: e.target.value.split(',').map(s => s.trim()).filter(Boolean)})}
+                />
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex items-center gap-3 cursor-pointer group">
+                <input 
+                  type="checkbox" 
+                  className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
+                  checked={localConfig.webhook_alerts_enabled}
+                  onChange={e => setLocalConfig({...localConfig, webhook_alerts_enabled: e.target.checked})}
+                />
+                <span className="font-bold text-sm">Webhook (Slack/Discord)</span>
+              </label>
+              {localConfig.webhook_alerts_enabled && (
+                <input 
+                  type="text"
+                  placeholder="Webhook URL..."
+                  className="w-full px-4 py-2 rounded-xl bg-muted border-none text-xs font-bold"
+                  value={localConfig.webhook_urls.join(', ')}
+                  onChange={e => setLocalConfig({...localConfig, webhook_urls: e.target.value.split(',').map(s => s.trim()).filter(Boolean)})}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-6 border-t flex justify-end">
+        <button 
+          onClick={handleSave}
+          className="bg-primary text-white px-8 py-3 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
+        >
+          Save Alert Config
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function DNSStatusTab() {
   const { data, isLoading, refetch, isRefetching, dataUpdatedAt } = useQuery({
     queryKey: ['dns-status'],
@@ -2337,7 +2468,7 @@ function DNSStatusTab() {
   const ss = String(secondsLeft % 60).padStart(2, "0");
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-20">
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-black">DNS &amp; SSL Status</h2>
@@ -2472,6 +2603,8 @@ function DNSStatusTab() {
           </div>
         </div>
       </div>
+
+      <DNSAlertSettings domain="totomimi.com" />
 
       <div className="bg-accent/5 p-6 rounded-3xl border border-accent/20">
         <h4 className="font-black text-accent text-sm mb-2">Pro-Tip for GoDaddy Users</h4>
