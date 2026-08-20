@@ -79,6 +79,7 @@ function Dashboard() {
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "alerts", label: "Alerts", icon: AlertCircle, adminOnly: true },
+    { id: "audit-v2", label: "Security Audit", icon: ShieldCheck, adminOnly: true },
 
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
@@ -160,6 +161,7 @@ function Dashboard() {
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
             {activeTab === "alerts" && <AlertsTab />}
+            {activeTab === "audit-v2" && <AuditLogV2Tab />}
             {activeTab === "onboarding" && <OnboardingWizard />}
             {activeTab === "new-song" && <NewSongTab />}
             {activeTab === "settings" && <SettingsTab />}
@@ -1899,19 +1901,28 @@ function HealthTimeline({ logs }: { logs: any[] }) {
           Health History Timeline
         </h3>
         {openFailures > 0 && (
-          <button
-            onClick={ackAll}
-            disabled={busyId === -1}
-            className="px-4 py-2 rounded-xl bg-primary text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
-          >
-            {busyId === -1 ? 'Acknowledging…' : `Acknowledge all (${openFailures})`}
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => window.open(`${API_HOST}/api/health/export`, '_blank')}
+              className="px-4 py-2 rounded-xl bg-muted text-foreground text-[10px] font-black uppercase tracking-widest hover:bg-muted/80 transition-all"
+            >
+              Export CSV
+            </button>
+            <button
+              onClick={ackAll}
+              disabled={busyId === -1}
+              className="px-4 py-2 rounded-xl bg-primary text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
+            >
+              {busyId === -1 ? 'Acknowledging…' : `Acknowledge all (${openFailures})`}
+            </button>
+          </div>
         )}
       </div>
 
       <div className="relative space-y-6 before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-muted before:via-muted before:to-transparent">
         {displayLogs.map((log, i) => {
           const isOk = log.status === 'ok';
+          const isEscalated = !!log.escalated_at;
           const acked = Boolean(log.acked_at);
           return (
             <div key={log.id || i} className="relative flex items-center justify-between gap-4 group">

@@ -779,18 +779,11 @@ def current_user(request: Request) -> dict:
         revoke_session(session["id"])
         raise HTTPException(401, "Not signed in")
 
-    # MFA Requirement for Admins
-    if user["role"] == "admin" and user["totp_secret"]:
-        # If admin has 2FA enabled, they MUST be on a session that verified it
-        # In a real app, we'd add 'mfa_verified' to the session table
-        if not session.get("mfa_verified"):
-             # For now, we rely on the login() function enforcing it, 
-             # but we could check a session flag here if we wanted post-login enforcement.
-             pass
-
+    # CSRF Protection: Required for all state-changing methods
     if request.method not in SAFE_METHODS:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, session["csrf_token"]):
+            auth_log("csrf_fail", email=user["email"], ip=request.client.host if request.client else "", reason="CSRF token mismatch")
             raise HTTPException(403, "CSRF token missing or invalid")
 
     request.state.session = session

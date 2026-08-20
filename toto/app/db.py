@@ -149,7 +149,9 @@ CREATE TABLE IF NOT EXISTS health_checks (
     latency_ms  INTEGER,
     error       TEXT,
     acked_at    TEXT,
-    acked_by    TEXT
+    acked_by    TEXT,
+    escalated_at TEXT,
+    resolved_at TEXT
 );
 
 
@@ -188,6 +190,10 @@ def init(path: Path | str | None = None):
             c.execute("ALTER TABLE health_checks ADD COLUMN acked_at TEXT")
         if "acked_by" not in cols:
             c.execute("ALTER TABLE health_checks ADD COLUMN acked_by TEXT")
+        if "escalated_at" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN escalated_at TEXT")
+        if "resolved_at" not in cols:
+            c.execute("ALTER TABLE health_checks ADD COLUMN resolved_at TEXT")
     return path or DB_PATH
 
 
