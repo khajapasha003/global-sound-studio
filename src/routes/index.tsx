@@ -81,15 +81,11 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Verify that the updated homepage hero text renders correctly on both mobile and desktop.
+                                            Fix the duplicate function implementations in src/routes/dashboard.tsx so the TypeScript build passes.
 
-Implement login for the dashboard so I can access it securely.
+Add an automated TypeScript typecheck step to my CI pipeline so build errors like TS2393 are caught before deploys.
 
-Add a logout button and session handling so my dashboard access ends securely.
-
-Create dashboard tabs for System Health, Alerts, and Audit Log so I can navigate quickly.
-
-Add an audit trail screen that lists alert acknowledgements with timestamps and admin identifiers.
+Add a lightweight build and route registration smoke test that runs after changes to confirm the dashboard loads without runtime or type errors.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
