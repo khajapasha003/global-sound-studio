@@ -595,11 +595,14 @@ function PipelineTab() {
   };
 
   const fetchVideos = () => {
-    fetch(`${API_HOST}/api/videos`)
+    fetch(`${API_HOST}/api/videos`, { credentials: 'include' })
       .then(res => res.json())
-      .then(data => setVideos(data || []))
+      .then(data => {
+        if (data.detail === "Not signed in") throw new Error("401");
+        setVideos(data || []);
+      })
       .catch(err => {
-        console.error("Failed to fetch videos from FastAPI, falling back to Supabase:", err);
+        console.warn("FastAPI fetch failed or 401, using Supabase:", err);
         supabase
           .from("videos")
           .select("*, songs(topic)")
