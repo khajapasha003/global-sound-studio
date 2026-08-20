@@ -660,8 +660,9 @@ function PipelineTab() {
                         {video.stage === "awaiting_approval" ? <Play size={40} /> : <Video size={40} />}
                       </div>
                       {video.thumb_path && (
-                        <img src={video.thumb_path} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                        <img src={video.thumb_path.startsWith('http') ? video.thumb_path : `${API_HOST}/api/media/${video.thumb_path}`} alt="" className="absolute inset-0 w-full h-full object-cover" />
                       )}
+
                     </div>
                     <h4 className="font-bold mb-1 group-hover:text-primary transition-colors">{video.songs?.topic}</h4>
                     <div className="flex justify-between items-center">
@@ -700,7 +701,8 @@ function PipelineTab() {
             
             <div className="aspect-video bg-black rounded-3xl mb-8 overflow-hidden shadow-inner">
               {selectedVideo.video_path ? (
-                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${API_HOST}/api/media/${encodeURIComponent(selectedVideo.video_path)}`} controls className="w-full h-full" poster={selectedVideo.thumb_path} />
+                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${API_HOST}/api/media/${selectedVideo.video_path}`} controls className="w-full h-full" poster={selectedVideo.thumb_path ? (selectedVideo.thumb_path.startsWith('http') ? selectedVideo.thumb_path : `${API_HOST}/api/media/${selectedVideo.thumb_path}`) : undefined} />
+
 
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
