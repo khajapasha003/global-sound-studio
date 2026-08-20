@@ -134,72 +134,6 @@ def api_revoke_session(session_id: int, user: dict = Depends(auth.require_admin)
     return {"status": "ok"}
 
 @app.get("/api/auth/logs")
-def api_auth_logs(user: dict = Depends(auth.require_admin)):
-    with db.connect() as cx:
-        rows = cx.execute(
-            "SELECT * FROM auth_logs ORDER BY ts DESC LIMIT 1000"
-        ).fetchall()
-    logs = [dict(r) for r in rows]
-    # Check integrity for each log using the existing log_auth logic's signature
-    for log in logs:
-        ts, event, email, ip, reason = log["ts"], log["event"], log["email"], log["ip"], log["reason"]
-        msg = f"{ts}|{event}|{email}|{ip}|{reason}"
-        expected = hashlib.sha256(msg.encode()).hexdigest()
-        log["integrity"] = hmac.compare_digest(log["signature"] or "", expected)
-    return logs
-
-    return auth.list_active_sessions(user["id"])
-
-@app.post("/api/auth/sessions/{session_id}/revoke")
-def api_revoke_session(session_id: int, user: dict = Depends(auth.require_admin)):
-    auth.revoke_session(session_id, revoked_by_id=user["id"])
-    return {"status": "ok"}
-
-@app.get("/api/auth/logs")
-def api_auth_logs(user: dict = Depends(auth.require_admin)):
-    with db.connect() as cx:
-        rows = cx.execute(
-            "SELECT * FROM auth_logs ORDER BY ts DESC LIMIT 1000"
-        ).fetchall()
-    logs = [dict(r) for r in rows]
-    # Check integrity for each log
-    for log in logs:
-        log["integrity"] = auth.verify_log_integrity(log)
-    return logs
-
-
-
-# ── auth routes ─────────────────────────────────────────────────────────────
-
-class LoginBody(BaseModel):
-    email: str
-    password: str
-    totp_code: str = ""
-    otp_code: str = ""
-    remember_me: bool = False
-
-
-
-@app.post("/api/auth/login")
-def api_login(body: LoginBody, request: Request, response: Response):
-    try:
-        user, token, csrf, expires = auth.login(
-            body.email, body.password, 
-            totp_code=body.totp_code,
-            otp_code=body.otp_code,
-            remember_me=body.remember_me,
-            ip=(request.client.host if request.client else ""),
-            user_agent=request.headers.get("user-agent", ""))
-    except auth.LoginError as e:
-        status = 429 if e.code == "locked" else 401
-        return JSONResponse({"error": e.code, "message": e.message},
-                            status_code=status)
-    auth.set_auth_cookies(response, token, csrf, expires)
-    return {"user": auth.public_user(user), "csrf_token": csrf}
-
-
-
-@app.get("/api/auth/logs")
 def api_auth_logs(user: dict = Depends(auth.require_admin), format: str | None = Query(None)):
     logs = auth.get_auth_logs()
     
@@ -237,6 +171,39 @@ def api_auth_logs(user: dict = Depends(auth.require_admin), format: str | None =
         }
     }
 
+
+
+
+# ── auth routes ─────────────────────────────────────────────────────────────
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+    totp_code: str = ""
+    otp_code: str = ""
+    remember_me: bool = False
+
+
+
+@app.post("/api/auth/login")
+def api_login(body: LoginBody, request: Request, response: Response):
+    try:
+        user, token, csrf, expires = auth.login(
+            body.email, body.password, 
+            totp_code=body.totp_code,
+            otp_code=body.otp_code,
+            remember_me=body.remember_me,
+            ip=(request.client.host if request.client else ""),
+            user_agent=request.headers.get("user-agent", ""))
+    except auth.LoginError as e:
+        status = 429 if e.code == "locked" else 401
+        return JSONResponse({"error": e.code, "message": e.message},
+                            status_code=status)
+    auth.set_auth_cookies(response, token, csrf, expires)
+    return {"user": auth.public_user(user), "csrf_token": csrf}
+
+
+
 @app.post("/api/auth/logs/purge")
 def api_auth_logs_purge(user: dict = Depends(auth.require_admin)):
     count = auth.purge_old_logs(days=90)
@@ -244,16 +211,6 @@ def api_auth_logs_purge(user: dict = Depends(auth.require_admin)):
                   reason=f"Manual log purge triggered. {count} rows removed.")
     return {"ok": True, "count": count}
 
-@app.post("/api/auth/logs/verify")
-def api_auth_logs_verify(user: dict = Depends(auth.require_admin)):
-    tampered_ids = auth.verify_log_integrity()
-    if tampered_ids:
-        auth.log_auth("integrity_check_fail", email=user["email"], user_id=user["id"],
-                      reason=f"Integrity check failed. {len(tampered_ids)} tampered records.")
-    else:
-        auth.log_auth("integrity_check_ok", email=user["email"], user_id=user["id"],
-                      reason="Integrity check passed.")
-    return {"ok": len(tampered_ids) == 0, "tampered_ids": tampered_ids}
 
 
 
@@ -335,12 +292,12 @@ def api_me(request: Request, user: dict = Depends(auth.current_user)):
 
 
 
-@app.get("/api/auth/sessions")
-def api_sessions(user: dict = Depends(auth.require_user)):
+@app.get("/api/auth/user-sessions")
+def api_user_sessions(user: dict = Depends(auth.require_user)):
     return auth.list_sessions(user["id"])
 
-@app.post("/api/auth/sessions/{session_id}/revoke")
-def api_revoke_session(session_id: int, user: dict = Depends(auth.require_user)):
+@app.post("/api/auth/user-sessions/{session_id}/revoke")
+def api_revoke_user_session(session_id: int, user: dict = Depends(auth.require_user)):
     # Verify the session belongs to the user
     sessions = auth.list_sessions(user["id"])
     if not any(s["id"] == session_id for s in sessions):
@@ -349,6 +306,7 @@ def api_revoke_session(session_id: int, user: dict = Depends(auth.require_user))
     auth.log_auth("session_revoked", email=user["email"], user_id=user["id"], 
                   reason=f"Session {session_id} revoked by user")
     return {"ok": True}
+
 
 @app.post("/api/auth/sessions/revoke-others")
 def api_revoke_others(request: Request, user: dict = Depends(auth.require_user)):
