@@ -2,6 +2,7 @@ import asyncio
 import time
 import os
 import requests
+import datetime as dt
 from app import db, auth
 
 async def run_health_checks():

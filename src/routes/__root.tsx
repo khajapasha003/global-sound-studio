@@ -16,7 +16,9 @@ import { useQuery } from "@tanstack/react-query";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
-const API_HOST = window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`;
+const API_HOST = typeof window !== 'undefined' 
+  ? (window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`)
+  : 'http://localhost:8000';
 
 function HealthAlerter() {
   const { data: logs } = useQuery({
