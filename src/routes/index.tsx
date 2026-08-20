@@ -77,11 +77,19 @@ function Index() {
               <span className="text-primary">Learn with Toto!</span>
             </h1>
             
-            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12">
+            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 whitespace-pre-wrap">
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            hi are you available
+                                            Verify that the homepage hero text change is correctly deployed and looks right on mobile and desktop.
+
+Implement login and logout so I can access the dashboard securely.
+
+Create clear dashboard tabs for System Health, Alerts, and Audit Log so I can find everything fast.
+
+Add an audit trail screen that lists alert acknowledgements with timestamps and admin identifiers.
+
+Write a step-by-step deployment checklist for the VPS (Lightsail), including environment variables and running the updated app.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
