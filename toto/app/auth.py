@@ -458,7 +458,7 @@ def _trigger_security_alert_v2(event: str, email: str, ip: str, reason: str):
     print(f"ALERT: {msg}")
     
     from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]})
+    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
 
     
     # Payload for webhooks
