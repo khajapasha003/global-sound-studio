@@ -708,9 +708,10 @@ def _register_failure(user: dict, ip: str, path=None):
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = ?, locked_until = ? "
                    "WHERE id = ?", (attempts, locked, user["id"]))
-    db.log(f"login failed ({user['email']}) attempt {attempts} from {ip}"
-           + (" - ACCOUNT LOCKED" if locked else ""),
-           level="warn", stage="auth", path=path)
+    from app.db import log_health
+    log_health("auth", "fail" if locked else "warn", 
+               error=f"login failed ({user['email']}) attempt {attempts} from {ip}"
+               + (" - ACCOUNT LOCKED" if locked else ""), path=path)
 
 
 # ── cookies ─────────────────────────────────────────────────────────────────
