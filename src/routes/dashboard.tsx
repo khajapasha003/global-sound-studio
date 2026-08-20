@@ -613,15 +613,24 @@ function PipelineTab() {
   }, []);
 
   const handleApprove = async (id: any) => {
-    const { error } = await supabase
-      .from("videos")
-      .update({ stage: "approved" } as any)
-      .eq("id", id as any);
-    if (error) alert(error.message);
-    else {
+    try {
+      const res = await fetch(`${API_HOST}/api/videos/${id}/approve`, { method: 'POST' });
+      if (!res.ok) throw new Error("FastAPI update failed");
       alert("Video approved!");
       setSelectedVideo(null);
       fetchVideos();
+    } catch (err) {
+      console.warn("FastAPI update failed, falling back to Supabase:", err);
+      const { error } = await supabase
+        .from("videos")
+        .update({ stage: "approved" } as any)
+        .eq("id", id as any);
+      if (error) alert(error.message);
+      else {
+        alert("Video approved (Supabase)!");
+        setSelectedVideo(null);
+        fetchVideos();
+      }
     }
   };
   
