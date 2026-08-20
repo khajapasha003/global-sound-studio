@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Deploy the application to my AWS Lightsail VPS and verify the domain routing end to end.
+                                            Implement automated smoke tests for each deployment and report pass/fail results after every release.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
