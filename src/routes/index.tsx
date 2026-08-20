@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            what happen anything wrong fix the issue and give me clear commands to complete
+                                            Verify my repository branch, environment variables, and build configuration so the deploy uses the correct settings.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
