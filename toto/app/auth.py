@@ -783,7 +783,7 @@ def current_user(request: Request) -> dict:
     if request.method not in SAFE_METHODS:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, session["csrf_token"]):
-            auth_log("csrf_fail", email=user["email"], ip=request.client.host if request.client else "", reason="CSRF token mismatch")
+            log_auth("csrf_fail", email=user["email"], ip=request.client.host if request.client else "", reason="CSRF token mismatch")
             raise HTTPException(403, "CSRF token missing or invalid")
 
     request.state.session = session
