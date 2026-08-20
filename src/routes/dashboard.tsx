@@ -1804,7 +1804,7 @@ function HealthQuickWidget() {
     refetchInterval: 10000
   });
 
-  const latestChecks = logs ? logs.reduce((acc: any, log: any) => {
+  const latestChecks = Array.isArray(logs) ? logs.reduce((acc: any, log: any) => {
     if (!acc[log.service]) acc[log.service] = log;
     return acc;
   }, {}) : {};
