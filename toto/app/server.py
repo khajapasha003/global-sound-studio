@@ -257,7 +257,7 @@ def api_set_admin_config(body: dict, user: dict = Depends(auth.require_admin)):
 async def api_trigger_smoke_test(user: dict = Depends(auth.require_admin)):
     """Manually trigger a smoke test."""
     from smoke_test import run_smoke_test
-    results = await run_smoke_test()
+    results = await run_smoke_test(api_host=os.getenv("API_HOST", "http://localhost:8000"))
     health_monitor.save_smoke_test_result(results)
     return results
 
@@ -827,7 +827,7 @@ def main():
     if not auth.list_users():
         print("\n  No login exists yet. Create one first:")
         print("    python -m app.auth create-admin\n")
-    host = os.getenv("BIND_HOST", "127.0.0.1")
+    host = os.getenv("BIND_HOST", "0.0.0.0")
     port = int(os.getenv("PORT", "8000"))
     print("\n  Toto & Mimi control dashboard")
     print(f"  http://{host}:{port}   (env: {os.getenv('APP_ENV', 'dev')})")
