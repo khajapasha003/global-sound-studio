@@ -1819,61 +1819,80 @@ function MLARolloutTab() {
 
 
 function HealthQuickWidget() {
-  const { data: logs } = useQuery({
-    queryKey: ['health-logs-quick'],
-    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
-    refetchInterval: 10000
+  const { data: vpsHealth, isLoading: isVpsLoading } = useQuery({
+    queryKey: ['vps-health-quick'],
+    queryFn: () => getVpsHealth(),
+    refetchInterval: 30000 // Poll VPS every 30s
   });
 
-  const latestChecks = Array.isArray(logs) ? logs.reduce((acc: any, log: any) => {
-    if (!acc[log.service]) acc[log.service] = log;
-    return acc;
-  }, {}) : {};
+  const { data: dnsStatus, isLoading: isDnsLoading } = useQuery({
+    queryKey: ['dns-health-quick'],
+    queryFn: () => getDnsStatus({ data: { domain: 'totomimi.com' } }),
+    refetchInterval: 180000 // Poll DNS every 3m
+  });
 
   const services = [
-    { id: 'api', label: 'FastAPI', icon: Server },
-    { id: 'db', label: 'Database', icon: Cloud },
-    { id: 'sync', label: 'Background Jobs', icon: RefreshCw },
-    { id: 'nginx', label: 'Nginx/HTTPS', icon: Shield }
+    { 
+      id: 'vps', 
+      label: 'VPS Status', 
+      icon: Server, 
+      status: Array.isArray(vpsHealth) ? 'ok' : vpsHealth?.error ? 'fail' : 'unknown',
+      detail: Array.isArray(vpsHealth) ? `${vpsHealth.length} services up` : vpsHealth?.error || 'Checking...'
+    },
+    { 
+      id: 'dns', 
+      label: 'DNS Resolution', 
+      icon: Cloud, 
+      status: dnsStatus?.dns.status === 'Success' ? 'ok' : 'fail',
+      detail: dnsStatus?.dns.records?.[0]?.data || 'Resolving...'
+    },
+    { 
+      id: 'ssl', 
+      label: 'SSL Security', 
+      icon: Shield, 
+      status: dnsStatus?.ssl.valid ? 'ok' : 'fail',
+      detail: dnsStatus?.ssl.valid ? 'Active & Secure' : dnsStatus?.ssl.error || 'Invalid'
+    },
+    { 
+      id: 'uptime', 
+      label: 'App Uptime', 
+      icon: Activity, 
+      status: Array.isArray(vpsHealth) && vpsHealth.some(s => s.service === 'api' && s.status === 'ok') ? 'ok' : 'fail',
+      detail: 'Live Verification'
+    }
   ];
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-xl font-black">System Status</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Real-time Health Monitoring</p>
+          <h3 className="text-xl font-black">Live Health Monitor</h3>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Automated System verification</p>
         </div>
         <Activity size={20} className="text-primary animate-pulse" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {services.map(s => {
-          const check = latestChecks[s.id];
           const Icon = s.icon;
-          const status = check?.status || 'unknown';
-          
           return (
             <div key={s.id} className="p-4 bg-muted/30 rounded-2xl border border-border/50">
               <div className="flex items-center gap-3 mb-2">
-                <div className={`p-2 rounded-lg bg-white ${status === 'ok' ? 'text-green-500' : status === 'unknown' ? 'text-muted-foreground' : 'text-red-500'}`}>
+                <div className={`p-2 rounded-lg bg-white ${s.status === 'ok' ? 'text-green-500' : 'text-red-500'}`}>
                   <Icon size={16} />
                 </div>
                 <span className="text-xs font-black uppercase tracking-tight">{s.label}</span>
               </div>
               
-              <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase ${
-                  status === 'ok' ? 'bg-green-100 text-green-700' : status === 'unknown' ? 'bg-muted text-muted-foreground' : 'bg-red-100 text-red-700'
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[9px] font-black px-2 py-0.5 rounded-md uppercase whitespace-nowrap ${
+                  s.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                 }`}>
-                  {status}
+                  {s.status}
                 </span>
-                {check?.ts && (
-                  <span className="text-[9px] font-bold text-muted-foreground flex items-center gap-1">
-                    <Clock size={10} />
-                    {new Date(check.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                )}
+                <span className="text-[9px] font-bold text-muted-foreground truncate" title={s.detail}>
+                  {s.detail}
+                </span>
               </div>
             </div>
           );
