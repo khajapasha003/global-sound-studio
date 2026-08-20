@@ -98,7 +98,7 @@ def save_check(status):
     except Exception:
         pass
 
-def send_alert(status):
+def send_alert(status, path=None):
     """Send alert to configured channels."""
     errors_list = status.get("errors", [])
     if not errors_list:
