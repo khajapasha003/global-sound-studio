@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Verify my repository branch, environment variables, and build configuration so the deploy uses the correct settings.
+                                            anni correct gane chesthunna but fail avthundhi nv clear ga verify chesi commands evvu time waste avthundhi
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
