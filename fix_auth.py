@@ -1,31 +1,11 @@
-import os
 import sys
-from pathlib import Path
+sys.path.append('toto')
+from app import auth, db
 
-# Add project root to path
-sys.path.append(os.getcwd())
-
-# Mock FastAPI dependencies since they aren't available but are imported
-import types
-fastapi = types.ModuleType("fastapi")
-fastapi.Depends = lambda x: x
-fastapi.HTTPException = Exception
-fastapi.Request = object
-fastapi.Response = object
-sys.modules["fastapi"] = fastapi
-
-# Import app.auth manually
-import importlib.util
-spec = importlib.util.spec_from_file_location("app.auth", "app/auth.py")
-auth = importlib.util.module_from_spec(spec)
-sys.modules["app.auth"] = auth
-spec.loader.exec_module(auth)
-
-# Create the user
-try:
-    uid = auth.create_user("pasha@example.com", "PashaAdmin2026!", "admin")
-    print(f"Successfully created admin user with ID {uid}")
-except ValueError as e:
-    print(f"User already exists or error: {e}")
-except Exception as e:
-    print(f"Error: {e}")
+auth.init()
+with db.connect() as cx:
+    # Ensure admin user exists and has correct password
+    pw_hash = auth.hash_password('admin12345678')
+    cx.execute("INSERT OR IGNORE INTO users (email, password_hash, role, created_at) VALUES ('admin@totomimi.com', ?, 'admin', '2026-08-20T00:00:00')", (pw_hash,))
+    cx.execute("UPDATE users SET password_hash = ? WHERE email = ?", (pw_hash, 'admin@totomimi.com'))
+    print("Admin user updated successfully")
