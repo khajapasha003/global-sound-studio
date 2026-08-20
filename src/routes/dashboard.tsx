@@ -152,19 +152,34 @@ function Dashboard() {
         {activeTab === "pipeline" && <PipelineTab />}
         {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "integrations" && <IntegrationsTab />}
-        {activeTab === "audit" && <AuditLogTab />}
-        {activeTab === "auth-logs" && <AuthLogsTab />}
-        {activeTab === "health" && <HealthTab />}
-        {activeTab === "alerts" && <AlertsTab />}
-
-        {activeTab === "onboarding" && <OnboardingWizard />}
+        
+        {/* Role-based access control for admin tabs */}
+        {userRole === "admin" ? (
+          <>
+            {activeTab === "audit" && <AuditLogTab />}
+            {activeTab === "auth-logs" && <AuthLogsTab />}
+            {activeTab === "health" && <HealthTab />}
+            {activeTab === "alerts" && <AlertsTab />}
+            {activeTab === "onboarding" && <OnboardingWizard />}
+            {activeTab === "new-song" && <NewSongTab />}
+            {activeTab === "settings" && <SettingsTab />}
+            {activeTab === "users" && <UsersTab />}
+            {activeTab === "sessions" && <SessionsTab />}
+          </>
+        ) : (
+          ["audit", "auth-logs", "health", "alerts", "onboarding", "new-song", "settings", "users", "sessions"].includes(activeTab) && (
+            <div className="flex flex-col items-center justify-center min-h-[400px] bg-white rounded-[2rem] border border-destructive/20 shadow-sm p-12 text-center">
+              <LockKeyhole size={64} className="text-destructive mb-6 opacity-20" />
+              <h3 className="text-2xl font-black text-destructive">Access Denied</h3>
+              <p className="text-muted-foreground font-bold max-w-md mt-2">
+                This section is restricted to administrators only. Please contact your system administrator for access.
+              </p>
+            </div>
+          )
+        )}
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
-        {activeTab === "new-song" && <NewSongTab />}
-        {activeTab === "settings" && <SettingsTab />}
         {activeTab === "mfa" && <MFASetupTab />}
-        {activeTab === "users" && <UsersTab />}
-        {activeTab === "sessions" && <SessionsTab />}
 
 
 

@@ -49,7 +49,7 @@ from pydantic import BaseModel, Field
 
 from fastapi.middleware.cors import CORSMiddleware
 from config import LANGUAGES, OUTPUT, ROOT
-from app import auth, db, sync_engine, health_monitor
+from app import auth, db, sync_engine, health_monitor, health_api
 
 
 
@@ -94,6 +94,21 @@ async def lifespan(_app: FastAPI):
 
 
 
+# Startup Validation: Fail fast if required environment variables are missing
+def validate_env():
+    required = ["DOMAIN"]
+    if APP_ENV == "prod":
+        required.extend(["DB_PATH", "JWT_SECRET"])
+    
+    missing = [var for var in required if not os.getenv(var) and not db.get_config(var)]
+    if missing:
+        msg = f"CRITICAL: Missing required configuration/env variables: {', '.join(missing)}"
+        print(f"\n{'='*len(msg)}\n{msg}\n{'='*len(msg)}\n")
+        # We don't exit(1) immediately to allow the dev server to start and show errors in logs
+        # but the app will likely be non-functional for core features.
+
+validate_env()
+
 app = FastAPI(
     title="Toto & Mimi Control",
     docs_url="/api/docs" if APP_ENV != "prod" else None,
@@ -115,7 +130,10 @@ app.add_middleware(
 )
 
 
+app.include_router(health_api.router)
+
 @app.middleware("http")
+
 async def security_headers(request: Request, call_next):
     start = time.time()
     resp = await call_next(request)

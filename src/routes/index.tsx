@@ -81,11 +81,15 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Fix the duplicate function implementations in src/routes/dashboard.tsx so the TypeScript build passes.
+                                            Implement role-based access control for the dashboard so only authorized admins can view System Health, Alerts, and Audit Log.
 
-Add an automated TypeScript typecheck step to my CI pipeline so build errors like TS2393 are caught before deploys.
+Add startup validation for required environment variables so the app fails fast with clear errors when VPS/Lightsail settings are missing or wrong.
 
-Add a lightweight build and route registration smoke test that runs after changes to confirm the dashboard loads without runtime or type errors.
+Add an acknowledgement flow for alerts that records who acknowledged them and updates the alert status immediately.
+
+Add search and filter controls on the Alerts and Audit Log tabs so I can quickly find specific services and time ranges.
+
+Configure automated uptime/healthcheck monitoring and alerting so dashboard availability issues are detected automatically.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
