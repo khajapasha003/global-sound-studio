@@ -164,7 +164,7 @@ def _trigger_security_alert(email: str, event: str, reason: str, ip: str):
     
     # We use the health_monitor to send the actual alerts
     from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]})
+    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
 
 
 def verify_log_integrity(log_row: dict) -> bool:
@@ -450,15 +450,15 @@ def log_auth(event: str, email: str = "", user_id: int | None = None,
     
     # Trigger alerts for suspicious events
     if event in ("login_fail", "locked", "otp_rate_limit", "reset_rate_limit"):
-        _trigger_security_alert_v2(event, email, ip, reason)
+        _trigger_security_alert_v2(event, email, ip, reason, path=path)
 
-def _trigger_security_alert_v2(event: str, email: str, ip: str, reason: str):
+def _trigger_security_alert_v2(event: str, email: str, ip: str, reason: str, path=None):
     """Automated security alerts (email/webhook/telegram)."""
     msg = f"SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
     print(f"ALERT: {msg}")
     
     from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]})
+    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
 
     
     # Payload for webhooks
@@ -708,9 +708,10 @@ def _register_failure(user: dict, ip: str, path=None):
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = ?, locked_until = ? "
                    "WHERE id = ?", (attempts, locked, user["id"]))
-    db.log(f"login failed ({user['email']}) attempt {attempts} from {ip}"
-           + (" - ACCOUNT LOCKED" if locked else ""),
-           level="warn", stage="auth", path=path)
+    from app.db import log_health
+    log_health("auth", "fail" if locked else "warn", 
+               error=f"login failed ({user['email']}) attempt {attempts} from {ip}"
+               + (" - ACCOUNT LOCKED" if locked else ""), path=path)
 
 
 # ── cookies ─────────────────────────────────────────────────────────────────
