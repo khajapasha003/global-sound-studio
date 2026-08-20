@@ -81,15 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Implement stronger JWT validation and rotation (issuer/audience, expiration checks, and secure cookie/session settings) for the dashboard role-based access control.
-
-Add CSRF protection and server-side authorization checks for all dashboard write actions like alert acknowledgement.
-
-Add an export feature to download Audit Log and Alerts acknowledgements as CSV/PDF with the selected filters applied.
-
-Create an Alerts incident details page that shows the full timeline (trigger, acknowledgements, resolution) and related System Health metrics.
-
-Implement configurable alert escalation rules (e.g., notify on-call after N minutes unacknowledged) and log every escalation event.
+                                            continue
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
