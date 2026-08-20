@@ -77,11 +77,9 @@ function Index() {
               <span className="text-primary">Learn with Toto!</span>
             </h1>
             
-            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 whitespace-pre-wrap">
-              '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
-                                        
-                                            
-                                            Implement live health checks that automatically verify VPS, domain DNS resolution, SSL status, and app uptime, and show the results in a dashboard.
+            <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12">
+              Join Toto the orange kitten and Mimi on a magical adventure of songs,
+              phonics and early learning — made for curious kids ages 3 to 5.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
