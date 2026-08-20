@@ -2309,7 +2309,7 @@ function AuditLogV2Tab() {
 function DNSStatusTab() {
   const { data, isLoading, refetch, isRefetching } = useQuery({
     queryKey: ['dns-status'],
-    queryFn: () => getDnsStatus({ domain: 'totomimi.com' }),
+    queryFn: () => getDnsStatus({ data: { domain: 'totomimi.com' } }),
     refetchInterval: 60000 // Refresh every minute
   });
 
@@ -2349,7 +2349,7 @@ function DNSStatusTab() {
                 <div className="h-10 bg-muted rounded-xl w-full" />
                 <div className="h-10 bg-muted rounded-xl w-3/4" />
               </div>
-            ) : data?.dns.records.length > 0 ? (
+            ) : data && data.dns.records.length > 0 ? (
               data.dns.records.map((record: any, idx: number) => (
                 <div key={idx} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
                   <div className="flex flex-col">
@@ -2398,7 +2398,7 @@ function DNSStatusTab() {
               <div className="animate-pulse space-y-2">
                 <div className="h-20 bg-muted rounded-xl w-full" />
               </div>
-            ) : data?.ssl.valid ? (
+            ) : data && data.ssl.valid ? (
               <div className="p-6 bg-green-50 rounded-[1.5rem] border border-green-200 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center text-white">
