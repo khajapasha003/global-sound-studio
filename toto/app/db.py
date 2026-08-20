@@ -199,7 +199,7 @@ def init(path: Path | str | None = None):
 
 
 def get_config(key: str, default: str = "") -> str:
-    with connect() as c:
+    with connect(path) as c:
         r = c.execute("SELECT value FROM config WHERE key=?", (key,)).fetchone()
         return r["value"] if r else default
 
