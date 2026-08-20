@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            enti edhi malli isses enti inkem fix cheyali
+                                            nv asalu issue analise chesthunnava enti ela cheyadam blind ga esthunnav issue cler ga project level lo verify chesi fixes evvu
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
