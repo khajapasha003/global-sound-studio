@@ -78,6 +78,8 @@ function Dashboard() {
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
+    { id: "alerts", label: "Alerts", icon: AlertCircle, adminOnly: true },
+
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Admin Settings", icon: Settings, adminOnly: true },
