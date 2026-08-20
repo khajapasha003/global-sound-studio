@@ -2306,29 +2306,61 @@ function AuditLogV2Tab() {
   );
 }
 
+const DNS_POLL_INTERVAL_MS = 180000; // auto-refresh every 3 minutes
+
 function DNSStatusTab() {
-  const { data, isLoading, refetch, isRefetching } = useQuery({
+  const { data, isLoading, refetch, isRefetching, dataUpdatedAt } = useQuery({
     queryKey: ['dns-status'],
     queryFn: () => getDnsStatus({ data: { domain: 'totomimi.com' } }),
-    refetchInterval: 60000 // Refresh every minute
+    refetchInterval: DNS_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
   });
+
+  const [secondsLeft, setSecondsLeft] = useState(Math.round(DNS_POLL_INTERVAL_MS / 1000));
+
+  useEffect(() => {
+    const tick = () => {
+      if (!dataUpdatedAt) return;
+      const remaining = Math.max(
+        0,
+        Math.round((dataUpdatedAt + DNS_POLL_INTERVAL_MS - Date.now()) / 1000)
+      );
+      setSecondsLeft(remaining);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [dataUpdatedAt]);
+
+  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const ss = String(secondsLeft % 60).padStart(2, "0");
 
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-3xl font-black">DNS & SSL Status</h2>
-          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">REAL-TIME PROPAGATION & SECURITY CHECK</p>
+          <h2 className="text-3xl font-black">DNS &amp; SSL Status</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">REAL-TIME PROPAGATION &amp; SECURITY CHECK</p>
         </div>
-        <button 
-          onClick={() => refetch()}
-          disabled={isLoading || isRefetching}
-          className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50"
-        >
-          <RefreshCw size={18} className={isRefetching ? "animate-spin" : ""} />
-          Refresh Status
-        </button>
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-border shadow-sm">
+            <span className={`w-2 h-2 rounded-full ${isRefetching ? 'bg-primary animate-pulse' : 'bg-green-500'}`} />
+            <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+              {isRefetching ? 'Polling now' : `Auto-refresh in ${mm}:${ss}`}
+            </span>
+          </div>
+          <button 
+            onClick={() => refetch()}
+            disabled={isLoading || isRefetching}
+            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50"
+          >
+            <RefreshCw size={18} className={isRefetching ? "animate-spin" : ""} />
+            Refresh Status
+          </button>
+        </div>
       </div>
+
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         {/* DNS Card */}
