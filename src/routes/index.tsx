@@ -78,8 +78,10 @@ function Index() {
             </h1>
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12">
-              Join Toto the orange kitten and Mimi in their magical world of songs, 
-              learning, and endless fun designed for kids ages 3-5.
+              '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
+                                        
+                                            
+                                            hi are you available
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
