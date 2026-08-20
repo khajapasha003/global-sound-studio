@@ -595,11 +595,17 @@ function PipelineTab() {
   };
 
   const fetchVideos = () => {
-    supabase
-      .from("videos")
-      .select("*, songs(topic)")
-      .order("updated_at", { ascending: false })
-      .then(({ data }) => setVideos(data || []));
+    fetch(`${API_HOST}/api/videos`)
+      .then(res => res.json())
+      .then(data => setVideos(data || []))
+      .catch(err => {
+        console.error("Failed to fetch videos from FastAPI, falling back to Supabase:", err);
+        supabase
+          .from("videos")
+          .select("*, songs(topic)")
+          .order("updated_at", { ascending: false })
+          .then(({ data }) => setVideos(data || []));
+      });
   };
 
   useEffect(() => {
