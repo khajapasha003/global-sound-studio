@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            nice work errors unnai avi enti endhuu vachai clear ga analise chesi fixes evvu
+                                            nv malli clear steps evvadam ledhu clear ga anni commands evvu complete cheyadaniki
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
