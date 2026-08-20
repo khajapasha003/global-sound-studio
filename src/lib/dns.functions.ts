@@ -127,3 +127,16 @@ export const updateDnsAlertConfig = createServerFn({ method: "POST" })
     }
     return { success: true };
   });
+
+export const getVpsHealth = createServerFn({ method: "GET" })
+  .handler(async () => {
+    // This connects to the FastAPI backend running on Lightsail (proxied through Nginx)
+    const API_HOST = 'http://localhost:8000'; // Internal in sandbox or relative in prod
+    try {
+      const response = await fetch(`${API_HOST}/api/health/status`);
+      if (!response.ok) throw new Error("VPS Health check failed");
+      return await response.json();
+    } catch (err: any) {
+      return { error: err.message, status: 'offline' };
+    }
+  });
