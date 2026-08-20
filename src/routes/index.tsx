@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            go through the failures analise and priovifreclear fix steps
+                                            Verify that totomimi.com DNS is fully pointing to my Lightsail IP and re-run Certbot to confirm the certificate is issued.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
