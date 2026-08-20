@@ -81,15 +81,15 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Implement role-based access control for the dashboard so only authorized admins can view System Health, Alerts, and Audit Log.
+                                            Implement stronger JWT validation and rotation (issuer/audience, expiration checks, and secure cookie/session settings) for the dashboard role-based access control.
 
-Add startup validation for required environment variables so the app fails fast with clear errors when VPS/Lightsail settings are missing or wrong.
+Add CSRF protection and server-side authorization checks for all dashboard write actions like alert acknowledgement.
 
-Add an acknowledgement flow for alerts that records who acknowledged them and updates the alert status immediately.
+Add an export feature to download Audit Log and Alerts acknowledgements as CSV/PDF with the selected filters applied.
 
-Add search and filter controls on the Alerts and Audit Log tabs so I can quickly find specific services and time ranges.
+Create an Alerts incident details page that shows the full timeline (trigger, acknowledgements, resolution) and related System Health metrics.
 
-Configure automated uptime/healthcheck monitoring and alerting so dashboard availability issues are detected automatically.
+Implement configurable alert escalation rules (e.g., notify on-call after N minutes unacknowledged) and log every escalation event.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">

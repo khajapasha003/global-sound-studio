@@ -88,6 +88,7 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(auto_poller())
     asyncio.create_task(health_monitor.run_health_checks())
     asyncio.create_task(health_monitor.run_smoke_test_background())
+    asyncio.create_task(health_monitor.run_escalation_loop())
 
     
     yield

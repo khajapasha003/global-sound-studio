@@ -189,3 +189,50 @@ async def run_smoke_test_background():
 def save_smoke_test_result(results):
     msg = f"Smoke test: {'OK' if results.get('ok') else 'FAIL'}"
     auth.log_auth("smoke_test", email="system", user_id=0, reason=msg, metadata=results)
+
+async def run_escalation_loop():
+    """Periodically check for unacknowledged health failures and escalate."""
+    print("Starting alert escalation loop...")
+    while True:
+        try:
+            await escalate_alerts()
+        except Exception as e:
+            print(f"Escalation loop error: {e}")
+        await asyncio.sleep(60) # Check every minute
+
+async def escalate_alerts():
+    """Find unacknowledged failures older than 15 minutes and send high-priority alerts."""
+    now_ts = db.now()
+    fifteen_mins_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=15)).isoformat()
+    
+    with db.connect() as cx:
+        # Find failures that are:
+        # 1. Status is not 'ok'
+        # 2. Not acknowledged
+        # 3. Not already escalated
+        # 4. Older than 15 minutes
+        failures = cx.execute(
+            "SELECT * FROM health_checks WHERE status != 'ok' "
+            "AND (acked_at IS NULL OR acked_at = '') "
+            "AND (escalated_at IS NULL OR escalated_at = '') "
+            "AND ts < ?", (fifteen_mins_ago,)
+        ).fetchall()
+        
+        for f in failures:
+            f = dict(f)
+            print(f"ESCALATING alert #{f['id']} for {f['service']}")
+            
+            # Mark as escalated in DB
+            cx.execute("UPDATE health_checks SET escalated_at = ? WHERE id = ?", (now_ts, f['id']))
+            
+            # Send high-priority alert
+            msg = f"🚨 URGENT ESCALATION: Health failure for {f['service']} has been UNACKNOWLEDGED for >15 minutes!\n\n" \
+                  f"Service: {f['service']}\n" \
+                  f"Status: {f['status']}\n" \
+                  f"Triggered: {f['ts']}\n" \
+                  f"Error: {f['error']}"
+            
+            send_alert({"ok": False, "errors": [msg], "priority": "high"})
+            
+            auth.log_auth("alert_escalated", email="system", user_id=0, 
+                          reason=f"Alert #{f['id']} ({f['service']}) escalated after 15m unacked")
