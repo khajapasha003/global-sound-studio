@@ -595,11 +595,20 @@ function PipelineTab() {
   };
 
   const fetchVideos = () => {
-    supabase
-      .from("videos")
-      .select("*, songs(topic)")
-      .order("updated_at", { ascending: false })
-      .then(({ data }) => setVideos(data || []));
+    fetch(`${API_HOST}/api/videos`, { credentials: 'include' })
+      .then(res => res.json())
+      .then(data => {
+        if (data.detail === "Not signed in") throw new Error("401");
+        setVideos(data || []);
+      })
+      .catch(err => {
+        console.warn("FastAPI fetch failed or 401, using Supabase:", err);
+        supabase
+          .from("videos")
+          .select("*, songs(topic)")
+          .order("updated_at", { ascending: false })
+          .then(({ data }) => setVideos(data || []));
+      });
   };
 
   useEffect(() => {
@@ -607,15 +616,24 @@ function PipelineTab() {
   }, []);
 
   const handleApprove = async (id: any) => {
-    const { error } = await supabase
-      .from("videos")
-      .update({ stage: "approved" } as any)
-      .eq("id", id as any);
-    if (error) alert(error.message);
-    else {
+    try {
+      const res = await fetch(`${API_HOST}/api/videos/${id}/approve`, { method: 'POST' });
+      if (!res.ok) throw new Error("FastAPI update failed");
       alert("Video approved!");
       setSelectedVideo(null);
       fetchVideos();
+    } catch (err) {
+      console.warn("FastAPI update failed, falling back to Supabase:", err);
+      const { error } = await supabase
+        .from("videos")
+        .update({ stage: "approved" } as any)
+        .eq("id", id as any);
+      if (error) alert(error.message);
+      else {
+        alert("Video approved (Supabase)!");
+        setSelectedVideo(null);
+        fetchVideos();
+      }
     }
   };
   
@@ -1804,7 +1822,7 @@ function HealthQuickWidget() {
     refetchInterval: 10000
   });
 
-  const latestChecks = logs ? logs.reduce((acc: any, log: any) => {
+  const latestChecks = Array.isArray(logs) ? logs.reduce((acc: any, log: any) => {
     if (!acc[log.service]) acc[log.service] = log;
     return acc;
   }, {}) : {};
