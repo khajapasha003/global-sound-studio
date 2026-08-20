@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            first verify chey anni commands clear ga one by one evvu deployments comple chesi application live avvali
+                                            failures ento analise chesi fix chey steps clear ga evvu
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">
