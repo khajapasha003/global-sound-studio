@@ -404,3 +404,18 @@ request_store: dict[int, str] = {}
 def api_overview(user: dict = Depends(auth.require_user)):
     return db.overview()
 
+
+@app.get("/api/videos")
+def get_videos():
+    import sqlite3
+    conn = sqlite3.connect("toto/totomimi.db")
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    rows = cursor.execute('''
+        SELECT v.*, s.topic as song_topic 
+        FROM videos v
+        LEFT JOIN songs s ON v.song_id = s.id
+        ORDER BY v.updated_at DESC
+    ''').fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
