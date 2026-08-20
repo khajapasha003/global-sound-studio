@@ -6,6 +6,11 @@ set -e
 
 echo "--- STARTING FULL SYSTEM CLEANUP ---"
 
+# 0. Fix Git Dubious Ownership
+echo "Fixing Git ownership issues..."
+git config --global --add safe.directory /srv/toto/app
+sudo chown -R ubuntu:ubuntu /srv/toto/app
+
 # 1. Kill all potential backend/frontend processes
 echo "Stopping all application processes..."
 sudo pkill -f uvicorn || true
@@ -35,11 +40,7 @@ if [ -f "$TOTO_CONF" ]; then
     fi
 fi
 
-# 5. Verify Permissions
-echo "Fixing file ownership..."
-sudo chown -R ubuntu:ubuntu /srv/toto/app
-
-# 6. Restart Nginx
+# 5. Restart Nginx
 echo "Restarting Nginx..."
 sudo nginx -t && sudo systemctl restart nginx
 
