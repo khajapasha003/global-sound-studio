@@ -81,7 +81,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Implement automatic polling on the DNS Status tab that refreshes A-records, resolved IPs, and SSL validity every few minutes.
+                                            Enable alert notifications when A-records, resolved IPs, or SSL validity change, with configurable email or webhook targets.
             </p>
             
             <div className="flex flex-wrap justify-center gap-6">

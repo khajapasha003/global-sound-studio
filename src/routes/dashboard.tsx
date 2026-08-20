@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getDnsStatus } from "@/lib/dns.functions";
+import { getDnsStatus, getDnsAlertConfig, updateDnsAlertConfig } from "@/lib/dns.functions";
 import { 
   LayoutDashboard, 
   Video, 
