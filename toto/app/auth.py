@@ -716,7 +716,7 @@ def _register_failure(user: dict, ip: str, path=None):
 # ── cookies ─────────────────────────────────────────────────────────────────
 
 def set_auth_cookies(response: Response, token: str, csrf: str, expires: dt.datetime):
-    secure = is_prod()
+    secure = False
     max_age = int((expires - _now()).total_seconds())
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
                         samesite="strict", max_age=max_age,
