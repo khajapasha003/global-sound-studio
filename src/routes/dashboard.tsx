@@ -82,6 +82,7 @@ function Dashboard() {
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "alerts", label: "Alerts", icon: AlertCircle, adminOnly: true },
+    { id: "dns-status", label: "DNS Status", icon: Cloud, adminOnly: true },
     { id: "audit-v2", label: "Security Audit", icon: ShieldCheck, adminOnly: true },
 
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
