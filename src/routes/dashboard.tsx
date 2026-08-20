@@ -152,19 +152,34 @@ function Dashboard() {
         {activeTab === "pipeline" && <PipelineTab />}
         {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "integrations" && <IntegrationsTab />}
-        {activeTab === "audit" && <AuditLogTab />}
-        {activeTab === "auth-logs" && <AuthLogsTab />}
-        {activeTab === "health" && <HealthTab />}
-        {activeTab === "alerts" && <AlertsTab />}
-
-        {activeTab === "onboarding" && <OnboardingWizard />}
+        
+        {/* Role-based access control for admin tabs */}
+        {userRole === "admin" ? (
+          <>
+            {activeTab === "audit" && <AuditLogTab />}
+            {activeTab === "auth-logs" && <AuthLogsTab />}
+            {activeTab === "health" && <HealthTab />}
+            {activeTab === "alerts" && <AlertsTab />}
+            {activeTab === "onboarding" && <OnboardingWizard />}
+            {activeTab === "new-song" && <NewSongTab />}
+            {activeTab === "settings" && <SettingsTab />}
+            {activeTab === "users" && <UsersTab />}
+            {activeTab === "sessions" && <SessionsTab />}
+          </>
+        ) : (
+          ["audit", "auth-logs", "health", "alerts", "onboarding", "new-song", "settings", "users", "sessions"].includes(activeTab) && (
+            <div className="flex flex-col items-center justify-center min-h-[400px] bg-white rounded-[2rem] border border-destructive/20 shadow-sm p-12 text-center">
+              <LockKeyhole size={64} className="text-destructive mb-6 opacity-20" />
+              <h3 className="text-2xl font-black text-destructive">Access Denied</h3>
+              <p className="text-muted-foreground font-bold max-w-md mt-2">
+                This section is restricted to administrators only. Please contact your system administrator for access.
+              </p>
+            </div>
+          )
+        )}
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
-        {activeTab === "new-song" && <NewSongTab />}
-        {activeTab === "settings" && <SettingsTab />}
         {activeTab === "mfa" && <MFASetupTab />}
-        {activeTab === "users" && <UsersTab />}
-        {activeTab === "sessions" && <SessionsTab />}
 
 
 
@@ -2034,18 +2049,90 @@ function HealthCheckTab() {
 
 
 function AlertsTab() {
+  const [filter, setFilter] = useState({ service: "", status: "fail" });
+  const queryClient = useQueryClient();
+
   const { data: logs, isLoading } = useQuery({
-    queryKey: ['health-alerts'],
-    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    queryKey: ['health-alerts', filter],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (filter.service) params.append("service", filter.service);
+      if (filter.status !== "all") params.append("status", filter.status);
+      return fetch(`${API_HOST}/api/health/status?${params.toString()}`).then(res => res.json());
+    },
     refetchInterval: 5000
   });
 
-  const alerts = logs?.filter((l: any) => l.status !== 'ok') || [];
+  const handleAck = async (id: number) => {
+    try {
+      const res = await fetch(`${API_HOST}/api/health/checks/${id}/ack`, { method: "POST" });
+      if (res.ok) {
+        queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
+        queryClient.invalidateQueries({ queryKey: ['health-logs-audit'] });
+      }
+    } catch (e) {
+      alert("Ack failed");
+    }
+  };
+
+  const handleAckAll = async () => {
+    if (!confirm("Acknowledge ALL current failures?")) return;
+    try {
+      const res = await fetch(`${API_HOST}/api/health/ack-all`, { method: "POST" });
+      if (res.ok) {
+        queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
+      }
+    } catch (e) {
+      alert("Ack all failed");
+    }
+  };
+
+  const alerts = logs || [];
 
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-black">Active Alerts</h2>
+        <h2 className="text-3xl font-black">Active Alerts & Health History</h2>
+        <button 
+          onClick={handleAckAll}
+          className="bg-orange-500 text-white px-6 py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-500/20 hover:scale-[1.02] transition-all"
+        >
+          Acknowledge All
+        </button>
+      </div>
+
+      {/* Search and Filters */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-6 rounded-3xl border border-border shadow-sm">
+        <div className="space-y-1">
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Service Search</label>
+          <input 
+            type="text" 
+            placeholder="e.g. nginx, db..."
+            value={filter.service}
+            onChange={e => setFilter({...filter, service: e.target.value})}
+            className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Status Filter</label>
+          <select 
+            value={filter.status}
+            onChange={e => setFilter({...filter, status: e.target.value})}
+            className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
+          >
+            <option value="fail">Failures Only</option>
+            <option value="ok">Successes Only</option>
+            <option value="all">All Logs</option>
+          </select>
+        </div>
+        <div className="flex items-end">
+          <button 
+            onClick={() => setFilter({ service: "", status: "fail" })}
+            className="w-full py-2 text-sm font-bold text-muted-foreground hover:text-primary transition-colors"
+          >
+            Reset Filters
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
@@ -2055,39 +2142,49 @@ function AlertsTab() {
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
               <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Error</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Ack</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Details</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {alerts.map((alert: any) => (
-              <tr key={alert.id} className="hover:bg-muted/30 transition-colors">
+              <tr key={alert.id} className={`hover:bg-muted/30 transition-colors ${alert.status !== 'ok' && !alert.acked_at ? 'bg-red-50/30' : ''}`}>
                 <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
                   {new Date(alert.ts).toLocaleString()}
                 </td>
                 <td className="px-6 py-4 font-bold uppercase text-[10px]">{alert.service}</td>
                 <td className="px-6 py-4">
-                  <span className="px-2 py-1 rounded-lg text-[10px] font-black uppercase bg-red-100 text-red-700">
+                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                    alert.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                  }`}>
                     {alert.status}
                   </span>
                 </td>
-                <td className="px-6 py-4 text-xs text-red-600 font-bold">{alert.error || 'Unknown error'}</td>
+                <td className="px-6 py-4 text-xs font-medium">
+                  {alert.error ? <span className="text-red-600 font-bold">{alert.error}</span> : <span className="text-muted-foreground">{alert.latency_ms}ms</span>}
+                </td>
                 <td className="px-6 py-4">
-                  {alert.acked_at ? (
-                    <span className="text-[9px] font-black text-orange-600 uppercase">
-                      Acked by {alert.acked_by}
-                    </span>
-                  ) : (
-                    <span className="text-[9px] font-black text-red-600 uppercase animate-pulse">
-                      Unacknowledged
-                    </span>
+                  {alert.status !== 'ok' && (
+                    alert.acked_at ? (
+                      <div className="flex flex-col">
+                        <span className="text-[9px] font-black text-orange-600 uppercase">Acked</span>
+                        <span className="text-[8px] font-bold text-muted-foreground">{alert.acked_by}</span>
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={() => handleAck(alert.id)}
+                        className="text-[9px] font-black text-white bg-primary px-3 py-1 rounded-lg hover:scale-105 transition-all"
+                      >
+                        Acknowledge
+                      </button>
+                    )
                   )}
                 </td>
               </tr>
             ))}
-            {alerts.length === 0 && (
+            {!isLoading && alerts.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No active alerts. System is healthy.</td>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No records found.</td>
               </tr>
             )}
           </tbody>
@@ -2096,4 +2193,5 @@ function AlertsTab() {
     </div>
   );
 }
+
 
