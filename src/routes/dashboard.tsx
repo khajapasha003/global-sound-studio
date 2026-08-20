@@ -2032,3 +2032,115 @@ function HealthCheckTab() {
   );
 }
 
+
+function AlertsTab() {
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ['health-alerts'],
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    refetchInterval: 5000
+  });
+
+  const alerts = logs?.filter((l: any) => l.status !== 'ok') || [];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Active Alerts</h2>
+      </div>
+
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Error</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Ack</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {alerts.map((alert: any) => (
+              <tr key={alert.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
+                  {new Date(alert.ts).toLocaleString()}
+                </td>
+                <td className="px-6 py-4 font-bold uppercase text-[10px]">{alert.service}</td>
+                <td className="px-6 py-4">
+                  <span className="px-2 py-1 rounded-lg text-[10px] font-black uppercase bg-red-100 text-red-700">
+                    {alert.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-xs text-red-600 font-bold">{alert.error || 'Unknown error'}</td>
+                <td className="px-6 py-4">
+                  {alert.acked_at ? (
+                    <span className="text-[9px] font-black text-orange-600 uppercase">
+                      Acked by {alert.acked_by}
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-black text-red-600 uppercase animate-pulse">
+                      Unacknowledged
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {alerts.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No active alerts. System is healthy.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AuditLogTab() {
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ['health-logs-audit'],
+    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
+    refetchInterval: 10000
+  });
+
+  const acks = logs?.filter((l: any) => l.acked_at) || [];
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Audit Trail: Acknowledgements</h2>
+      </div>
+
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time Acked</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Admin</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Original Issue</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {acks.map((ack: any) => (
+              <tr key={ack.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
+                  {new Date(ack.acked_at).toLocaleString()}
+                </td>
+                <td className="px-6 py-4 font-bold">{ack.acked_by}</td>
+                <td className="px-6 py-4 uppercase text-[10px] font-black">{ack.service}</td>
+                <td className="px-6 py-4 text-xs text-muted-foreground truncate max-w-xs">{ack.error}</td>
+              </tr>
+            ))}
+            {acks.length === 0 && (
+              <tr>
+                <td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground">No audit logs found.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
