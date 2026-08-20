@@ -2206,3 +2206,77 @@ function AlertsTab() {
 }
 
 
+
+function AuditLogV2Tab() {
+  const { data: logs, isLoading } = useQuery({
+    queryKey: ['audit-logs-v2'],
+    queryFn: () => fetch(`${API_HOST}/api/audit`).then(res => res.json())
+  });
+
+  const [filter, setFilter] = useState("");
+
+  const handleExport = () => {
+    window.open(`${API_HOST}/api/auth/logs/export`, '_blank');
+  };
+
+  const filteredLogs = (logs || []).filter((log: any) => 
+    (log.message || "").toLowerCase().includes(filter.toLowerCase()) ||
+    (log.stage || "").toLowerCase().includes(filter.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Security Audit</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">CRYPTO-SIGNED TAMPER-EVIDENT LOGS</p>
+        </div>
+        <div className="flex gap-4">
+          <input 
+            type="text" 
+            placeholder="Search audit trail..." 
+            className="px-4 py-2 border rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <button 
+            onClick={handleExport}
+            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
+          >
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Timestamp</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Category</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User/ID</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {filteredLogs.map((log: any) => (
+              <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-mono text-muted-foreground">{log.ts}</td>
+                <td className="px-6 py-4 font-bold text-sm">{log.message}</td>
+                <td className="px-6 py-4">
+                  <span className="px-2 py-1 bg-muted rounded-lg text-[10px] font-black uppercase">{log.stage}</span>
+                </td>
+                <td className="px-6 py-4 text-xs font-bold text-muted-foreground">
+                  {log.user_email || 'System'}
+                </td>
+              </tr>
+            ))}
+            {isLoading && (
+              <tr><td colSpan={4} className="px-6 py-12 text-center animate-pulse font-bold text-muted-foreground">Loading audit trail...</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
