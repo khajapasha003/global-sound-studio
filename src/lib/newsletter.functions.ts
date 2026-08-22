@@ -10,8 +10,11 @@ export const subscribeToNewsletter = createServerFn({ method: "POST" })
     }).parse(data)
   )
   .handler(async ({ data }) => {
+    // We use dynamic import to avoid potential type issues with generated supabase client during build
+    const { supabase } = await import("@/integrations/supabase/client");
+    
     const { error } = await supabase
-      .from("newsletter_subscriptions")
+      .from("newsletter_subscriptions" as any)
       .insert([
         { 
           email: data.email, 
