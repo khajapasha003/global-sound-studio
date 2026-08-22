@@ -165,6 +165,7 @@ function Dashboard() {
             {activeTab === "audit" && <AuditLogTab />}
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
+            {activeTab === "revenue" && <RevenueMotoTab />}
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
@@ -2632,6 +2633,59 @@ function DNSStatusTab() {
           If DNS is still pointing to the parking IP, ensure you have removed the "Parked" setting in GoDaddy. 
           Propagation can take up to 48 hours, but usually updates within 30 minutes if TTL is set to 600 seconds.
         </p>
+      </div>
+    </div>
+  );
+}
+
+function RevenueMotoTab() {
+  const steps = [
+    { title: "1. MLA Launch", desc: "Upload high-retention 'Tenglish' lyrics with Telugu+English audio tracks.", status: "Ready" },
+    { title: "2. Alert Setup", desc: "Configure WhatsApp/Email alerts for instant view spikes on new releases.", status: "In Progress" },
+    { title: "3. AdSense Optimization", desc: "Target high-CPM kid categories through metadata optimization.", status: "Planned" },
+    { title: "4. Lead Capture", desc: "Deploy 'Free Toto Coloring Page' lead magnet to build parent email list.", status: "Planned" }
+  ];
+
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Revenue Strategy</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">MOTO: MAXIMIZE GLOBAL VIEW REVENUE & DIRECT SALES</p>
+        </div>
+        <div className="px-6 py-3 bg-primary/10 text-primary rounded-2xl font-black text-sm border border-primary/20">
+          Target CPM: $4.50+
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {steps.map((step, idx) => (
+          <div key={idx} className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm hover:shadow-xl hover:scale-[1.01] transition-all">
+            <div className="flex justify-between items-start mb-4">
+              <h3 className="text-xl font-black text-foreground">{step.title}</h3>
+              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
+                step.status === 'Ready' ? 'bg-green-100 text-green-700' : 
+                step.status === 'In Progress' ? 'bg-orange-100 text-orange-700' : 'bg-muted text-muted-foreground'
+              }`}>
+                {step.status}
+              </span>
+            </div>
+            <p className="text-muted-foreground font-medium leading-relaxed">{step.desc}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="bg-gradient-to-br from-primary to-accent p-12 rounded-[3rem] text-white shadow-2xl relative overflow-hidden">
+        <div className="relative z-10">
+          <h3 className="text-3xl font-black mb-4">Phase B: Direct Engagement</h3>
+          <p className="text-xl opacity-90 font-medium max-w-xl mb-8">
+            Moving beyond YouTube AdSense: Start selling printable learning kits and Toto & Mimi plushies directly to your core audience.
+          </p>
+          <button className="bg-white text-primary px-8 py-4 rounded-2xl font-black text-lg hover:bg-orange-50 transition-colors">
+            View Merch Plan
+          </button>
+        </div>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
       </div>
     </div>
   );
