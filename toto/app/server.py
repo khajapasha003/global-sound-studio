@@ -23,7 +23,9 @@ async def get_videos():
 
 @app.get("/api/health/status")
 async def get_health():
-    return []
+    from app import health_monitor
+    # We return the live results to the dashboard
+    return await health_monitor.perform_check()
 
 @app.post("/api/auth/login")
 async def login():
