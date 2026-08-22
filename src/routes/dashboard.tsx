@@ -1842,6 +1842,14 @@ function HealthQuickWidget() {
       detail: Array.isArray(vpsHealth) ? `${vpsHealth.length} services up` : vpsHealth?.error || 'Checking...'
     },
     { 
+      id: 'repo', 
+      label: 'Repo Sync', 
+      icon: RefreshCw, 
+      status: Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'ok' ? 'ok' : 
+              (Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'fail' ? 'fail' : 'unknown'),
+      detail: Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'fail' ? 'Behind origin/main' : 'Up to date'
+    },
+    { 
       id: 'dns', 
       label: 'DNS Resolution', 
       icon: Cloud, 
@@ -1854,15 +1862,9 @@ function HealthQuickWidget() {
       icon: Shield, 
       status: dnsStatus?.ssl.valid ? 'ok' : 'fail',
       detail: dnsStatus?.ssl.valid ? 'Active & Secure' : dnsStatus?.ssl.error || 'Invalid'
-    },
-    { 
-      id: 'uptime', 
-      label: 'App Uptime', 
-      icon: Activity, 
-      status: Array.isArray(vpsHealth) && vpsHealth.some(s => s.service === 'api' && s.status === 'ok') ? 'ok' : 'fail',
-      detail: 'Live Verification'
     }
   ];
+
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
