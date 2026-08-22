@@ -84,7 +84,8 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Set up an automated deployment to the Lightsail VPS for totomimi.com, including HTTPS and zero-downtime restarts.
+                                            1 service not configured
+ela fix cheddam nen instagram facebook same nime pina accounts cfdeate chesa link chesthe manaki usefull avthadha revenue generate avvadaniki
             </h1>
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 font-medium whitespace-pre-wrap">
