@@ -16,6 +16,8 @@ echo "🚀 Starting automated deployment for totomimi.com..."
 echo "📦 Fetching latest code..."
 sudo git -C $APP_DIR fetch origin
 sudo git -C $APP_DIR reset --hard origin/main
+sudo git -C $APP_DIR rev-parse HEAD > $APP_DIR/deployed_rev.txt
+
 
 # 2. Update dependencies
 echo "🛠 Updating dependencies..."

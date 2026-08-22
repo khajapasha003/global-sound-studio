@@ -31,6 +31,38 @@ async def perform_check():
         "errors": []
     }
     
+    # 0. Check Repository Synchronization
+    try:
+        import subprocess
+        # Check if we are behind origin/main
+        subprocess.run(["git", "fetch", "origin"], check=True, capture_output=True, cwd="/srv/toto/app")
+        
+        # Compare local HEAD with origin/main
+        local_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd="/srv/toto/app").strip()
+        remote_sha = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True, cwd="/srv/toto/app").strip()
+        
+        is_behind = local_sha != remote_sha
+        
+        results["services"]["repo"] = {
+            "ok": not is_behind,
+            "status": "synchronized" if not is_behind else "out_of_date",
+            "local_rev": local_sha[:7],
+            "remote_rev": remote_sha[:7]
+        }
+        
+        if is_behind:
+            results["ok"] = False
+            results["errors"].append(f"VPS repository is out of date (Local: {local_sha[:7]}, Remote: {remote_sha[:7]})")
+            db.log_health("repo", "fail", error="Branch behind origin")
+        else:
+            db.log_health("repo", "ok")
+    except Exception as e:
+        results["services"]["repo"] = {"ok": False, "error": str(e)}
+        # Don't fail the whole check if git check fails (e.g. not on VPS), but log it
+        print(f"Repo sync check failed: {e}")
+
+
+    
     # 1. Check SQLite / DB
     try:
         with db.connect() as cx:
