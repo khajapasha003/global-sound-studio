@@ -37,15 +37,13 @@ function OrganizationJsonLd() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    "name": "Toto & Mimi",
+    "name": "Toto & Mimi — Fun Learning Songs",
     "url": "https://totomimi.com",
     "logo": "https://totomimi.com/logo.png",
-    "description": "Fun animated learning for kids ages 3-5.",
+    "description": "Fun bilingual Telugu–English learning songs for kids ages 2–6.",
     "sameAs": [
       "https://www.youtube.com/@TotoMimiTV",
-      "https://www.youtube.com/@TotoMimiTelugu",
-      "https://www.youtube.com/@TotoMimiHindi",
-      "https://www.youtube.com/@TotoMimiTamil"
+      "https://www.instagram.com/totomimiofficial"
     ]
   };
 
