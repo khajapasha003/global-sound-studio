@@ -45,24 +45,31 @@ async def perform_check():
 
     # 2. Check Sync Engine (look for stuck jobs)
     try:
+        db.init() # Ensure tables exist
         with db.connect() as cx:
-            # Check if jobs table exists
-            table_exists = cx.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone()
-            if table_exists:
-                stuck = cx.execute(
-                    "SELECT count(*) FROM jobs WHERE status = 'started' AND updated_at < datetime('now', '-2 hours')"
-                ).fetchone()[0]
-                results["services"]["sync"] = {"ok": stuck == 0, "stuck_jobs": stuck}
-                if stuck > 0:
-                    results["ok"] = False
-                    results["errors"].append(f"{stuck} stuck sync jobs detected")
-                    db.log_health("sync", "fail", error=f"{stuck} stuck jobs")
-                else:
-                    db.log_health("sync", "ok")
+            # Check if jobs table exists and has active jobs
+            stuck = cx.execute(
+                "SELECT count(*) FROM jobs WHERE status = 'started' AND updated_at < datetime('now', '-2 hours')"
+            ).fetchone()[0]
+            
+            recent_job = cx.execute("SELECT count(*) FROM jobs WHERE created_at > datetime('now', '-1 day')").fetchone()[0]
+            
+            results["services"]["sync"] = {
+                "ok": stuck == 0, 
+                "stuck_jobs": stuck,
+                "configured": True,
+                "active_today": recent_job > 0
+            }
+            
+            if stuck > 0:
+                results["ok"] = False
+                results["errors"].append(f"{stuck} stuck sync jobs detected")
+                db.log_health("sync", "fail", error=f"{stuck} stuck jobs")
             else:
-                results["services"]["sync"] = {"ok": True, "note": "jobs table not yet created"}
+                db.log_health("sync", "ok")
     except Exception as e:
-        results["services"]["sync"] = {"ok": False, "error": str(e)}
+        results["services"]["sync"] = {"ok": False, "error": str(e), "configured": False}
+        db.log_health("sync", "fail", error=f"Not configured: {e}")
 
     # 3. Check Latency
     try:
