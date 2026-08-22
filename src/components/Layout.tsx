@@ -1,31 +1,37 @@
 import { Link } from "@tanstack/react-router";
-import { Youtube, Mail, Heart, Play } from "lucide-react";
+import { Youtube, Mail, Heart, Play, ExternalLink } from "lucide-react";
 
 export function Navigation() {
   return (
-    <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-border">
+    <nav className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-primary/10 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-20 items-center">
           <Link to="/" className="flex items-center gap-2 group">
-            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform text-primary-foreground font-bold text-xl">
-              TM
+            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg group-hover:rotate-6 transition-transform text-white font-bold text-xl">
+              T
             </div>
-            <span className="text-2xl font-bold tracking-tight text-foreground">
+            <div className="w-10 h-10 bg-accent rounded-xl flex items-center justify-center shadow-lg group-hover:-rotate-6 transition-transform text-white font-bold text-xl -ml-2">
+              M
+            </div>
+            <span className="text-2xl font-black tracking-tight text-foreground ml-2 hidden sm:block">
               Toto <span className="text-primary">&</span> Mimi
             </span>
           </Link>
-          <div className="hidden md:flex items-center gap-8 text-lg font-medium">
-            <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">Home</Link>
-            <Link to="/watch" className="hover:text-primary transition-colors [&.active]:text-primary">Watch</Link>
-            <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">About</Link>
-            <Link to="/parents" className="hover:text-primary transition-colors [&.active]:text-primary">For Parents</Link>
-            <Link 
-              to="/contact" 
-              className="bg-accent text-accent-foreground px-6 py-2 rounded-full font-bold shadow-md hover:scale-105 transition-all flex items-center gap-2 [&.active]:ring-2 ring-accent ring-offset-2"
+          
+          <div className="flex items-center gap-4">
+            <div className="hidden md:flex items-center gap-8 text-lg font-bold mr-4">
+              <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">Home</Link>
+              <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">Meet Them</Link>
+            </div>
+            <a 
+              href="https://youtube.com/@TotoMimiTV" 
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-primary text-white px-6 py-2.5 rounded-2xl font-black shadow-lg hover:scale-105 hover:shadow-primary/20 transition-all flex items-center gap-2"
             >
-              <Mail size={18} />
-              Contact
-            </Link>
+              <Play className="fill-white" size={18} />
+              <span>Watch on YouTube</span>
+            </a>
           </div>
         </div>
       </div>
