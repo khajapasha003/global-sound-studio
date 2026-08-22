@@ -16,7 +16,7 @@ app.add_middleware(
 )
 
 @app.get("/api/videos")
-async def get_videos():
+async def get_videos(user: dict = Depends(get_current_user)):
     conn = sqlite3.connect("toto/totomimi.db")
     conn.row_factory = sqlite3.Row
     rows = conn.execute("SELECT * FROM videos").fetchall()

@@ -44,5 +44,9 @@ fi
 echo "Restarting Nginx..."
 sudo nginx -t && sudo systemctl restart nginx
 
+# 6. Initialize Database Tables
+echo "Initializing database..."
+/srv/toto/venv/bin/python3 -c "from app import db; db.init()"
+
 echo "--- CLEANUP COMPLETE ---"
 echo "Next step: Run 'sudo bash toto/deploy/verified_deploy.sh'"
