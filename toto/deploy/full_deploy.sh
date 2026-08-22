@@ -40,10 +40,19 @@ else
     echo "SSL certificate already exists."
 fi
 
-# 6. Systemd Service
+# 6. Database Initialization
+echo "Initializing database..."
+python3 -m app.db init
+
+# 7. Systemd Service
 echo "Setting up systemd service..."
 sudo cp /srv/toto/app/toto/deploy/toto.service /etc/systemd/system/toto.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now toto
 
+# 8. Record Sync Point
+echo "Recording deployment sync point..."
+git rev-parse HEAD > /srv/toto/deployed_rev.txt
+
 echo "Deployment complete! Visit https://$DOMAIN"
+
