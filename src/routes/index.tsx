@@ -84,7 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            issues inka fix kaledhu repo asalu sink lo undhaa?
+                                            Implement continuous repository synchronization checks and alert me when the VPS is out of date.
             </h1>
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 font-medium whitespace-pre-wrap">
