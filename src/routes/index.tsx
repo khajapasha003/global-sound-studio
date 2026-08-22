@@ -84,8 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            1 service not configured
-one by one fix chey as super scenior developer, http://127.0.0.1:8000/, totomimi.com powershell lo command run chesthene 8000 login page vasthundhi anni inigrate cheyagalama, asaliu application0plan strategy enti, mana main moto revenue generate cheyadam em cheddam em cheyali clear steps cheppu one by one complete cheddam
+                                            Add Instagram and Facebook links to the marketing website header and footer for Toto & Mimi.
             </h1>
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 font-medium whitespace-pre-wrap">
