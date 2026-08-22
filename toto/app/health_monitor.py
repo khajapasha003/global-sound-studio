@@ -35,22 +35,24 @@ async def perform_check():
     try:
         import subprocess
         # Check if we are behind origin/main
-        subprocess.run(["git", "fetch"], check=True, capture_output=True, cwd="/srv/toto/app")
-        status_proc = subprocess.run(
-            ["git", "status", "-uno"], 
-            check=True, capture_output=True, text=True, cwd="/srv/toto/app"
-        )
+        subprocess.run(["git", "fetch", "origin"], check=True, capture_output=True, cwd="/srv/toto/app")
         
-        is_behind = "Your branch is behind" in status_proc.stdout
+        # Compare local HEAD with origin/main
+        local_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd="/srv/toto/app").strip()
+        remote_sha = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True, cwd="/srv/toto/app").strip()
+        
+        is_behind = local_sha != remote_sha
+        
         results["services"]["repo"] = {
             "ok": not is_behind,
             "status": "synchronized" if not is_behind else "out_of_date",
-            "details": status_proc.stdout.split('\n')[1] if len(status_proc.stdout.split('\n')) > 1 else ""
+            "local_rev": local_sha[:7],
+            "remote_rev": remote_sha[:7]
         }
         
         if is_behind:
             results["ok"] = False
-            results["errors"].append("VPS repository is out of date (behind origin/main)")
+            results["errors"].append(f"VPS repository is out of date (Local: {local_sha[:7]}, Remote: {remote_sha[:7]})")
             db.log_health("repo", "fail", error="Branch behind origin")
         else:
             db.log_health("repo", "ok")
@@ -58,6 +60,7 @@ async def perform_check():
         results["services"]["repo"] = {"ok": False, "error": str(e)}
         # Don't fail the whole check if git check fails (e.g. not on VPS), but log it
         print(f"Repo sync check failed: {e}")
+
 
     
     # 1. Check SQLite / DB
