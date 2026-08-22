@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Youtube, Mail, Heart, Play, ExternalLink } from "lucide-react";
+import { Youtube, Mail, Heart, Play, ExternalLink, Instagram, Facebook } from "lucide-react";
 
 export function Navigation() {
   return (
@@ -32,6 +32,24 @@ export function Navigation() {
               <Play className="fill-white" size={18} />
               <span>Watch on YouTube</span>
             </a>
+            <div className="flex items-center gap-3">
+              <a 
+                href="https://instagram.com/totomimikids" 
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all shadow-sm"
+              >
+                <Instagram size={20} />
+              </a>
+              <a 
+                href="https://facebook.com/totomimikids" 
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all shadow-sm"
+              >
+                <Facebook size={20} />
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -75,8 +93,9 @@ export function Footer() {
           <div>
             <h3 className="font-black text-xl mb-6">Parent Alerts</h3>
             <ul className="space-y-4 font-bold text-lg">
-              <li><a href="https://instagram.com/totomimiofficial" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors">Instagram Updates</a></li>
-              <li><a href="mailto:totomimi.official@gmail.com" className="text-muted-foreground hover:text-primary transition-colors">Email Support</a></li>
+              <li><a href="https://instagram.com/totomimikids" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Instagram size={20} /> Instagram Updates</a></li>
+              <li><a href="https://facebook.com/totomimikids" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Facebook size={20} /> Facebook Community</a></li>
+              <li><a href="mailto:totomimi.official@gmail.com" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Mail size={20} /> Email Support</a></li>
             </ul>
           </div>
         </div>
