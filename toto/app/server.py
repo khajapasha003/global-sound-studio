@@ -1,7 +1,9 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import sqlite3
 import os
+from app.middleware import get_current_user
+
 
 app = FastAPI()
 
