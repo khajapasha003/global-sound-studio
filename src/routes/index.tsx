@@ -5,20 +5,26 @@ import { Youtube, Play, Star, Sparkles } from "lucide-react";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Toto & Mimi — Fun Animated Learning for Kids" },
+      { title: "Toto & Mimi — Telugu English Learning Songs for Kids" },
       {
         name: "description",
         content:
-          "Join Toto the orange kitten and Mimi in their magical world of learning songs and adventures! Educational content designed for kids ages 3-5.",
+          "Fun bilingual nursery rhymes for toddlers ages 2–6. Sing, dance and learn Telugu & English with Toto the cat and Mimi!",
       },
-      { property: "og:title", content: "Toto & Mimi — Fun Animated Learning for Kids" },
+      {
+        name: "keywords",
+        content: "Telugu English kids songs, nursery rhymes, learning songs for toddlers, colours numbers songs",
+      },
+      { property: "og:title", content: "Toto & Mimi — Telugu English Learning Songs for Kids" },
       {
         property: "og:description",
-        content: "Join Toto & Mimi's magical world of learning and songs!",
+        content: "Sing, dance and learn Telugu & English with Toto & Mimi! Fun bilingual songs for ages 2–6.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://totomimi.com/" },
+      { property: "og:image", content: "https://totomimi.com/og-image.png" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://totomimi.com/og-image.png" },
     ],
     links: [{ rel: "canonical", href: "https://totomimi.com/" }],
   }),
