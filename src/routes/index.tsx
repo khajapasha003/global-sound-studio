@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { Youtube, Play, Star, Sparkles } from "lucide-react";
+import { Youtube, Play, Star, Sparkles, ExternalLink } from "lucide-react";
+import { NewsletterForm } from "../components/NewsletterForm";
 
 export const Route = createFileRoute("/")({
   head: () => ({
