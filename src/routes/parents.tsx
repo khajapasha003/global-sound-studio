@@ -47,13 +47,13 @@ function Parents() {
     try {
       const { url } = await checkout({ data: { planName: plan.name, price: plan.price } });
       if (url) {
-        await supabase.from('analytics_events').insert({
+        await supabase.from('analytics_events' as any).insert({
           event_type: 'conversion_start',
           page: '/parents',
           element_id: `buy_${plan.name}`,
-          metadata: JSON.stringify(plan),
+          metadata: plan,
           ts: new Date().toISOString()
-        });
+        } as any);
         window.location.href = url;
       }
     } catch (err) {

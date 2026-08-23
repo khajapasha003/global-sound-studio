@@ -173,7 +173,7 @@ function Dashboard() {
             {activeTab === "audit" && <AuditLogTab />}
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
-            {activeTab === "revenue" && <RevenueMotoTab />}
+            {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
@@ -2999,7 +2999,7 @@ function RevenueQuickWidget() {
   );
 }
 
-function RevenueMotoTab() {
+function RevenueMotoTab({ activeTab }: { activeTab: string }) {
   const [automation, setAutomation] = useState<any>({});
   const { data: revenue, isLoading } = useQuery({
     queryKey: ['revenue-metrics'],
