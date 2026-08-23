@@ -83,8 +83,10 @@ function Dashboard() {
     { id: "pipeline", label: "Video Pipeline", icon: Video },
     { id: "production", label: "Production Status", icon: Music },
     { id: "command-center", label: "Command Center", icon: Terminal, adminOnly: true },
+    { id: "roadmap", label: "Phase Roadmap", icon: FileText, adminOnly: true },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
+
     { id: "integrations", label: "Integrations", icon: Youtube },
     { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
@@ -174,7 +176,9 @@ function Dashboard() {
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
             {activeTab === "command-center" && <CommandCenterTab />}
+            {activeTab === "roadmap" && <RoadmapTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
+
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
@@ -3229,5 +3233,104 @@ function CommandCenterTab() {
   return <RevenueMotoTab activeTab="command-center" />;
 }
 
+function RoadmapTab() {
+  const { data: milestones, isLoading, refetch } = useQuery({
+    queryKey: ['milestones'],
+    queryFn: () => fetch(`${API_HOST}/api/milestones`, { credentials: 'include' }).then(res => res.json())
+  });
 
+  const updateStatus = async (id: number, status: string) => {
+    await fetch(`${API_HOST}/api/milestones/${id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+      credentials: 'include'
+    });
+    refetch();
+  };
+
+  if (isLoading) return <div className="animate-pulse py-20 text-center font-black text-muted-foreground">Loading roadmap...</div>;
+
+  const currentPhase = milestones?.[0]?.phase || 10;
+
+  return (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Phase Roadmap</h2>
+          <p className="text-muted-foreground font-bold">Currently Executing: Phase {currentPhase}</p>
+        </div>
+        <div className="flex gap-3">
+           <div className="px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs flex items-center gap-2">
+             <Zap size={16} />
+             System Auto-Scaling
+           </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6">
+        {milestones?.map((m: any) => (
+          <div key={m.id} className="bg-white p-6 rounded-3xl border border-border shadow-sm flex items-center justify-between group hover:shadow-md transition-all">
+            <div className="flex items-center gap-6">
+              <button 
+                onClick={() => updateStatus(m.id, m.status === 'completed' ? 'pending' : 'completed')}
+                className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all ${
+                  m.status === 'completed' ? 'bg-green-500 border-green-500 text-white' : 'border-muted-foreground/30 hover:border-primary'
+                }`}
+              >
+                {m.status === 'completed' && <CheckCircle2 size={16} />}
+              </button>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-black bg-muted px-2 py-0.5 rounded text-muted-foreground uppercase">Phase {m.phase}</span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
+                    m.owner === 'Agent' ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'
+                  }`}>
+                    Owner: {m.owner}
+                  </span>
+                </div>
+                <h4 className={`text-lg font-black transition-all ${m.status === 'completed' ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>
+                  {m.task}
+                </h4>
+                <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
+                  Last Updated: {new Date(m.updated_at).toLocaleString()}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <select 
+                value={m.status}
+                onChange={(e) => updateStatus(m.id, e.target.value)}
+                className="bg-muted/50 border-none rounded-xl px-4 py-2 text-xs font-black focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="pending">Pending</option>
+                <option value="working">Working</option>
+                <option value="completed">Completed</option>
+              </select>
+              <ChevronRight size={20} className="text-muted-foreground/30 group-hover:text-primary group-hover:translate-x-1 transition-all" />
+            </div>
+          </div>
+        ))}
+        {(!milestones || milestones.length === 0) && (
+          <div className="text-center py-20 bg-muted/20 rounded-[2rem] border-2 border-dashed border-border">
+            <p className="font-bold text-muted-foreground">No milestones defined for the current phase.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-accent/5 p-8 rounded-[2.5rem] border border-accent/20 flex items-start gap-4">
+        <div className="p-3 bg-accent/20 text-accent rounded-2xl">
+          <Sparkles size={24} />
+        </div>
+        <div>
+          <h4 className="text-lg font-black text-accent mb-2">Pro-Tip: Autonomous Execution</h4>
+          <p className="text-sm font-medium text-accent/80 leading-relaxed max-w-2xl">
+            Tasks marked with <b>Owner: Agent</b> are being handled automatically by the Worker Engine. You can monitor their internal reasoning and logs in the Command Center tab.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
