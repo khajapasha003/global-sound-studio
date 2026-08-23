@@ -84,7 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            good what is next plan what we need to implement?
+                                            manam global market ni target cheyali so existing only 4 languages plan ayindhi anukuntunna kani youtube supporting all  langues and targeting global market agents and language selection ki implementation cheddama posibiklities unnaya em cheddam next
             </h1>
 
 
