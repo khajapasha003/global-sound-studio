@@ -180,6 +180,17 @@ CREATE TABLE IF NOT EXISTS video_performance (
     UNIQUE (video_id, platform, ts)
 );
 
+CREATE TABLE IF NOT EXISTS qc_reviews (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id     INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    stage        TEXT NOT NULL,
+    status       TEXT NOT NULL, -- 'approved', 'changes_requested'
+    notes        TEXT,
+    reviewer     TEXT,
+    ts           TEXT NOT NULL
+);
+
+
 
 """
 
