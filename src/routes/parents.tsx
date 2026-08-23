@@ -1,9 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { ShieldCheck, Brain, Heart, Check, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { ShieldCheck, Brain, Heart, Check, Loader2, Sparkles } from "lucide-react";
+import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createCheckoutSession } from "@/lib/payments.functions";
+import { supabase } from "@/integrations/supabase/client";
+
+type AnalyticsEvent = {
+  event_type: string;
+  page: string;
+  element_id: string | null;
+  metadata: any;
+  ts: string;
+};
 
 export const Route = createFileRoute("/parents")({
   head: () => ({
@@ -30,6 +39,15 @@ export const Route = createFileRoute("/parents")({
 
 function Parents() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [headline] = useState(() => {
+    const headlines = [
+      "Safety & Educational Resources for Parents",
+      "Empowering Parents with Safe, Fun Learning",
+      "Your Child's Safety is Our #1 Priority",
+      "The Ultimate Bilingual Learning Hub for Kids"
+    ];
+    return headlines[Math.floor(Math.random() * headlines.length)];
+  });
   const checkout = useServerFn(createCheckoutSession);
 
   const handleBuy = async (plan: { name: string; price: number }) => {
@@ -37,6 +55,14 @@ function Parents() {
     try {
       const { url } = await checkout({ data: { planName: plan.name, price: plan.price } });
       if (url) {
+        const event: AnalyticsEvent = {
+          event_type: 'conversion_start',
+          page: '/parents',
+          element_id: `buy_${plan.name}`,
+          metadata: plan,
+          ts: new Date().toISOString()
+        };
+        await (supabase.from('analytics_events' as any) as any).insert(event);
         window.location.href = url;
       }
     } catch (err) {
@@ -52,7 +78,7 @@ function Parents() {
       <Navigation />
       <main className="flex-grow py-16 px-4">
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-5xl font-black mb-8 text-center">Safety & Educational Resources for Parents</h1>
+          <h1 className="text-5xl font-black mb-8 text-center">{headline}</h1>
           
           <div className="bg-white p-12 rounded-[3rem] shadow-xl border border-border mb-12">
             <h2 className="text-3xl font-bold mb-6 flex items-center gap-3">

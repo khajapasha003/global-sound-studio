@@ -205,9 +205,19 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
     agent_name   TEXT NOT NULL, -- 'seo', 'marketing', 'traffic'
     task_type    TEXT NOT NULL,
     status       TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'working', 'completed', 'failed'
+    retry_count  INTEGER DEFAULT 0,
     result       TEXT,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type   TEXT NOT NULL, -- 'click', 'view', 'conversion'
+    page         TEXT NOT NULL,
+    element_id   TEXT,
+    metadata     TEXT, -- JSON
+    ts           TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS automation_settings (

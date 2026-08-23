@@ -82,6 +82,24 @@ LANGUAGES = {
         "lyric_rule":  "Alternate Hindi and English lines. Hindi leads.",
         "suno_hint":   "clear Hindi pronunciation",
     },
+    "es": {
+        "name":        "Spanish",
+        "native":      "Español",
+        "channel":     "Toto & Mimi Spanish",
+        "token":       ROOT / "tokens" / "token_es.json",
+        "ig_user_env": "IG_USER_ID_ES",
+        "lyric_rule":  "Alternate Spanish and English lines. Spanish leads.",
+        "suno_hint":   "clear Spanish pronunciation",
+    },
+    "pt": {
+        "name":        "Portuguese",
+        "native":      "Português",
+        "channel":     "Toto & Mimi Portuguese",
+        "token":       ROOT / "tokens" / "token_pt.json",
+        "ig_user_env": "IG_USER_ID_PT",
+        "lyric_rule":  "Alternate Portuguese and English lines. Portuguese leads.",
+        "suno_hint":   "clear Portuguese pronunciation",
+    },
 }
 
 DEFAULT_LANG = "te"
