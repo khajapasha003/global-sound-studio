@@ -4,8 +4,10 @@ app/render_pipeline.py
 Handles the "Magic Box" video production pipeline status.
 """
 import time
-from app import db
+import datetime as dt
+from app import db, marketing_agent
 
+# Magic Box Stages (Simulation of the production engine)
 STAGES = ["ready", "rendering", "translating", "qc", "published"]
 
 def get_pipeline_status():
@@ -19,10 +21,10 @@ def get_pipeline_status():
     pipeline = []
     for row in rows:
         pipeline.append({
-            "id": row[0],
-            "title": row[1],
-            "stage": row[2],
-            "updated_at": row[3]
+            "id": row['id'],
+            "title": row['title'] or "Untitled Production",
+            "stage": row['stage'],
+            "updated_at": row['updated_at']
         })
     return pipeline
 
@@ -35,11 +37,21 @@ def update_stage(video_id, new_stage):
             "UPDATE videos SET stage = ?, updated_at = ? WHERE id = ?",
             (new_stage, db.now(), video_id)
         )
-        db.log(f"Video {video_id} moved to stage {new_stage}", stage="pipeline")
+        # Log to events table
+        conn.execute(
+            "INSERT INTO events (ts, level, stage, message) VALUES (?, ?, ?, ?)",
+            (db.now(), "info", "pipeline", f"Video {video_id} moved to stage {new_stage}")
+        )
+        
+        # If published, trigger SEO and Marketing distribution
+        if new_stage == "published":
+            marketing_agent.trigger_social_distribution(video_id)
+            
     return True
 
-def simulate_render(video_id):
-    """Mocks a render process."""
+async def simulate_render(video_id):
+    """Mocks the Magic Box render process."""
     update_stage(video_id, "rendering")
-    # In a real scenario, this would trigger a background task
+    # Simulation delay
     return True
+
