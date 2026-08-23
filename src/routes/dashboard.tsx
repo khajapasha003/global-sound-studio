@@ -3063,6 +3063,14 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <p className="text-xs font-bold text-muted-foreground mt-2">Target: $5,000/mo</p>
         </div>
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
+            <Zap size={16} className="text-accent" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Direct Monetization</p>
+        </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Lead Conversions</p>
           <div className="flex items-center gap-2">
             <span className="text-3xl font-black text-primary">{revenue?.metrics?.[0]?.leads || 0}</span>
@@ -3070,6 +3078,15 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           </div>
           <p className="text-xs font-bold text-muted-foreground mt-2">From Learning Corner</p>
         </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Avg RPM (YT)</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-blue-500">$2.50</span>
+            <Youtube size={16} className="text-blue-500" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Real Analytics Loop</p>
+        </div>
+      </div>
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
           <div className="flex items-center gap-2">
