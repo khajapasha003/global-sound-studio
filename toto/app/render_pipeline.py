@@ -8,7 +8,7 @@ import datetime as dt
 from app import db, marketing_agent
 
 # Magic Box Stages (Simulation of the production engine)
-STAGES = ["ready", "rendering", "translating", "qc", "published"]
+STAGES = ["ready", "rendering", "auto_qc", "translating", "qc", "published"]
 
 def get_pipeline_status():
     """Returns a list of videos currently in the production pipeline."""
