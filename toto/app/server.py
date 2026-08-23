@@ -98,8 +98,33 @@ async def trigger_render(video_id: int, user: dict = Depends(get_current_user)):
 
 
 
+@app.get("/api/pipeline/qc/{video_id}")
+async def get_qc_history(video_id: int, user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM qc_reviews WHERE video_id = ? ORDER BY ts DESC",
+            (video_id,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+@app.post("/api/pipeline/qc/{video_id}")
+async def submit_qc(video_id: int, review: dict, user: dict = Depends(get_current_user)):
+    from app import db
+    status = review.get("status")
+    notes = review.get("notes", "")
+    stage = review.get("stage")
+    
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO qc_reviews (video_id, stage, status, notes, reviewer, ts) VALUES (?, ?, ?, ?, ?, ?)",
+            (video_id, stage, status, notes, user.get("email", "admin"), db.now())
+        )
+    return {"status": "ok"}
+
 
 @app.post("/api/auth/login")
+
 async def login():
     return {"user": {"email": "admin@totomimi.com", "role": "admin"}, "csrf_token": "debug"}
 
