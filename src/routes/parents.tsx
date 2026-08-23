@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { ShieldCheck, Brain, Heart } from "lucide-react";
+import { ShieldCheck, Brain, Heart, Check } from "lucide-react";
 
 export const Route = createFileRoute("/parents")({
   head: () => ({
@@ -82,7 +82,7 @@ function Parents() {
                 ].map(feature => (
                   <li key={feature} className="flex items-center gap-3 font-bold">
                     <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-white">
-                      ✓
+                      <Check size={14} />
                     </div>
                     {feature}
                   </li>
