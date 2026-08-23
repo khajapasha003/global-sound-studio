@@ -77,7 +77,8 @@ function Dashboard() {
 
   const allTabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "pipeline", label: "Pipeline", icon: Video },
+    { id: "pipeline", label: "Video Pipeline", icon: Video },
+    { id: "production", label: "Production Status", icon: Music },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "integrations", label: "Integrations", icon: Youtube },
     { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
