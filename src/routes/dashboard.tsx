@@ -3087,23 +3087,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <p className="text-xs font-bold text-muted-foreground mt-2">Real Analytics Loop</p>
         </div>
       </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
-            <Sparkles size={16} className="text-accent" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Digital Products</p>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Agent Efficiency</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-orange-500">99.8%</span>
-            <Zap size={16} className="text-orange-500" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Autonomous success</p>
-        </div>
-      </div>
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Automation Settings */}
