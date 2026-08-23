@@ -159,6 +159,7 @@ function Dashboard() {
       <main className="flex-grow p-8">
         {activeTab === "overview" && <OverviewTab />}
         {activeTab === "pipeline" && <PipelineTab />}
+        {activeTab === "production" && <ProductionPipelineTab />}
         {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "integrations" && <IntegrationsTab />}
         
