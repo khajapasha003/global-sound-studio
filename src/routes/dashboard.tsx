@@ -3033,11 +3033,17 @@ function RevenueMotoTab() {
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-black">Revenue Moto Dashboard</h2>
-          <p className="text-muted-foreground font-bold">Phase 3: Autonomous Revenue & Growth</p>
+          <p className="text-muted-foreground font-bold">Phase 5: Production-Ready Scale</p>
         </div>
-        <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
-          <Sparkles size={16} />
-          AI Agents Active
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 border border-green-200 rounded-2xl font-black text-xs">
+            <Activity size={16} />
+            Worker: Online
+          </div>
+          <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
+            <Sparkles size={16} />
+            AI Agents Active
+          </div>
         </div>
       </div>
 

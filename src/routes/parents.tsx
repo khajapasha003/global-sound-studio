@@ -1,6 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { ShieldCheck, Brain, Heart, Check } from "lucide-react";
+import { ShieldCheck, Brain, Heart, Check, Loader2 } from "lucide-react";
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { createCheckoutSession } from "@/lib/payments.functions";
 
 export const Route = createFileRoute("/parents")({
   head: () => ({
@@ -26,6 +29,24 @@ export const Route = createFileRoute("/parents")({
 });
 
 function Parents() {
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const checkout = useServerFn(createCheckoutSession);
+
+  const handleBuy = async (plan: { name: string; price: number }) => {
+    setLoadingPlan(plan.name);
+    try {
+      const { url } = await checkout({ data: { planName: plan.name, price: plan.price } });
+      if (url) {
+        window.location.href = url;
+      }
+    } catch (err) {
+      console.error("Checkout failed", err);
+      alert("Failed to initiate checkout. Please try again.");
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
+
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <Navigation />
@@ -75,26 +96,26 @@ function Parents() {
                 {[
                   {
                     name: "Digital Pack",
-                    price: "$9",
+                    price: 9,
                     desc: "Single high-res activity kit + 5 songs.",
                     features: ["HD Printables", "Bilingual Lyrics", "MP3 Downloads"]
                   },
                   {
                     name: "Parent Pro",
-                    price: "$29",
+                    price: 29,
                     desc: "Full access to all current songs and kits.",
                     features: ["All Songs Ad-Free", "Full Printable Library", "Offline Play App"]
                   },
                   {
                     name: "Annual Plus",
-                    price: "$99",
+                    price: 99,
                     desc: "One year of unlimited content and updates.",
                     features: ["Everything in Pro", "Personalized Shoutout", "New Kits Monthly"]
                   }
                 ].map((plan) => (
                   <div key={plan.name} className="bg-white/80 backdrop-blur-sm p-8 rounded-[2rem] border-2 border-primary/20 hover:border-primary transition-colors flex flex-col">
                     <h3 className="text-2xl font-bold mb-2">{plan.name}</h3>
-                    <div className="text-3xl font-black text-primary mb-4">{plan.price}</div>
+                    <div className="text-3xl font-black text-primary mb-4">${plan.price}</div>
                     <p className="text-sm text-muted-foreground mb-6 flex-grow">{plan.desc}</p>
                     <ul className="space-y-3 mb-8">
                       {plan.features.map(f => (
@@ -105,10 +126,18 @@ function Parents() {
                       ))}
                     </ul>
                     <button 
-                      onClick={() => alert('Checkout integration in progress with Phase 4.')}
-                      className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-md hover:scale-105 transition-all"
+                      onClick={() => handleBuy(plan)}
+                      disabled={loadingPlan !== null}
+                      className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-md hover:scale-105 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                     >
-                      Buy Now
+                      {loadingPlan === plan.name ? (
+                        <>
+                          <Loader2 className="animate-spin" size={20} />
+                          Processing...
+                        </>
+                      ) : (
+                        "Buy Now"
+                      )}
                     </button>
                   </div>
                 ))}
@@ -133,3 +162,4 @@ function Parents() {
     </div>
   );
 }
+
