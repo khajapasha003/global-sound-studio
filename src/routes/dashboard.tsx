@@ -174,6 +174,7 @@ function Dashboard() {
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
+            {activeTab === "command-center" && <RevenueMotoTab activeTab={activeTab} />}
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
@@ -3033,8 +3034,12 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-3xl font-black">Revenue Moto Dashboard</h2>
-          <p className="text-muted-foreground font-bold">Phase 5: Production-Ready Scale</p>
+          <h2 className="text-3xl font-black">
+            {activeTab === 'command-center' ? 'Autonomous Command Center' : 'Revenue Moto Dashboard'}
+          </h2>
+          <p className="text-muted-foreground font-bold">
+            {activeTab === 'command-center' ? 'Phase 6: Advanced Pro Level System' : 'Phase 5: Production-Ready Scale'}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 border border-green-200 rounded-2xl font-black text-xs">
