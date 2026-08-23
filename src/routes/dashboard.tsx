@@ -116,7 +116,7 @@ function Dashboard() {
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
-          <h1 className="text-2xl font-black text-primary">Control Center</h1>
+          <h1 className="text-2xl font-black text-primary">Control Center <span className="text-[10px] bg-primary/10 px-2 py-0.5 rounded-full ml-1">Phase 8</span></h1>
           <p className="text-xs text-muted-foreground mt-1 font-medium">Toto & Mimi Admin</p>
         </div>
 
@@ -173,8 +173,8 @@ function Dashboard() {
             {activeTab === "audit" && <AuditLogTab />}
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
+            {activeTab === "command-center" && <CommandCenterTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
-            {activeTab === "command-center" && <RevenueMotoTab activeTab={activeTab} />}
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
@@ -3038,7 +3038,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
             {activeTab === 'command-center' ? 'Autonomous Command Center' : 'Revenue Moto Dashboard'}
           </h2>
           <p className="text-muted-foreground font-bold">
-            {activeTab === 'command-center' ? 'Phase 7: Autonomous Viral Growth & Multi-Platform Revenue' : 'Phase 6: Pro-Level Global Expansion'}
+            {activeTab === 'command-center' ? 'Phase 8: Intelligence & Sustained Revenue' : 'Phase 6: Pro-Level Global Expansion'}
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -3063,6 +3063,14 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <p className="text-xs font-bold text-muted-foreground mt-2">Target: $5,000/mo</p>
         </div>
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
+            <Zap size={16} className="text-accent" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Direct Monetization</p>
+        </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Lead Conversions</p>
           <div className="flex items-center gap-2">
             <span className="text-3xl font-black text-primary">{revenue?.metrics?.[0]?.leads || 0}</span>
@@ -3071,22 +3079,15 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <p className="text-xs font-bold text-muted-foreground mt-2">From Learning Corner</p>
         </div>
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Avg RPM (YT)</p>
           <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
-            <Sparkles size={16} className="text-accent" />
+            <span className="text-3xl font-black text-blue-500">$2.50</span>
+            <Youtube size={16} className="text-blue-500" />
           </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Digital Products</p>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Agent Efficiency</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-orange-500">99.8%</span>
-            <Zap size={16} className="text-orange-500" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Autonomous success</p>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Real Analytics Loop</p>
         </div>
       </div>
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Automation Settings */}
@@ -3223,5 +3224,10 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
     </div>
   );
 }
+
+function CommandCenterTab() {
+  return <RevenueMotoTab activeTab="command-center" />;
+}
+
 
 

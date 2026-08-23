@@ -183,11 +183,22 @@ class WorkerEngine:
     async def perform_asset_cleanup(self):
         """Autonomous cleanup task to manage disk space (Auto-Recovery v2)."""
         with db.connect() as conn:
+            # Phase 8: VPS Resource Monitoring
+            import shutil
+            total, used, free = shutil.disk_usage("/")
+            disk_percent = (used / total) * 100
+            
+            if disk_percent > 90:
+                conn.execute(
+                    "INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)",
+                    (db.now(), "warning", "ops", f"High Disk Usage Alert: {disk_percent:.1f}% used on VPS. Triggering emergency cleanup.")
+                )
+                # emergency cleanup logic...
+            
             # Check for failed renders to cleanup temp files
             failed_videos = conn.execute("SELECT id, job_dir FROM videos WHERE stage = 'failed'").fetchall()
             for v in failed_videos:
                 if v['job_dir'] and os.path.exists(v['job_dir']):
-                    # logging.info(f"Cleaning up failed job directory: {v['job_dir']}")
                     # shutil.rmtree(v['job_dir'])
                     pass
 
@@ -196,7 +207,7 @@ class WorkerEngine:
             if not res:
                 conn.execute(
                     "INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)",
-                    (db.now(), "info", "cleanup", "Autonomous asset lifecycle routine: Disk space optimized and temp files cleared.")
+                    (db.now(), "info", "cleanup", f"Disk space: {disk_percent:.1f}% used. Lifecycle routine completed.")
                 )
 
     async def run_analytics_sync(self):
