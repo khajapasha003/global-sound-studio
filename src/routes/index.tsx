@@ -84,7 +84,8 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            what is the next plan more improvements on go
+                                            finish render magic box multi language strategy follow 
+youtube mla follow revenue moto plan
             </h1>
 
 
