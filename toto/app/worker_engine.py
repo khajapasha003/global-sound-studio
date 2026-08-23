@@ -8,7 +8,7 @@ import json
 import logging
 import os
 from datetime import datetime
-from app import db, marketing_agent
+from app import db, marketing_agent, youtube_agent
 from config import LANGUAGES
 
 class WorkerEngine:
@@ -23,6 +23,8 @@ class WorkerEngine:
             try:
                 await self.process_tasks()
                 await self.run_autonomous_agents()
+                await self.run_analytics_sync()
+                await self.run_idea_agent()
                 await self.perform_asset_cleanup()
             except Exception as e:
                 logging.error(f"Worker Engine Error: {e}")
@@ -196,6 +198,49 @@ class WorkerEngine:
                     "INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)",
                     (db.now(), "info", "cleanup", "Autonomous asset lifecycle routine: Disk space optimized and temp files cleared.")
                 )
+
+    async def run_analytics_sync(self):
+        """Phase 8: Pulls real metrics from YouTube."""
+        if not self.is_automation_enabled("traffic"):
+            return
+        await youtube_agent.sync_all_videos()
+
+    async def run_idea_agent(self):
+        """Phase 8: Suggests new content topics based on performance."""
+        if not self.is_automation_enabled("global"):
+            return
+            
+        with db.connect() as conn:
+            # Only run if we don't have many planned songs
+            planned_count = conn.execute("SELECT COUNT(*) n FROM songs WHERE id IN (SELECT song_id FROM videos WHERE stage = 'planned')").fetchone()['n']
+            if planned_count > 3:
+                return
+
+            # Analyze top performing topics
+            top_topic = conn.execute("""
+                SELECT s.topic, SUM(vp.views) as total_views 
+                FROM songs s 
+                JOIN videos v ON v.song_id = s.id 
+                JOIN video_performance vp ON vp.video_id = v.id 
+                GROUP BY s.topic 
+                ORDER BY total_views DESC LIMIT 1
+            """).fetchone()
+
+            suggested_topic = "Bilingual Adventure"
+            if top_topic:
+                suggested_topic = f"Advanced {top_topic['topic']}"
+
+            # Log the thought and insert new song
+            reasoning = f"Idea Agent: Top topic '{top_topic['topic'] if top_topic else 'None'}' is trending. Suggesting follow-up: {suggested_topic}"
+            logging.info(reasoning)
+            
+            slug = f"auto-{datetime.now().strftime('%m%d%H%M')}"
+            db.create_song(slug, suggested_topic, f"New: {suggested_topic}")
+            
+            conn.execute(
+                "INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)",
+                (db.now(), "info", "idea_agent", reasoning)
+            )
 
 worker_engine = WorkerEngine()
 
