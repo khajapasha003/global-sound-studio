@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { Play } from "lucide-react";
+import { Play, FileText } from "lucide-react";
 
 export const Route = createFileRoute("/watch")({
   head: () => ({
@@ -69,7 +69,7 @@ function Watch() {
                 </div>
                 <h2 className="text-2xl font-bold px-2">{video.title}</h2>
                 <p className="px-2 pt-1 text-muted-foreground flex-grow">{video.description}</p>
-                <div className="mt-6 px-2 pb-2">
+                <div className="mt-6 px-2 pb-2 flex items-center justify-between">
                   <a 
                     href="https://www.youtube.com/@TotoMimiTV" 
                     target="_blank" 
@@ -78,6 +78,13 @@ function Watch() {
                   >
                     <Play size={16} fill="currentColor" />
                     Watch on YouTube
+                  </a>
+                  <a 
+                    href="/learning-corner" 
+                    className="inline-flex items-center gap-2 text-accent font-bold hover:underline text-sm"
+                  >
+                    <FileText size={16} />
+                    Free Printables
                   </a>
                 </div>
               </article>
