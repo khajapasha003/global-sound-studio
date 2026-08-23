@@ -18,6 +18,20 @@ async def startup_event():
     asyncio.create_task(worker_engine.start())
 
 
+@app.on_event("startup")
+async def seed_data():
+    from app import db
+    with db.connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("parent-premium-kit", 29.99, 29.99, db.now()))
+        conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("educational-bundle-vol1", 19.99, 19.99, db.now()))
+        
+        # Seed a test thumbnail A/B test if empty
+        res = conn.execute("SELECT id FROM thumbnails LIMIT 1").fetchone()
+        if not res:
+            video = conn.execute("SELECT id FROM videos WHERE stage = 'published' LIMIT 1").fetchone()
+            if video:
+                conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'A', '/mnt/assets/thumb_a.jpg', 'Prompt A', db.now()))
+                conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'B', '/mnt/assets/thumb_b.jpg', 'Prompt B', db.now()))
 
 app.add_middleware(
     CORSMiddleware,
@@ -170,17 +184,25 @@ async def get_milestones(user: dict = Depends(get_current_user)):
 async def update_milestone_status(milestone_id: int, data: dict, user: dict = Depends(get_current_user)):
     from app import db
     status = data.get("status")
+    user_email = user.get("email", "admin")
     with db.connect() as conn:
         # Get old status for logging
-        old = conn.execute("SELECT status FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
+        old = conn.execute("SELECT status, task FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
         old_status = old[0] if old else None
+        task_name = old[1] if old else "Unknown"
         
         conn.execute("UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?", (status, db.now(), milestone_id))
         
         # Log the activity
         conn.execute(
             "INSERT INTO milestone_logs (milestone_id, changed_by, old_status, new_status, ts) VALUES (?, ?, ?, ?, ?)",
-            (milestone_id, user.get("email", "admin"), old_status, status, db.now())
+            (milestone_id, user_email, old_status, status, db.now())
+        )
+
+        # Phase 11: Hardened Security Audit Log
+        conn.execute(
+            "INSERT INTO audit_logs (ts, user_email, action, details) VALUES (?, ?, ?, ?)",
+            (db.now(), user_email, "update_milestone", f"Changed '{task_name}' to {status}")
         )
     return {"status": "ok"}
 
@@ -192,6 +214,39 @@ async def get_milestone_logs(milestone_id: int, user: dict = Depends(get_current
             "SELECT * FROM milestone_logs WHERE milestone_id = ? ORDER BY ts DESC",
             (milestone_id,)
         ).fetchall()
+    return [dict(r) for r in rows]
+
+@app.get("/api/premium/content")
+async def get_premium_content(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        sub = conn.execute("SELECT status FROM premium_subscriptions WHERE user_email = ?", (user['email'],)).fetchone()
+        if not sub or sub['status'] != 'active':
+            raise HTTPException(status_code=403, detail="Active subscription required")
+        
+        # In production, return signed URLs for high-res downloads
+        return {
+            "exclusive_videos": ["High-Res: Colors Song", "High-Res: Jai Hind"],
+            "printables": ["Coloring Book Vol 1", "Alphabet Flashcards"]
+        }
+
+@app.get("/api/revenue/pricing")
+async def get_pricing(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM product_pricing").fetchall()
+    return [dict(r) for r in rows]
+
+@app.get("/api/thumbnails/tests")
+async def get_thumbnail_tests(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("""
+            SELECT t.*, v.title as video_title 
+            FROM thumbnails t 
+            JOIN videos v ON v.id = t.video_id 
+            ORDER BY t.created_at DESC
+        """).fetchall()
     return [dict(r) for r in rows]
 
 

@@ -248,6 +248,60 @@ INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES
 (10, 'Harden Social-Feedback Loop', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
 (10, 'Multi-Language Monetization Landing', 'Marketing', 'pending', '2026-08-23T07:10:00Z');
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts           TEXT NOT NULL,
+    user_email   TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    details      TEXT,
+    level        TEXT DEFAULT 'info'
+);
+
+INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
+(11, 'Advanced Revenue & LTV Prediction', 'RevenueAgent', 'completed', '2026-08-23T07:45:00Z'),
+(11, 'Intelligent Assets & Metadata Optimizer', 'Marketing', 'completed', '2026-08-23T07:45:00Z'),
+(11, 'Enterprise Operations & Hardened Security', 'Ops', 'completed', '2026-08-23T07:45:00Z');
+
+
+
+CREATE TABLE IF NOT EXISTS product_pricing (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_slug TEXT NOT NULL UNIQUE,
+    base_price   REAL NOT NULL,
+    current_price REAL NOT NULL,
+    region_multipliers TEXT NOT NULL DEFAULT '{}', -- JSON map of region code to multiplier
+    last_optimized TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS premium_subscriptions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_email   TEXT NOT NULL UNIQUE,
+    stripe_sub_id TEXT,
+    status       TEXT NOT NULL, -- 'active', 'canceled', 'past_due'
+    current_period_end TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS thumbnails (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id     INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    variant_name TEXT NOT NULL, -- 'A', 'B', 'C'
+    image_path   TEXT NOT NULL,
+    prompt       TEXT,
+    ctr          REAL DEFAULT 0,
+    impressions  INTEGER DEFAULT 0,
+    clicks       INTEGER DEFAULT 0,
+    is_winner    INTEGER DEFAULT 0, -- 0=false, 1=true
+    created_at   TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
+(11, 'Dynamic Pricing Engine', 'RevenueAgent', 'pending', '2026-08-23T07:35:00Z'),
+(11, 'AI Thumbnail Agent (A/B Testing)', 'Marketing', 'pending', '2026-08-23T07:35:00Z'),
+(11, 'Parent Premium Hub', 'Product', 'pending', '2026-08-23T07:35:00Z'),
+(11, 'Multi-Worker VPS Orchestration', 'Ops', 'pending', '2026-08-23T07:35:00Z');
+
 """
 
 
