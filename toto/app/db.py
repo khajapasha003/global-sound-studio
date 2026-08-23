@@ -224,11 +224,23 @@ CREATE TABLE IF NOT EXISTS automation_settings (
     key          TEXT PRIMARY KEY,
     enabled      INTEGER DEFAULT 0 -- 0=false, 1=true
 );
+CREATE TABLE IF NOT EXISTS milestones (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    phase        INTEGER NOT NULL,
+    task         TEXT NOT NULL,
+    owner        TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'working', 'completed'
+    updated_at   TEXT NOT NULL
+);
 
-
-
+INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
+(10, 'Implement Phase Roadmap UI', 'Agent', 'working', '2026-08-23T07:10:00Z'),
+(10, 'Create Revenue Agent', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
+(10, 'Harden Social-Feedback Loop', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
+(10, 'Multi-Language Monetization Landing', 'Marketing', 'pending', '2026-08-23T07:10:00Z');
 
 """
+
 
 def now() -> str:
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
