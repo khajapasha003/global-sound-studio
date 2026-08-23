@@ -84,7 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            continue\
+                                            good chala baga implenent chesthunnav advanced pro level lo mana application develo cheyadaniki existing ki top up plan enti em cheddam epudu
             </h1>
 
 

@@ -38,7 +38,7 @@ class WorkerEngine:
             )
 
             tasks = conn.execute(
-                "SELECT * FROM agent_tasks WHERE status = 'pending' LIMIT 5"
+                "SELECT * FROM agent_tasks WHERE status = 'pending' OR (status = 'failed' AND retry_count < 3) LIMIT 5"
             ).fetchall()
             
             for task in tasks:
@@ -52,8 +52,13 @@ class WorkerEngine:
                     result = await self.execute_task(task)
                     status = "completed"
                 except Exception as e:
+                    logging.error(f"Task {task['id']} failed: {e}")
                     result = {"error": str(e)}
                     status = "failed"
+                    conn.execute(
+                        "UPDATE agent_tasks SET retry_count = retry_count + 1 WHERE id = ?",
+                        (task['id'],)
+                    )
                 
                 conn.execute(
                     "UPDATE agent_tasks SET status = ?, result = ?, updated_at = ? WHERE id = ?",
