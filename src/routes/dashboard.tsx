@@ -30,7 +30,8 @@ import {
   Cloud,
   Shield,
   TrendingUp,
-  History
+  History,
+  Sparkles
 } from "lucide-react";
 
 
@@ -77,8 +78,10 @@ function Dashboard() {
 
   const allTabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
-    { id: "pipeline", label: "Pipeline", icon: Video },
+    { id: "pipeline", label: "Video Pipeline", icon: Video },
+    { id: "production", label: "Production Status", icon: Music },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
+    { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
     { id: "integrations", label: "Integrations", icon: Youtube },
     { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
@@ -159,6 +162,7 @@ function Dashboard() {
       <main className="flex-grow p-8">
         {activeTab === "overview" && <OverviewTab />}
         {activeTab === "pipeline" && <PipelineTab />}
+        {activeTab === "production" && <ProductionPipelineTab />}
         {activeTab === "mla" && <MLARolloutTab />}
         {activeTab === "integrations" && <IntegrationsTab />}
         
@@ -550,6 +554,12 @@ function OverviewTab() {
 
       <MetricsPanel />
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <ProductionPipelineQuickView />
+        <RevenueQuickWidget />
+      </div>
+
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
@@ -855,6 +865,71 @@ function NewSongTab() {
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function ProductionPipelineTab() {
+  const { data: pipeline, isLoading } = useQuery({
+    queryKey: ['production-pipeline'],
+    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json())
+  });
+
+  const getStageColor = (stage: string) => {
+    switch (stage) {
+      case 'ready': return 'bg-blue-100 text-blue-700';
+      case 'rendering': return 'bg-orange-100 text-orange-700 animate-pulse';
+      case 'translating': return 'bg-purple-100 text-purple-700';
+      case 'qc': return 'bg-yellow-100 text-yellow-700';
+      case 'published': return 'bg-green-100 text-green-700';
+      default: return 'bg-muted text-muted-foreground';
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Production Status</h2>
+        <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
+          <Sparkles size={16} />
+          Magic Box Active
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {isLoading ? (
+          [1,2,3].map(i => <div key={i} className="bg-white h-48 rounded-[2rem] border border-border animate-pulse" />)
+        ) : (
+          pipeline?.map((item: any) => (
+            <div key={item.id} className="bg-white p-6 rounded-[2rem] border border-border shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center text-primary">
+                  <Video size={24} />
+                </div>
+                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${getStageColor(item.stage)}`}>
+                  {item.stage}
+                </span>
+              </div>
+              <h3 className="text-xl font-black mb-1">{item.title}</h3>
+              <p className="text-xs font-bold text-muted-foreground uppercase mb-4">
+                Updated: {new Date(item.updated_at).toLocaleString()}
+              </p>
+              
+              <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                <div 
+                  className={`h-full transition-all duration-1000 ${item.stage === 'rendering' ? 'bg-orange-500 w-1/2' : 'bg-primary w-full'}`}
+                />
+              </div>
+            </div>
+          ))
+        )}
+        {!isLoading && pipeline?.length === 0 && (
+          <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border-2 border-dashed border-border">
+            <Music size={48} className="mx-auto text-muted-foreground mb-4 opacity-20" />
+            <p className="text-lg font-bold text-muted-foreground">No videos in production pipeline.</p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -2821,3 +2896,72 @@ function RevenueMotoTab() {
     </div>
   );
 }
+
+function ProductionPipelineQuickView() {
+  const { data: pipeline, isLoading } = useQuery({
+    queryKey: ['production-pipeline-quick'],
+    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json()),
+    refetchInterval: 10000
+  });
+
+  const active = pipeline?.filter((p: any) => p.stage !== 'ready') || [];
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
+      <div className="flex items-center justify-between mb-6">
+        <h3 className="text-xl font-black">Active Production</h3>
+        <Sparkles size={20} className="text-primary" />
+      </div>
+      <div className="space-y-4">
+        {isLoading ? (
+          <div className="h-20 bg-muted animate-pulse rounded-2xl" />
+        ) : active.length > 0 ? (
+          active.slice(0, 3).map((item: any) => (
+            <div key={item.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+              <div className="flex-grow min-w-0">
+                <p className="text-xs font-black truncate">{item.title}</p>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase">{item.stage}</p>
+              </div>
+              <div className="w-24 h-2 bg-muted rounded-full overflow-hidden ml-4 flex-shrink-0">
+                <div className="h-full bg-primary animate-pulse w-2/3" />
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6 text-center opacity-40">
+             <Video size={32} className="mb-2" />
+             <p className="text-sm font-bold text-muted-foreground">No active renders</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RevenueQuickWidget() {
+  return (
+    <div className="bg-primary p-8 rounded-[2rem] text-white shadow-xl shadow-primary/20 relative overflow-hidden group">
+      <div className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500">
+        <TrendingUp size={160} />
+      </div>
+      <h3 className="text-xl font-black mb-1">Revenue Moto</h3>
+      <p className="text-xs font-bold text-white/80 uppercase tracking-widest mb-6">Phase 2 Growth Active</p>
+      
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
+          <p className="text-[10px] font-bold uppercase text-white/60">SEO Health</p>
+          <p className="text-xl font-black">94%</p>
+        </div>
+        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
+          <p className="text-[10px] font-bold uppercase text-white/60">MLA Reach</p>
+          <p className="text-xl font-black">+12.4k</p>
+        </div>
+      </div>
+      
+      <button className="mt-6 w-full py-3 bg-white text-primary rounded-xl font-black text-xs hover:bg-white/90 transition-colors">
+        View Revenue Strategy
+      </button>
+    </div>
+  );
+}
+

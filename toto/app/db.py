@@ -167,6 +167,20 @@ CREATE TABLE IF NOT EXISTS deployments (
     status  TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS video_performance (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id     INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    platform     TEXT NOT NULL, -- 'youtube', 'instagram', 'tiktok'
+    views        INTEGER NOT NULL DEFAULT 0,
+    likes        INTEGER NOT NULL DEFAULT 0,
+    shares       INTEGER NOT NULL DEFAULT 0,
+    comments     INTEGER NOT NULL DEFAULT 0,
+    retention_30s REAL DEFAULT 0,
+    ts           TEXT NOT NULL,
+    UNIQUE (video_id, platform, ts)
+);
+
+
 """
 
 def now() -> str:

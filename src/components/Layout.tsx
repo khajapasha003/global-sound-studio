@@ -21,8 +21,9 @@ export function Navigation() {
           <div className="flex items-center gap-4">
             <div className="hidden md:flex items-center gap-8 text-lg font-bold mr-4">
               <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">Home</Link>
-              <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">Meet Them</Link>
+              <Link to="/video-hub" className="hover:text-primary transition-colors [&.active]:text-primary">Videos</Link>
               <Link to="/learning-corner" className="hover:text-primary transition-colors [&.active]:text-primary">Learning Corner</Link>
+              <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">Meet Them</Link>
             </div>
             <a 
               href="https://youtube.com/@TotoMimiTV" 

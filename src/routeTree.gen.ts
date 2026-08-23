@@ -18,6 +18,7 @@ import { Route as LearningCornerRouteImport } from './routes/learning-corner'
 import { Route as ParentsRouteImport } from './routes/parents'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as VideoHubRouteImport } from './routes/video-hub'
 import { Route as WatchRouteImport } from './routes/watch'
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,6 +66,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VideoHubRoute = VideoHubRouteImport.update({
+  id: '/video-hub',
+  path: '/video-hub',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WatchRoute = WatchRouteImport.update({
   id: '/watch',
   path: '/watch',
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/parents': typeof ParentsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
 }
 export interface FileRoutesByTo {
@@ -93,6 +100,7 @@ export interface FileRoutesByTo {
   '/parents': typeof ParentsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
 }
 export interface FileRoutesById {
@@ -106,6 +114,7 @@ export interface FileRoutesById {
   '/parents': typeof ParentsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
 }
 export interface FileRouteTypes {
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
     | '/parents'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/video-hub'
     | '/watch'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -132,6 +142,7 @@ export interface FileRouteTypes {
     | '/parents'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/video-hub'
     | '/watch'
   id:
     | '__root__'
@@ -144,6 +155,7 @@ export interface FileRouteTypes {
     | '/parents'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/video-hub'
     | '/watch'
   fileRoutesById: FileRoutesById
 }
@@ -157,6 +169,7 @@ export interface RootRouteChildren {
   ParentsRoute: typeof ParentsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  VideoHubRoute: typeof VideoHubRoute
   WatchRoute: typeof WatchRoute
 }
 
@@ -225,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/video-hub': {
+      id: '/video-hub'
+      path: '/video-hub'
+      fullPath: '/video-hub'
+      preLoaderRoute: typeof VideoHubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/watch': {
       id: '/watch'
       path: '/watch'
@@ -245,6 +265,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParentsRoute: ParentsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  VideoHubRoute: VideoHubRoute,
   WatchRoute: WatchRoute,
 }
 export const routeTree = rootRouteImport
