@@ -3038,7 +3038,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
             {activeTab === 'command-center' ? 'Autonomous Command Center' : 'Revenue Moto Dashboard'}
           </h2>
           <p className="text-muted-foreground font-bold">
-            {activeTab === 'command-center' ? 'Phase 7: Autonomous Viral Growth & Multi-Platform Revenue' : 'Phase 6: Pro-Level Global Expansion'}
+            {activeTab === 'command-center' ? 'Phase 8: Intelligence & Sustained Revenue' : 'Phase 6: Pro-Level Global Expansion'}
           </p>
         </div>
         <div className="flex items-center gap-4">
