@@ -216,6 +216,109 @@ function Dashboard() {
   );
 }
 
+function PremiumHubTab() {
+  const { data: pricing } = useQuery({
+    queryKey: ['revenue-pricing'],
+    queryFn: () => fetch(`${API_HOST}/api/revenue/pricing`, {
+      headers: { 'Authorization': 'Bearer debug' }
+    }).then(res => res.json())
+  });
+
+  const { data: tests } = useQuery({
+    queryKey: ['thumbnail-tests'],
+    queryFn: () => fetch(`${API_HOST}/api/thumbnails/tests`, {
+      headers: { 'Authorization': 'Bearer debug' }
+    }).then(res => res.json())
+  });
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Premium Hub & AI Assets</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1">Phase 11: Ultimate Scale</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Dynamic Pricing Engine */}
+        <div className="bg-white p-8 rounded-[2.5rem] border border-border/50 shadow-sm">
+          <div className="flex items-center gap-3 mb-8">
+            <div className="p-2 bg-primary/10 text-primary rounded-xl">
+              <Zap size={20} />
+            </div>
+            <h3 className="text-xl font-black">Dynamic Pricing Engine</h3>
+          </div>
+          <div className="space-y-4">
+            {pricing?.map((p: any) => (
+              <div key={p.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+                <div>
+                  <p className="text-xs font-black uppercase text-muted-foreground">{p.product_slug}</p>
+                  <p className="text-lg font-black text-foreground">${p.current_price}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-bold text-muted-foreground">Base: ${p.base_price}</p>
+                  <p className="text-[10px] font-bold text-green-600">+{Math.round(((p.current_price - p.base_price) / p.base_price) * 100)}% Surge</p>
+                </div>
+              </div>
+            ))}
+            {!pricing?.length && <p className="text-sm font-bold text-muted-foreground italic">No products optimized yet.</p>}
+          </div>
+        </div>
+
+        {/* AI Thumbnail A/B Testing */}
+        <div className="bg-white p-8 rounded-[2.5rem] border border-border/50 shadow-sm">
+          <div className="flex items-center gap-3 mb-8">
+            <div className="p-2 bg-accent/10 text-accent rounded-xl">
+              <Sparkles size={20} />
+            </div>
+            <h3 className="text-xl font-black">AI Thumbnail A/B Testing</h3>
+          </div>
+          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+            {tests?.map((t: any) => (
+              <div key={t.id} className="flex items-center gap-4 p-4 bg-muted/30 rounded-2xl border border-border/50 relative overflow-hidden">
+                {t.is_winner === 1 && (
+                  <div className="absolute top-0 right-0 bg-green-500 text-white text-[8px] font-black px-2 py-1 rounded-bl-lg">WINNER</div>
+                )}
+                <div className="w-16 h-12 bg-gray-200 rounded-lg flex-shrink-0 flex items-center justify-center text-[10px] font-black">
+                  IMG {t.variant_name}
+                </div>
+                <div className="flex-grow">
+                  <p className="text-[10px] font-black uppercase text-muted-foreground truncate max-w-[150px]">{t.video_title}</p>
+                  <div className="flex items-center gap-4 mt-1">
+                    <span className="text-sm font-black">CTR: {(t.ctr * 100).toFixed(1)}%</span>
+                    <span className="text-[10px] font-bold text-muted-foreground">{t.impressions} Views</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {!tests?.length && <p className="text-sm font-bold text-muted-foreground italic">No A/B tests active.</p>}
+          </div>
+        </div>
+      </div>
+      
+      {/* Membership Hub Preview */}
+      <div className="bg-gradient-to-br from-primary/5 to-accent/5 p-8 rounded-[2.5rem] border border-primary/20">
+        <div className="flex flex-col md:flex-row items-center gap-8">
+          <div className="w-16 h-16 bg-white rounded-3xl shadow-xl flex items-center justify-center text-primary">
+            <LockKeyhole size={32} />
+          </div>
+          <div className="flex-grow text-center md:text-left">
+            <h3 className="text-2xl font-black mb-2">Parent Premium Hub</h3>
+            <p className="text-sm font-medium text-muted-foreground max-w-xl">
+              Membership logic initialized. Subscribers now have access to exclusive ad-free high-res downloads and 
+              priority song requests in the ecosystem.
+            </p>
+          </div>
+          <button className="px-8 py-4 bg-primary text-white rounded-2xl font-black shadow-lg shadow-primary/20 hover:scale-105 transition-all">
+            Manage Subscriptions
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Stage0Status() {
   const { data, isLoading } = useQuery({
     queryKey: ['rollout-status'],
