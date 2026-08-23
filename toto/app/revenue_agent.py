@@ -5,7 +5,8 @@ Analyzes financial performance across platforms and optimizes automation setting
 """
 import json, logging
 from datetime import datetime
-from .db import connect, now, today
+from db import connect, now, today
+
 
 logger = logging.getLogger(__name__)
 
