@@ -98,7 +98,7 @@ class WorkerEngine:
         """Finds published videos that haven't been SEO-optimized recently across all languages."""
         with db.connect() as conn:
             # Find one video per language to optimize
-            for lang in LANGUAGES:
+            for lang in LANGUAGES.keys():
                 video = conn.execute(
                     "SELECT id FROM videos WHERE stage = 'published' AND lang = ? AND updated_at < datetime('now', '-7 days') LIMIT 1",
                     (lang,)
@@ -135,7 +135,9 @@ class WorkerEngine:
             "te": ["telugu kids 2026", "bilingual learning", "toto mimi telugu"],
             "en": ["kids songs 2026", "nursery rhymes", "fun learning"],
             "hi": ["hindi kids songs", "bal geet", "toto mimi hindi"],
-            "ta": ["tamil kids rhymes", "tamil learning", "toto mimi tamil"]
+            "ta": ["tamil kids rhymes", "tamil learning", "toto mimi tamil"],
+            "es": ["canciones infantiles 2026", "aprender español", "toto mimi español"],
+            "pt": ["músicas infantis 2026", "aprender português", "toto mimi português"]
         }
         
         trending = trending_map.get(lang, trending_map["en"])
