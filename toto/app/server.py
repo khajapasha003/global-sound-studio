@@ -88,6 +88,15 @@ async def get_pipeline_status(user: dict = Depends(get_current_user)):
     from app import render_pipeline
     return render_pipeline.get_pipeline_status()
 
+@app.post("/api/pipeline/render/{video_id}")
+async def trigger_render(video_id: int, user: dict = Depends(get_current_user)):
+    from app import render_pipeline
+    success = await render_pipeline.simulate_render(video_id)
+    if not success:
+        raise HTTPException(status_code=400, detail="Failed to trigger render")
+    return {"status": "ok"}
+
+
 
 
 @app.post("/api/auth/login")
