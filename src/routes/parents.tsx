@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { ShieldCheck, Brain, Heart, Check, Loader2, Sparkles } from "lucide-react";
+import { ShieldCheck, Brain, Heart, Check, Loader2, Sparkles, Users } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createCheckoutSession } from "@/lib/payments.functions";
