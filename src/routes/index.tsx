@@ -84,7 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            next implementation plan enti every step agents workers tho work chepisthe manual interfear lekunda marketing chesi trafic reach penchithe manaki revenue generate avthadhi kadha mana main moto as soon as possible revenue generate cheyadam. ni plan en ti ela cheddam cheppu chusi togethr work cheddam
+                                            next plan enti cheppu
             </h1>
 
 
