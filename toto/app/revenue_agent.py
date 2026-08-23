@@ -50,7 +50,8 @@ class RevenueAgent:
             summary = {m["platform"]: {"revenue": m["total_revenue"], "conv": m["total_conv"]} for m in metrics}
             
             # 3. LTV Forecasting (Simple mockup)
-            ltv_forecast = yt_revenue = summary.get("youtube", {}).get("revenue", 0) * 1.2
+            yt_revenue = summary.get("youtube", {}).get("revenue", 0)
+            ltv_forecast = yt_revenue * 1.2
             
             # Simulated Intelligence
             if yt_revenue > 500:
