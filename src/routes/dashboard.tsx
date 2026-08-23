@@ -3038,7 +3038,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
             {activeTab === 'command-center' ? 'Autonomous Command Center' : 'Revenue Moto Dashboard'}
           </h2>
           <p className="text-muted-foreground font-bold">
-            {activeTab === 'command-center' ? 'Phase 6: Advanced Pro Level System' : 'Phase 5: Production-Ready Scale'}
+            {activeTab === 'command-center' ? 'Phase 7: Autonomous Viral Growth & Multi-Platform Revenue' : 'Phase 6: Pro-Level Global Expansion'}
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -3138,14 +3138,21 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
             </div>
             <div className="h-[400px] overflow-y-auto space-y-2 custom-scrollbar">
               {tasks?.map((task: any) => (
-                <div key={task.id} className="flex gap-4 border-l-2 border-slate-800 pl-4 py-1 hover:bg-white/5 transition-colors">
-                  <span className="text-slate-500">[{new Date(task.updated_at).toLocaleTimeString()}]</span>
-                  <span className="text-blue-400 font-bold uppercase w-20">[{task.agent_name}]</span>
-                  <span className="text-slate-300">{task.task_type}:</span>
-                  <span className={task.status === 'completed' ? 'text-green-400' : task.status === 'failed' ? 'text-red-400' : 'text-yellow-400'}>
-                    {task.status.toUpperCase()}
-                  </span>
-                  {task.retry_count > 0 && <span className="text-orange-400">(Retry #{task.retry_count})</span>}
+                <div key={task.id} className="flex flex-col border-l-2 border-slate-800 pl-4 py-2 hover:bg-white/5 transition-colors group">
+                  <div className="flex gap-4">
+                    <span className="text-slate-500 text-[9px]">[{new Date(task.updated_at).toLocaleTimeString()}]</span>
+                    <span className="text-blue-400 font-bold uppercase w-20">[{task.agent_name}]</span>
+                    <span className="text-slate-300">{task.task_type}:</span>
+                    <span className={task.status === 'completed' ? 'text-green-400' : task.status === 'failed' ? 'text-red-400' : 'text-yellow-400'}>
+                      {task.status.toUpperCase()}
+                    </span>
+                    {task.retry_count > 0 && <span className="text-orange-400">(Retry #{task.retry_count})</span>}
+                  </div>
+                  {task.agent_reasoning && (
+                    <div className="mt-1 text-slate-400 italic text-[10px] pl-4 opacity-70 group-hover:opacity-100 transition-opacity">
+                      ↳ "{task.agent_reasoning}"
+                    </div>
+                  )}
                 </div>
               ))}
               {(!tasks || tasks.length === 0) && (
