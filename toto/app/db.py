@@ -297,10 +297,13 @@ CREATE TABLE IF NOT EXISTS thumbnails (
 );
 
 INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
-(11, 'Dynamic Pricing Engine', 'RevenueAgent', 'pending', '2026-08-23T07:35:00Z'),
-(11, 'AI Thumbnail Agent (A/B Testing)', 'Marketing', 'pending', '2026-08-23T07:35:00Z'),
-(11, 'Parent Premium Hub', 'Product', 'pending', '2026-08-23T07:35:00Z'),
-(11, 'Multi-Worker VPS Orchestration', 'Ops', 'pending', '2026-08-23T07:35:00Z');
+(11, 'Dynamic Pricing Engine', 'RevenueAgent', 'completed', '2026-08-23T07:35:00Z'),
+(11, 'AI Thumbnail Agent (A/B Testing)', 'Marketing', 'completed', '2026-08-23T07:35:00Z'),
+(11, 'Parent Premium Hub', 'Product', 'completed', '2026-08-23T07:35:00Z'),
+(11, 'Multi-Worker VPS Orchestration', 'Ops', 'completed', '2026-08-23T07:35:00Z'),
+(12, 'Universal Language Engine', 'Localizer', 'pending', '2026-08-23T08:00:00Z'),
+(12, 'Hyper-Global SEO & Metadata', 'Marketing', 'pending', '2026-08-23T08:00:00Z'),
+(12, 'Global Market Insight Dashboard', 'Product', 'pending', '2026-08-23T08:00:00Z');
 
 """
 

@@ -25,6 +25,11 @@ async def seed_data():
         conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("parent-premium-kit", 29.99, 29.99, db.now()))
         conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("educational-bundle-vol1", 19.99, 19.99, db.now()))
         
+        # Phase 12: Ensure all YouTube languages are registered in settings if needed
+        conn.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('universal_localization', 0)")
+        conn.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('market_discovery', 0)")
+
+        
         # Seed a test thumbnail A/B test if empty
         res = conn.execute("SELECT id FROM thumbnails LIMIT 1").fetchone()
         if not res:
