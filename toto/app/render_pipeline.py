@@ -50,8 +50,15 @@ def update_stage(video_id, new_stage):
     return True
 
 async def simulate_render(video_id):
-    """Mocks the Magic Box render process."""
+    """Mocks the Magic Box render process with Auto-QC step."""
     update_stage(video_id, "rendering")
     # Simulation delay
+    time.sleep(1)
+    
+    # Auto-QC Stage: Checks for basic errors (Mock)
+    update_stage(video_id, "auto_qc")
+    print(f"Auto-QC performing validation for video {video_id}...")
+    
     return True
+
 

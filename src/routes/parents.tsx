@@ -68,33 +68,61 @@ function Parents() {
             <div className="relative z-10">
               <h2 className="text-4xl font-black mb-6">Parent Premium</h2>
               <p className="text-xl text-muted-foreground mb-8 leading-relaxed font-medium">
-                Get early access to our upcoming "Parent Premium" layer. 
-                Experience Toto & Mimi without ads, download videos for offline play, 
-                and get exclusive high-resolution printable activity kits.
+                Get instant access to ad-free downloads, exclusive printable activity kits, and early access to all new songs.
               </p>
               
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
                 {[
-                  "Ad-free Video Stream",
-                  "High-Res Offline Downloads",
-                  "Monthly Activity Pack",
-                  "Early Access to New Songs",
-                ].map(feature => (
-                  <li key={feature} className="flex items-center gap-3 font-bold">
-                    <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-white">
-                      <Check size={14} />
-                    </div>
-                    {feature}
-                  </li>
+                  {
+                    name: "Digital Pack",
+                    price: "$9",
+                    desc: "Single high-res activity kit + 5 songs.",
+                    features: ["HD Printables", "Bilingual Lyrics", "MP3 Downloads"]
+                  },
+                  {
+                    name: "Parent Pro",
+                    price: "$29",
+                    desc: "Full access to all current songs and kits.",
+                    features: ["All Songs Ad-Free", "Full Printable Library", "Offline Play App"]
+                  },
+                  {
+                    name: "Annual Plus",
+                    price: "$99",
+                    desc: "One year of unlimited content and updates.",
+                    features: ["Everything in Pro", "Personalized Shoutout", "New Kits Monthly"]
+                  }
+                ].map((plan) => (
+                  <div key={plan.name} className="bg-white/80 backdrop-blur-sm p-8 rounded-[2rem] border-2 border-primary/20 hover:border-primary transition-colors flex flex-col">
+                    <h3 className="text-2xl font-bold mb-2">{plan.name}</h3>
+                    <div className="text-3xl font-black text-primary mb-4">{plan.price}</div>
+                    <p className="text-sm text-muted-foreground mb-6 flex-grow">{plan.desc}</p>
+                    <ul className="space-y-3 mb-8">
+                      {plan.features.map(f => (
+                        <li key={f} className="flex items-center gap-2 text-sm font-bold">
+                          <Check size={16} className="text-green-500" />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                    <button 
+                      onClick={() => alert('Checkout integration in progress with Phase 4.')}
+                      className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-md hover:scale-105 transition-all"
+                    >
+                      Buy Now
+                    </button>
+                  </div>
                 ))}
-              </ul>
+              </div>
 
-              <Link 
-                to="/" 
-                className="inline-flex bg-primary text-white text-xl font-black px-10 py-5 rounded-2xl shadow-lg hover:scale-105 transition-all"
-              >
-                Join the Waitlist
-              </Link>
+              <div className="text-center">
+                <p className="text-muted-foreground mb-4">Want to try before you buy?</p>
+                <Link 
+                  to="/learning-corner" 
+                  className="text-primary font-black text-lg hover:underline inline-flex items-center gap-2"
+                >
+                  Download Free Samples <Check size={20} />
+                </Link>
+              </div>
             </div>
             
             <div className="absolute top-0 right-0 w-64 h-64 bg-accent/20 rounded-full blur-3xl -mr-20 -mt-20" />
