@@ -118,6 +118,8 @@ class WorkerEngine:
             video_id = json.loads(task['result']).get('video_id')
             if task['task_type'] == 'clip_viral_segments':
                 return await self.clip_viral_segments(video_id)
+            if task['task_type'] == 'generate_thumbnails':
+                return await thumbnail_agent.generate_variants(video_id), "Generated 3 AI thumbnail variants for A/B testing."
             res = marketing_agent.trigger_social_distribution(video_id)
             return res, "Social distribution triggered and metadata prepared for all platforms."
         
