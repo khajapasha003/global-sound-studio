@@ -116,7 +116,7 @@ function Dashboard() {
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
-          <h1 className="text-2xl font-black text-primary">Control Center</h1>
+          <h1 className="text-2xl font-black text-primary">Control Center <span className="text-[10px] bg-primary/10 px-2 py-0.5 rounded-full ml-1">Phase 8</span></h1>
           <p className="text-xs text-muted-foreground mt-1 font-medium">Toto & Mimi Admin</p>
         </div>
 
@@ -173,8 +173,8 @@ function Dashboard() {
             {activeTab === "audit" && <AuditLogTab />}
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
+            {activeTab === "command-center" && <CommandCenterTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
-            {activeTab === "command-center" && <RevenueMotoTab activeTab={activeTab} />}
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
