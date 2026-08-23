@@ -84,8 +84,9 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Add a metrics panel showing uptime, last deploy time, deploy status history, and health-check latency.
+                                            https://totomimi.com/ website go throw avvu mana next plan enti seo engine marketing agents create chesava mana main moto revenu generate cheyadam ni top edge plan cheppu
             </h1>
+
 
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 font-medium whitespace-pre-wrap">
