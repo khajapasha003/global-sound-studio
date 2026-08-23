@@ -605,6 +605,8 @@ function OverviewTab() {
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
   const [selectedVideo, setSelectedVideo] = useState<any>(null);
+  const [qcHistory, setQcHistory] = useState<any[]>([]);
+  const [qcNote, setQcNote] = useState("");
   const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"];
   const stageLabels: any = {
     planned: "Planned",
@@ -633,6 +635,16 @@ function PipelineTab() {
   };
 
   useEffect(() => {
+    if (selectedVideo) {
+      fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setQcHistory(data || []))
+        .catch(() => setQcHistory([]));
+    }
+  }, [selectedVideo]);
+
+
+  useEffect(() => {
     fetchVideos();
   }, []);
 
@@ -657,6 +669,35 @@ function PipelineTab() {
       }
     }
   };
+
+  const handleSubmitQC = async (status: 'approved' | 'changes_requested') => {
+    if (!selectedVideo) return;
+    try {
+      const res = await fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          notes: qcNote,
+          stage: selectedVideo.stage
+        }),
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error("QC submission failed");
+      
+      if (status === 'approved' && selectedVideo.stage === 'awaiting_approval') {
+        await handleApprove(selectedVideo.id);
+      } else {
+        alert(`QC response logged: ${status}`);
+        setSelectedVideo(null);
+        setQcNote("");
+        fetchVideos();
+      }
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
   
   const [showMLAWizard, setShowMLAWizard] = useState(false);
   
@@ -751,22 +792,65 @@ function PipelineTab() {
               )}
             </div>
 
-            <div className="flex gap-4">
-              {selectedVideo.stage === "awaiting_approval" && (
-                <button 
-                  onClick={() => handleApprove(selectedVideo.id)}
-                  className="flex-grow bg-primary text-white py-4 rounded-2xl font-black text-lg shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
-                >
-                  Approve Video
-                </button>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+              <div className="space-y-4">
+                <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">QC Review Notes</h4>
+                <textarea 
+                  value={qcNote}
+                  onChange={(e) => setQcNote(e.target.value)}
+                  placeholder="Leave review notes or request specific changes here..."
+                  className="w-full h-32 px-4 py-3 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-medium text-sm resize-none"
+                />
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => handleSubmitQC('approved')}
+                    className="flex-grow bg-primary text-white py-4 rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 size={18} /> Approve Stage
+                  </button>
+                  <button 
+                    onClick={() => handleSubmitQC('changes_requested')}
+                    className="flex-grow bg-destructive/10 text-destructive py-4 rounded-2xl font-black text-sm hover:bg-destructive/20 transition-all flex items-center justify-center gap-2"
+                  >
+                    <AlertCircle size={18} /> Request Changes
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">Review History</h4>
+                <div className="bg-muted rounded-2xl p-4 h-52 overflow-y-auto space-y-3">
+                  {qcHistory.length === 0 ? (
+                    <p className="text-xs font-bold text-muted-foreground text-center py-10">No review history for this video.</p>
+                  ) : (
+                    qcHistory.map((qc) => (
+                      <div key={qc.id} className="bg-white p-3 rounded-xl border border-border shadow-sm">
+                        <div className="flex justify-between items-start mb-1">
+                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${qc.status === 'approved' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                            {qc.status.replace('_', ' ')}
+                          </span>
+                          <span className="text-[9px] font-bold text-muted-foreground">{new Date(qc.ts).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-xs font-medium leading-relaxed">{qc.notes || "No notes provided."}</p>
+                        <div className="mt-2 text-[9px] font-black text-muted-foreground uppercase tracking-widest">
+                          Stage: {qc.stage} • By: {qc.reviewer}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-4 border-t">
               <button 
                 onClick={() => setSelectedVideo(null)}
-                className="px-8 bg-muted py-4 rounded-2xl font-bold"
+                className="px-8 bg-muted py-3 rounded-2xl font-bold text-sm"
               >
-                Close
+                Close Review
               </button>
             </div>
+
           </div>
         </div>
       )}
