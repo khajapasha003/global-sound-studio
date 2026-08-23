@@ -1,14 +1,22 @@
-from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi import FastAPI, Request, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 import sqlite3
 import os
 import time
+import asyncio
 from app.middleware import get_current_user
+
 
 
 
 app = FastAPI()
 START_TIME = time.time()
+
+@app.on_event("startup")
+async def startup_event():
+    from toto.app.worker_engine import worker_engine
+    asyncio.create_task(worker_engine.start())
+
 
 
 app.add_middleware(
@@ -120,7 +128,37 @@ async def submit_qc(video_id: int, review: dict, user: dict = Depends(get_curren
             "INSERT INTO qc_reviews (video_id, stage, status, notes, reviewer, ts) VALUES (?, ?, ?, ?, ?, ?)",
             (video_id, stage, status, notes, user.get("email", "admin"), db.now())
         )
+
+@app.get("/api/revenue/metrics")
+async def get_revenue_metrics(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM monetization_metrics ORDER BY date DESC LIMIT 30").fetchall()
+        settings = conn.execute("SELECT * FROM automation_settings").fetchall()
+    return {
+        "metrics": [dict(r) for r in rows],
+        "settings": {r["key"]: r["enabled"] == 1 for r in settings}
+    }
+
+@app.post("/api/revenue/automation")
+async def update_automation(settings: dict, user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        for key, enabled in settings.items():
+            conn.execute(
+                "INSERT INTO automation_settings (key, enabled) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled",
+                (key, 1 if enabled else 0)
+            )
     return {"status": "ok"}
+
+@app.get("/api/agent/tasks")
+async def get_agent_tasks(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT 20").fetchall()
+    return [dict(r) for r in rows]
+
 
 
 @app.post("/api/auth/login")
