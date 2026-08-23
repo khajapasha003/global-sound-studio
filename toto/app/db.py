@@ -248,6 +248,21 @@ INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES
 (10, 'Harden Social-Feedback Loop', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
 (10, 'Multi-Language Monetization Landing', 'Marketing', 'pending', '2026-08-23T07:10:00Z');
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts           TEXT NOT NULL,
+    user_email   TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    details      TEXT,
+    level        TEXT DEFAULT 'info'
+);
+
+INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
+(11, 'Advanced Revenue & LTV Prediction', 'RevenueAgent', 'completed', '2026-08-23T07:45:00Z'),
+(11, 'Intelligent Assets & Metadata Optimizer', 'Marketing', 'completed', '2026-08-23T07:45:00Z'),
+(11, 'Enterprise Operations & Hardened Security', 'Ops', 'completed', '2026-08-23T07:45:00Z');
+
+
 
 CREATE TABLE IF NOT EXISTS product_pricing (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
