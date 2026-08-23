@@ -605,6 +605,8 @@ function OverviewTab() {
 function PipelineTab() {
   const [videos, setVideos] = useState<any[]>([]);
   const [selectedVideo, setSelectedVideo] = useState<any>(null);
+  const [qcHistory, setQcHistory] = useState<any[]>([]);
+  const [qcNote, setQcNote] = useState("");
   const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"];
   const stageLabels: any = {
     planned: "Planned",
@@ -631,6 +633,16 @@ function PipelineTab() {
           .then(({ data }) => setVideos(data || []));
       });
   };
+
+  useEffect(() => {
+    if (selectedVideo) {
+      fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, { credentials: 'include' })
+        .then(res => res.json())
+        .then(data => setQcHistory(data || []))
+        .catch(() => setQcHistory([]));
+    }
+  }, [selectedVideo]);
+
 
   useEffect(() => {
     fetchVideos();
