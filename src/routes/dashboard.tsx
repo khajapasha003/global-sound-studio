@@ -31,7 +31,9 @@ import {
   Shield,
   TrendingUp,
   History,
-  Sparkles
+  Sparkles,
+  Terminal,
+  FileText
 } from "lucide-react";
 
 
@@ -80,6 +82,7 @@ function Dashboard() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Video Pipeline", icon: Video },
     { id: "production", label: "Production Status", icon: Music },
+    { id: "command-center", label: "Command Center", icon: Terminal, adminOnly: true },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
     { id: "integrations", label: "Integrations", icon: Youtube },
@@ -87,11 +90,9 @@ function Dashboard() {
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
     { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
-    { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
     { id: "alerts", label: "Alerts", icon: AlertCircle, adminOnly: true },
     { id: "dns-status", label: "DNS Status", icon: Cloud, adminOnly: true },
     { id: "audit-v2", label: "Security Audit", icon: ShieldCheck, adminOnly: true },
-
     { id: "calendar", label: "Calendar", icon: CalendarIcon },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "settings", label: "Admin Settings", icon: Settings, adminOnly: true },
