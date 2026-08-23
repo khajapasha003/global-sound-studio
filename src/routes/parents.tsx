@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navigation, Footer } from "../components/Layout";
-import { ShieldCheck, Brain, Heart } from "lucide-react";
+import { ShieldCheck, Brain, Heart, Check } from "lucide-react";
 
 export const Route = createFileRoute("/parents")({
   head: () => ({
@@ -62,6 +62,42 @@ function Parents() {
                 </p>
               </div>
             </div>
+          </div>
+
+          <div className="bg-gradient-to-br from-primary/10 to-accent/10 p-12 rounded-[3rem] shadow-xl border border-primary/20 mb-12 relative overflow-hidden">
+            <div className="relative z-10">
+              <h2 className="text-4xl font-black mb-6">Parent Premium</h2>
+              <p className="text-xl text-muted-foreground mb-8 leading-relaxed font-medium">
+                Get early access to our upcoming "Parent Premium" layer. 
+                Experience Toto & Mimi without ads, download videos for offline play, 
+                and get exclusive high-resolution printable activity kits.
+              </p>
+              
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-10">
+                {[
+                  "Ad-free Video Stream",
+                  "High-Res Offline Downloads",
+                  "Monthly Activity Pack",
+                  "Early Access to New Songs",
+                ].map(feature => (
+                  <li key={feature} className="flex items-center gap-3 font-bold">
+                    <div className="w-6 h-6 bg-primary rounded-full flex items-center justify-center text-white">
+                      <Check size={14} />
+                    </div>
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+
+              <Link 
+                to="/" 
+                className="inline-flex bg-primary text-white text-xl font-black px-10 py-5 rounded-2xl shadow-lg hover:scale-105 transition-all"
+              >
+                Join the Waitlist
+              </Link>
+            </div>
+            
+            <div className="absolute top-0 right-0 w-64 h-64 bg-accent/20 rounded-full blur-3xl -mr-20 -mt-20" />
           </div>
         </div>
       </main>
