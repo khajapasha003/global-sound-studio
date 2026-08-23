@@ -84,12 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Learning Corner SEO: Adding printable activity sheets to capture high-intent parent searches.
-
-Marketing Agents: Implementing the automated social distribution pipeline for Reels and TikTok.
-
-DTP Monetization: Preparing the "Parent Premium" layer for ad-free downloads.
-go head and complete all the requred changes
+                                            what is the next plan more improvements on go
             </h1>
 
 
