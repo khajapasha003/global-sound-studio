@@ -3234,9 +3234,17 @@ function CommandCenterTab() {
 }
 
 function RoadmapTab() {
+  const [selectedMilestoneId, setSelectedMilestoneId] = useState<number | null>(null);
+  
   const { data: milestones, isLoading, refetch } = useQuery({
     queryKey: ['milestones'],
     queryFn: () => fetch(`${API_HOST}/api/milestones`, { credentials: 'include' }).then(res => res.json())
+  });
+
+  const { data: logs, isLoading: isLogsLoading } = useQuery({
+    queryKey: ['milestone-logs', selectedMilestoneId],
+    queryFn: () => fetch(`${API_HOST}/api/milestones/${selectedMilestoneId}/logs`, { credentials: 'include' }).then(res => res.json()),
+    enabled: !!selectedMilestoneId
   });
 
   const updateStatus = async (id: number, status: string) => {
@@ -3270,46 +3278,85 @@ function RoadmapTab() {
 
       <div className="grid grid-cols-1 gap-6">
         {milestones?.map((m: any) => (
-          <div key={m.id} className="bg-white p-6 rounded-3xl border border-border shadow-sm flex items-center justify-between group hover:shadow-md transition-all">
-            <div className="flex items-center gap-6">
-              <button 
-                onClick={() => updateStatus(m.id, m.status === 'completed' ? 'pending' : 'completed')}
-                className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all ${
-                  m.status === 'completed' ? 'bg-green-500 border-green-500 text-white' : 'border-muted-foreground/30 hover:border-primary'
-                }`}
-              >
-                {m.status === 'completed' && <CheckCircle2 size={16} />}
-              </button>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-black bg-muted px-2 py-0.5 rounded text-muted-foreground uppercase">Phase {m.phase}</span>
-                  <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
-                    m.owner === 'Agent' ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'
-                  }`}>
-                    Owner: {m.owner}
-                  </span>
+          <div key={m.id} className="bg-white p-6 rounded-3xl border border-border shadow-sm flex flex-col group hover:shadow-md transition-all">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-6">
+                <button 
+                  onClick={() => updateStatus(m.id, m.status === 'completed' ? 'pending' : 'completed')}
+                  className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all ${
+                    m.status === 'completed' ? 'bg-green-500 border-green-500 text-white' : 'border-muted-foreground/30 hover:border-primary'
+                  }`}
+                >
+                  {m.status === 'completed' && <CheckCircle2 size={16} />}
+                </button>
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-black bg-muted px-2 py-0.5 rounded text-muted-foreground uppercase">Phase {m.phase}</span>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
+                      m.owner === 'Agent' ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'
+                    }`}>
+                      Owner: {m.owner}
+                    </span>
+                  </div>
+                  <h4 className={`text-lg font-black transition-all ${m.status === 'completed' ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>
+                    {m.task}
+                  </h4>
+                  <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
+                    Last Updated: {new Date(m.updated_at).toLocaleString()}
+                  </p>
                 </div>
-                <h4 className={`text-lg font-black transition-all ${m.status === 'completed' ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>
-                  {m.task}
-                </h4>
-                <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
-                  Last Updated: {new Date(m.updated_at).toLocaleString()}
-                </p>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                <button 
+                  onClick={() => setSelectedMilestoneId(selectedMilestoneId === m.id ? null : m.id)}
+                  className={`p-2 rounded-xl transition-colors ${selectedMilestoneId === m.id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}
+                >
+                  <History size={20} />
+                </button>
+                <select 
+                  value={m.status}
+                  onChange={(e) => updateStatus(m.id, e.target.value)}
+                  className="bg-muted/50 border-none rounded-xl px-4 py-2 text-xs font-black focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="pending">Pending</option>
+                  <option value="working">Working</option>
+                  <option value="completed">Completed</option>
+                </select>
               </div>
             </div>
-            
-            <div className="flex items-center gap-4">
-              <select 
-                value={m.status}
-                onChange={(e) => updateStatus(m.id, e.target.value)}
-                className="bg-muted/50 border-none rounded-xl px-4 py-2 text-xs font-black focus:ring-2 focus:ring-primary/20"
-              >
-                <option value="pending">Pending</option>
-                <option value="working">Working</option>
-                <option value="completed">Completed</option>
-              </select>
-              <ChevronRight size={20} className="text-muted-foreground/30 group-hover:text-primary group-hover:translate-x-1 transition-all" />
-            </div>
+
+            {selectedMilestoneId === m.id && (
+              <div className="mt-6 pt-6 border-t border-muted animate-in fade-in slide-in-from-top-2 duration-300">
+                <h5 className="text-[10px] font-black uppercase text-muted-foreground mb-4 flex items-center gap-2">
+                  <Activity size={14} />
+                  Activity Log
+                </h5>
+                <div className="space-y-3">
+                  {isLogsLoading ? (
+                    <div className="animate-pulse h-10 bg-muted rounded-xl" />
+                  ) : logs && logs.length > 0 ? (
+                    logs.map((log: any) => (
+                      <div key={log.id} className="flex items-center justify-between text-[11px] p-3 bg-muted/30 rounded-2xl border border-border/50">
+                        <div className="flex items-center gap-3">
+                          <span className="font-bold text-primary">{log.changed_by}</span>
+                          <span className="text-muted-foreground">updated status to</span>
+                          <span className={`px-2 py-0.5 rounded font-black uppercase ${
+                            log.new_status === 'completed' ? 'bg-green-100 text-green-700' : 
+                            log.new_status === 'working' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'
+                          }`}>
+                            {log.new_status}
+                          </span>
+                        </div>
+                        <span className="text-muted-foreground italic">{new Date(log.ts).toLocaleString()}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-[11px] font-bold text-muted-foreground italic py-2">No activity recorded for this milestone.</p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ))}
         {(!milestones || milestones.length === 0) && (
