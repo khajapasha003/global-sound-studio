@@ -253,7 +253,14 @@ def init(path: Path | str | None = None):
             c.execute("ALTER TABLE health_checks ADD COLUMN escalated_at TEXT")
         if "resolved_at" not in cols:
             c.execute("ALTER TABLE health_checks ADD COLUMN resolved_at TEXT")
+            
+        # Ensure default automation settings
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('global', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('seo', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('marketing', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('traffic', 0)")
     return path or DB_PATH
+
 
 
 
