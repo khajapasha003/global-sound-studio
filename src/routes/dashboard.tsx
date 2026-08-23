@@ -84,6 +84,7 @@ function Dashboard() {
     { id: "production", label: "Production Status", icon: Music },
     { id: "command-center", label: "Command Center", icon: Terminal, adminOnly: true },
     { id: "roadmap", label: "Phase Roadmap", icon: FileText, adminOnly: true },
+    { id: "premium-hub", label: "Premium Hub", icon: Sparkles, adminOnly: true },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
     { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
 

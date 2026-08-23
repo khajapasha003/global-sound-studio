@@ -8,7 +8,7 @@ import json
 import logging
 import os
 from datetime import datetime
-from app import db, marketing_agent, youtube_agent, social_agent
+from app import db, marketing_agent, youtube_agent, social_agent, thumbnail_agent, revenue_agent
 
 from config import LANGUAGES
 
@@ -29,9 +29,24 @@ class WorkerEngine:
                 await self.run_idea_agent()
                 await self.perform_asset_cleanup()
                 await self.run_survey_agent()
+                await self.run_thumbnail_optimization()
+                await self.run_revenue_optimization()
             except Exception as e:
                 logging.error(f"Worker Engine Error: {e}")
             await asyncio.sleep(self.interval)
+
+    async def run_thumbnail_optimization(self):
+        """Phase 11: AI Thumbnail A/B testing."""
+        if not self.is_automation_enabled("marketing"):
+            return
+        await thumbnail_agent.run_ab_test_cycle()
+        
+    async def run_revenue_optimization(self):
+        """Phase 11: Dynamic Pricing & Revenue optimization."""
+        if not self.is_automation_enabled("global"):
+            return
+        rev = revenue_agent.RevenueAgent()
+        rev.run_optimization()
 
     async def process_tasks(self):
         """Processes pending tasks in the agent_tasks table with self-healing."""

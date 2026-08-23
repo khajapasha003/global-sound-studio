@@ -194,6 +194,39 @@ async def get_milestone_logs(milestone_id: int, user: dict = Depends(get_current
         ).fetchall()
     return [dict(r) for r in rows]
 
+@app.get("/api/premium/content")
+async def get_premium_content(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        sub = conn.execute("SELECT status FROM premium_subscriptions WHERE user_email = ?", (user['email'],)).fetchone()
+        if not sub or sub['status'] != 'active':
+            raise HTTPException(status_code=403, detail="Active subscription required")
+        
+        # In production, return signed URLs for high-res downloads
+        return {
+            "exclusive_videos": ["High-Res: Colors Song", "High-Res: Jai Hind"],
+            "printables": ["Coloring Book Vol 1", "Alphabet Flashcards"]
+        }
+
+@app.get("/api/revenue/pricing")
+async def get_pricing(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM product_pricing").fetchall()
+    return [dict(r) for r in rows]
+
+@app.get("/api/thumbnails/tests")
+async def get_thumbnail_tests(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("""
+            SELECT t.*, v.title as video_title 
+            FROM thumbnails t 
+            JOIN videos v ON v.id = t.video_id 
+            ORDER BY t.created_at DESC
+        """).fetchall()
+    return [dict(r) for r in rows]
+
 
 
 
