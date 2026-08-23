@@ -3224,4 +3224,9 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
   );
 }
 
+function CommandCenterTab() {
+  return <RevenueMotoTab activeTab="command-center" />;
+}
+
+
 
