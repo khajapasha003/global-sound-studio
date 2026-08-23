@@ -3208,68 +3208,6 @@ function RevenueMotoTab() {
           </div>
         </div>
       )}
-
-              { key: 'global', label: 'Global Automation', desc: 'Enable all autonomous workers' },
-              { key: 'seo', label: 'SEO Agent', desc: 'Auto-optimize page and video metadata' },
-              { key: 'marketing', label: 'Marketing Agent', desc: 'Auto-post clips to Reels/TikTok' },
-              { key: 'traffic', label: 'Traffic Agent', desc: 'Auto-boost high-performing tracks' }
-            ].map(setting => (
-              <div key={setting.key} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
-                <div>
-                  <p className="text-sm font-black">{setting.label}</p>
-                  <p className="text-xs font-bold text-muted-foreground">{setting.desc}</p>
-                </div>
-                <button
-                  onClick={() => toggleAutomation(setting.key)}
-                  className={`w-12 h-6 rounded-full relative transition-colors ${automation[setting.key] ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${automation[setting.key] ? 'left-7' : 'left-1'}`} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Agent Task Log */}
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <h3 className="text-xl font-black mb-6 flex items-center gap-2">
-            <Activity size={20} className="text-primary" />
-            Agent Activity Log
-          </h3>
-          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
-            {tasks?.length > 0 ? tasks.map((task: any) => (
-              <div key={task.id} className="flex items-center justify-between p-4 bg-muted/20 rounded-2xl border border-border/50">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-xl ${
-                    task.agent_name === 'seo' ? 'bg-blue-100 text-blue-600' :
-                    task.agent_name === 'marketing' ? 'bg-orange-100 text-orange-600' : 'bg-purple-100 text-purple-600'
-                  }`}>
-                    {task.agent_name === 'seo' ? <Sparkles size={16} /> : <Zap size={16} />}
-                  </div>
-                  <div>
-                    <p className="text-xs font-black uppercase">{task.agent_name} Agent</p>
-                    <p className="text-[10px] font-bold text-muted-foreground">{task.task_type}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className={`text-[9px] font-black px-2 py-0.5 rounded uppercase ${
-                    task.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
-                  }`}>
-                    {task.status}
-                  </span>
-                  <p className="text-[8px] font-bold text-muted-foreground mt-1">
-                    {new Date(task.created_at).toLocaleTimeString()}
-                  </p>
-                </div>
-              </div>
-            )) : (
-              <div className="text-center py-10 text-muted-foreground italic font-bold">
-                No autonomous activity recorded yet.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
