@@ -176,7 +176,9 @@ function Dashboard() {
             {activeTab === "auth-logs" && <AuthLogsTab />}
             {activeTab === "health" && <HealthTab />}
             {activeTab === "command-center" && <CommandCenterTab />}
+            {activeTab === "roadmap" && <RoadmapTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
+
             {activeTab === "alerts" && <AlertsTab />}
             {activeTab === "dns-status" && <DNSStatusTab />}
             {activeTab === "audit-v2" && <AuditLogV2Tab />}
