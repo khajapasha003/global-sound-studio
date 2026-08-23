@@ -159,6 +159,22 @@ async def get_agent_tasks(user: dict = Depends(get_current_user)):
         rows = conn.execute("SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT 20").fetchall()
     return [dict(r) for r in rows]
 
+@app.get("/api/milestones")
+async def get_milestones(user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM milestones ORDER BY phase DESC, id ASC").fetchall()
+    return [dict(r) for r in rows]
+
+@app.post("/api/milestones/{milestone_id}/status")
+async def update_milestone_status(milestone_id: int, data: dict, user: dict = Depends(get_current_user)):
+    from app import db
+    status = data.get("status")
+    with db.connect() as conn:
+        conn.execute("UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?", (status, db.now(), milestone_id))
+    return {"status": "ok"}
+
+
 
 
 @app.post("/api/auth/login")
