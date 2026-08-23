@@ -22,6 +22,7 @@ export function Navigation() {
             <div className="hidden md:flex items-center gap-8 text-lg font-bold mr-4">
               <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">Home</Link>
               <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">Meet Them</Link>
+              <Link to="/learning-corner" className="hover:text-primary transition-colors [&.active]:text-primary">Learning Corner</Link>
             </div>
             <a 
               href="https://youtube.com/@TotoMimiTV" 
@@ -87,6 +88,8 @@ export function Footer() {
             <ul className="space-y-4 font-bold text-lg">
               <li><a href="https://youtube.com/@TotoMimiTV" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Youtube size={20} /> Watch on YouTube</a></li>
               <li><Link to="/about" className="text-muted-foreground hover:text-primary transition-colors">Meet the Characters</Link></li>
+              <li><Link to="/learning-corner" className="text-muted-foreground hover:text-primary transition-colors">Learning Corner</Link></li>
+              <li><Link to="/parents" className="text-muted-foreground hover:text-primary transition-colors">Parent Resources</Link></li>
               <li><Link to="/" className="text-muted-foreground hover:text-primary transition-colors">Home Page</Link></li>
             </ul>
           </div>

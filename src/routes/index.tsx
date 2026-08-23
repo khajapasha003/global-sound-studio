@@ -80,11 +80,16 @@ function Index() {
               ))}
             </div>
             
-            <h1 className="text-6xl md:text-8xl font-black tracking-tight mb-6 leading-tight text-foreground">
+            <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-6 leading-tight text-foreground whitespace-pre-wrap text-left max-w-4xl mx-auto">
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            https://totomimi.com/ website go throw avvu mana next plan enti seo engine marketing agents create chesava mana main moto revenu generate cheyadam ni top edge plan cheppu
+                                            Learning Corner SEO: Adding printable activity sheets to capture high-intent parent searches.
+
+Marketing Agents: Implementing the automated social distribution pipeline for Reels and TikTok.
+
+DTP Monetization: Preparing the "Parent Premium" layer for ad-free downloads.
+go head and complete all the requred changes
             </h1>
 
 
