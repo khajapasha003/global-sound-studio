@@ -49,7 +49,7 @@ class WorkerEngine:
                 
                 # Execute based on agent
                 try:
-                    result = await self.execute_task(task)
+                    result, reasoning = await self.execute_task(task)
                     status = "completed"
                 except Exception as e:
                     logging.error(f"Task {task['id']} failed: {e}")
