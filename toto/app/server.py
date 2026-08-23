@@ -184,17 +184,25 @@ async def get_milestones(user: dict = Depends(get_current_user)):
 async def update_milestone_status(milestone_id: int, data: dict, user: dict = Depends(get_current_user)):
     from app import db
     status = data.get("status")
+    user_email = user.get("email", "admin")
     with db.connect() as conn:
         # Get old status for logging
-        old = conn.execute("SELECT status FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
+        old = conn.execute("SELECT status, task FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
         old_status = old[0] if old else None
+        task_name = old[1] if old else "Unknown"
         
         conn.execute("UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?", (status, db.now(), milestone_id))
         
         # Log the activity
         conn.execute(
             "INSERT INTO milestone_logs (milestone_id, changed_by, old_status, new_status, ts) VALUES (?, ?, ?, ?, ?)",
-            (milestone_id, user.get("email", "admin"), old_status, status, db.now())
+            (milestone_id, user_email, old_status, status, db.now())
+        )
+
+        # Phase 11: Hardened Security Audit Log
+        conn.execute(
+            "INSERT INTO audit_logs (ts, user_email, action, details) VALUES (?, ?, ?, ?)",
+            (db.now(), user_email, "update_milestone", f"Changed '{task_name}' to {status}")
         )
     return {"status": "ok"}
 
