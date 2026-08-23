@@ -3202,20 +3202,20 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
             <h4 className="text-sm font-black mb-4 flex items-center gap-2">
               <ShieldCheck size={16} className="text-green-500" />
-              Production Hardening
+              Phase 9 Status
             </h4>
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-bold">
-                <span>MLA Integrity</span>
-                <span className="text-green-600">PASSED</span>
+                <span>Viral Distro</span>
+                <span className="text-green-600">ACTIVE</span>
               </div>
               <div className="flex justify-between text-xs font-bold">
-                <span>SEO Sync</span>
-                <span className="text-green-600">SYNCED</span>
+                <span>Social Agent</span>
+                <span className="text-green-600">POSTING</span>
               </div>
               <div className="flex justify-between text-xs font-bold">
-                <span>Asset Lifecycle</span>
-                <span className="text-blue-600">OPTIMIZED</span>
+                <span>Referral Loop</span>
+                <span className="text-blue-600">ENGAGED</span>
               </div>
             </div>
           </div>

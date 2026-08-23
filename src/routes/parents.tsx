@@ -180,7 +180,43 @@ function Parents() {
               </div>
             </div>
             
+            <div className="mt-12 bg-white/50 backdrop-blur-sm p-8 rounded-[2rem] border-2 border-accent/20">
+              <h3 className="text-2xl font-black mb-4 flex items-center gap-2">
+                <Users className="text-accent" size={24} />
+                Invite a Friend, Get a Free Pack!
+              </h3>
+              <p className="text-muted-foreground mb-6 font-medium">
+                Help other parents find safe bilingual content. If 3 friends join the waitlist or buy a pack, you'll receive a **Premium Digital Pack** for free!
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <input 
+                  type="text" 
+                  readOnly 
+                  value="https://totomimi.com/parents?ref=your-unique-id" 
+                  className="flex-grow bg-white border border-border px-6 py-4 rounded-xl text-sm font-bold text-muted-foreground focus:outline-none"
+                />
+                <button 
+                  onClick={async () => {
+                    const event = {
+                      event_type: 'referral_link_copy',
+                      page: '/parents',
+                      element_id: 'referral_share',
+                      metadata: { user_id: 'demo' },
+                      ts: new Date().toISOString()
+                    };
+                    await (supabase.from('analytics_events' as any) as any).insert(event);
+                    navigator.clipboard.writeText("https://totomimi.com/parents?ref=your-unique-id");
+                    alert("Referral link copied to clipboard!");
+                  }}
+                  className="bg-accent text-white font-black px-8 py-4 rounded-xl shadow-md hover:scale-105 transition-all"
+                >
+                  Copy Link
+                </button>
+              </div>
+            </div>
+
             <div className="absolute top-0 right-0 w-64 h-64 bg-accent/20 rounded-full blur-3xl -mr-20 -mt-20" />
+
           </div>
         </div>
       </main>
