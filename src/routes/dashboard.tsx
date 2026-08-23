@@ -105,7 +105,7 @@ function Dashboard() {
 
 
 
-  const userRole = user?.user_metadata?.role || "admin"; // Defaulting to admin for now if meta is missing
+  const userRole = (user?.user_metadata?.role as string) || "admin";
   const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
 
 
@@ -3031,7 +3031,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
   };
 
   return (
-    <div className="space-y-8">
+    <div className={`space-y-8 ${activeTab === 'command-center' ? 'animate-in fade-in slide-in-from-bottom-4 duration-500' : ''}`}>
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-black">

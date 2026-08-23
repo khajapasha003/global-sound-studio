@@ -5,6 +5,9 @@ import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { createCheckoutSession } from "@/lib/payments.functions";
 import { supabase } from "@/integrations/supabase/client";
+import { Database } from "@/integrations/supabase/types";
+
+type AnalyticsEvent = Database['public']['Tables']['analytics_events']['Insert'];
 
 export const Route = createFileRoute("/parents")({
   head: () => ({
@@ -47,13 +50,14 @@ function Parents() {
     try {
       const { url } = await checkout({ data: { planName: plan.name, price: plan.price } });
       if (url) {
-        await supabase.from('analytics_events' as any).insert({
+        const event: AnalyticsEvent = {
           event_type: 'conversion_start',
           page: '/parents',
           element_id: `buy_${plan.name}`,
           metadata: plan,
           ts: new Date().toISOString()
-        } as any);
+        };
+        await supabase.from('analytics_events').insert(event);
         window.location.href = url;
       }
     } catch (err) {
