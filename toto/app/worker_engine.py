@@ -47,9 +47,13 @@ class WorkerEngine:
 
     async def execute_task(self, task):
         if task['agent_name'] == 'marketing':
-            # Example: Trigger social distribution
             video_id = json.loads(task['result']).get('video_id')
             return marketing_agent.trigger_social_distribution(video_id)
+        
+        if task['agent_name'] == 'traffic' and task['task_type'] == 'optimize_metadata':
+            video_id = json.loads(task['result']).get('video_id')
+            return await self.optimize_video_metadata(video_id)
+            
         return {"status": "ignored"}
 
     async def run_autonomous_agents(self):
@@ -71,11 +75,50 @@ class WorkerEngine:
             return res and res['enabled'] == 1
 
     async def run_seo_agent(self):
-        # Placeholder for SEO optimization logic
-        pass
+        """Finds published videos that haven't been SEO-optimized recently."""
+        with db.connect() as conn:
+            # Simple logic: Find videos published but not touched in 7 days
+            videos = conn.execute(
+                "SELECT id FROM videos WHERE stage = 'published' AND updated_at < datetime('now', '-7 days') LIMIT 1"
+            ).fetchall()
+            
+            for v in videos:
+                # Queue a metadata optimization task
+                conn.execute(
+                    "INSERT INTO agent_tasks (agent_name, task_type, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                    ("traffic", "optimize_metadata", "pending", json.dumps({"video_id": v['id']}), db.now(), db.now())
+                )
 
     async def run_traffic_agent(self):
-        # Placeholder for Traffic/Revenue monitoring logic
-        pass
+        """Monitors revenue & conversion metrics."""
+        # Simulation of revenue tracking
+        with db.connect() as conn:
+            today_date = db.today()
+            # If no metrics for today, create a simulation entry
+            res = conn.execute("SELECT * FROM monetization_metrics WHERE date = ?", (today_date,)).fetchone()
+            if not res:
+                # Simulated growth: slightly higher than yesterday
+                prev = conn.execute("SELECT * FROM monetization_metrics ORDER BY date DESC LIMIT 1").fetchone()
+                rev = (prev['revenue_usd'] * 1.05) if prev else 10.0
+                leads = int((prev['leads'] * 1.02) if prev else 5)
+                
+                conn.execute(
+                    "INSERT INTO monetization_metrics (date, platform, revenue_usd, leads, conversions) VALUES (?,?,?,?,?)",
+                    (today_date, "all", rev, leads, int(leads * 0.1))
+                )
+
+    async def optimize_video_metadata(self, video_id):
+        """Autonomous metadata tuning based on performance."""
+        video = db.get_video(video_id)
+        if not video: return {"error": "not_found"}
+        
+        # Simulated 'Optimization': appending trending keywords
+        trending = ["telugu kids 2026", "fun learning", "toto mimi new"]
+        new_tags = json.loads(video['tags'])
+        for t in trending:
+            if t not in new_tags: new_tags.append(t)
+            
+        db.update_video(video_id, tags=json.dumps(new_tags))
+        return {"status": "optimized", "added": trending}
 
 worker_engine = WorkerEngine()

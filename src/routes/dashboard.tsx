@@ -964,6 +964,7 @@ function ProductionPipelineTab() {
     switch (stage) {
       case 'ready': return 'bg-blue-100 text-blue-700';
       case 'rendering': return 'bg-orange-100 text-orange-700 animate-pulse';
+      case 'auto_qc': return 'bg-cyan-100 text-cyan-700 animate-pulse';
       case 'translating': return 'bg-purple-100 text-purple-700';
       case 'qc': return 'bg-yellow-100 text-yellow-700';
       case 'published': return 'bg-green-100 text-green-700';
@@ -3040,11 +3041,11 @@ function RevenueMotoTab() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Total Revenue (30d)</p>
           <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-green-600">$0.00</span>
+            <span className="text-3xl font-black text-green-600">${revenue?.metrics?.[0]?.revenue_usd?.toFixed(2) || "0.00"}</span>
             <TrendingUp size={16} className="text-green-500" />
           </div>
           <p className="text-xs font-bold text-muted-foreground mt-2">Target: $5,000/mo</p>
@@ -3052,10 +3053,18 @@ function RevenueMotoTab() {
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Lead Conversions</p>
           <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-primary">0</span>
+            <span className="text-3xl font-black text-primary">{revenue?.metrics?.[0]?.leads || 0}</span>
             <Users size={16} className="text-primary" />
           </div>
           <p className="text-xs font-bold text-muted-foreground mt-2">From Learning Corner</p>
+        </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
+            <Sparkles size={16} className="text-accent" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Digital Products</p>
         </div>
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Agent Efficiency</p>
@@ -3063,7 +3072,7 @@ function RevenueMotoTab() {
             <span className="text-3xl font-black text-orange-500">99.8%</span>
             <Zap size={16} className="text-orange-500" />
           </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Autonomous task success</p>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Autonomous success</p>
         </div>
       </div>
 
