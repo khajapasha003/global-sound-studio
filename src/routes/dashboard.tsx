@@ -862,6 +862,71 @@ function NewSongTab() {
   );
 }
 
+function ProductionPipelineTab() {
+  const { data: pipeline, isLoading } = useQuery({
+    queryKey: ['production-pipeline'],
+    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json())
+  });
+
+  const getStageColor = (stage: string) => {
+    switch (stage) {
+      case 'ready': return 'bg-blue-100 text-blue-700';
+      case 'rendering': return 'bg-orange-100 text-orange-700 animate-pulse';
+      case 'translating': return 'bg-purple-100 text-purple-700';
+      case 'qc': return 'bg-yellow-100 text-yellow-700';
+      case 'published': return 'bg-green-100 text-green-700';
+      default: return 'bg-muted text-muted-foreground';
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <h2 className="text-3xl font-black">Production Status</h2>
+        <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
+          <Sparkles size={16} />
+          Magic Box Active
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {isLoading ? (
+          [1,2,3].map(i => <div key={i} className="bg-white h-48 rounded-[2rem] border border-border animate-pulse" />)
+        ) : (
+          pipeline?.map((item: any) => (
+            <div key={item.id} className="bg-white p-6 rounded-[2rem] border border-border shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex justify-between items-start mb-4">
+                <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center text-primary">
+                  <Video size={24} />
+                </div>
+                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${getStageColor(item.stage)}`}>
+                  {item.stage}
+                </span>
+              </div>
+              <h3 className="text-xl font-black mb-1">{item.title}</h3>
+              <p className="text-xs font-bold text-muted-foreground uppercase mb-4">
+                Updated: {new Date(item.updated_at).toLocaleString()}
+              </p>
+              
+              <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                <div 
+                  className={`h-full transition-all duration-1000 ${item.stage === 'rendering' ? 'bg-orange-500 w-1/2' : 'bg-primary w-full'}`}
+                />
+              </div>
+            </div>
+          ))
+        )}
+        {!isLoading && pipeline?.length === 0 && (
+          <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border-2 border-dashed border-border">
+            <Music size={48} className="mx-auto text-muted-foreground mb-4 opacity-20" />
+            <p className="text-lg font-bold text-muted-foreground">No videos in production pipeline.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AdminSettingsTab() {
   const [secrets, setSecrets] = useState<any[]>([]);
   
