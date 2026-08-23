@@ -84,7 +84,7 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Add a dashboard tab that shows the next phase to execute with checklists, owners, and completion status.
+                                            good job, next plan enti em implement cheddam
             </h1>
 
 
