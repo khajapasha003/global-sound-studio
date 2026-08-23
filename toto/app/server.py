@@ -171,8 +171,28 @@ async def update_milestone_status(milestone_id: int, data: dict, user: dict = De
     from app import db
     status = data.get("status")
     with db.connect() as conn:
+        # Get old status for logging
+        old = conn.execute("SELECT status FROM milestones WHERE id = ?", (milestone_id,)).fetchone()
+        old_status = old[0] if old else None
+        
         conn.execute("UPDATE milestones SET status = ?, updated_at = ? WHERE id = ?", (status, db.now(), milestone_id))
+        
+        # Log the activity
+        conn.execute(
+            "INSERT INTO milestone_logs (milestone_id, changed_by, old_status, new_status, ts) VALUES (?, ?, ?, ?, ?)",
+            (milestone_id, user.get("email", "admin"), old_status, status, db.now())
+        )
     return {"status": "ok"}
+
+@app.get("/api/milestones/{milestone_id}/logs")
+async def get_milestone_logs(milestone_id: int, user: dict = Depends(get_current_user)):
+    from app import db
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM milestone_logs WHERE milestone_id = ? ORDER BY ts DESC",
+            (milestone_id,)
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 
