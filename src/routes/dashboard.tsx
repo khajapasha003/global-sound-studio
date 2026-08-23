@@ -30,7 +30,8 @@ import {
   Cloud,
   Shield,
   TrendingUp,
-  History
+  History,
+  Sparkles
 } from "lucide-react";
 
 
