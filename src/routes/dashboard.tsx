@@ -178,6 +178,7 @@ function Dashboard() {
             {activeTab === "health" && <HealthTab />}
             {activeTab === "command-center" && <CommandCenterTab />}
             {activeTab === "roadmap" && <RoadmapTab />}
+            {activeTab === "premium-hub" && <PremiumHubTab />}
             {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
 
             {activeTab === "alerts" && <AlertsTab />}
