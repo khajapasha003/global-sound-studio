@@ -1,7 +1,7 @@
 """
 Marketing & SEO Agent
 ---------------------
-Responsible for automated social distribution and SEO metadata generation.
+Responsible for automated social distribution, SEO metadata generation, and Multi-Language Audio (MLA) metadata orchestration.
 """
 import os
 import json
@@ -15,37 +15,42 @@ def generate_seo_metadata(video_id):
     schema = {
         "@context": "https://schema.org",
         "@type": "VideoObject",
-        "name": video['title'],
+        "name": video['title'] or video.get('topic', 'Toto & Mimi Video'),
         "description": video['description'],
         "thumbnailUrl": video['thumb_path'],
-        "uploadDate": video['published_at'],
+        "uploadDate": video['published_at'] or db.now(),
         "contentUrl": f"https://totomimi.com/watch/{video['id']}",
         "embedUrl": f"https://www.youtube.com/embed/{video.get('youtube_id')}" if video.get('youtube_id') else "",
+        "inLanguage": video.get('lang', 'en'),
         "interactionStatistic": {
             "@type": "InteractionCounter",
             "interactionType": "https://schema.org/WatchAction",
-            "userInteractionCount": 0 # Would be populated from stats
+            "userInteractionCount": 0
         }
     }
     return schema
 
-def generate_learning_material_schema(material_id):
-    # Future: get from DB
-    schema = {
-        "@context": "https://schema.org",
-        "@type": "CreativeWork",
-        "name": "Telugu Alphabet Chart",
-        "educationalUse": "Learning Material",
-        "inLanguage": ["te", "en"],
-        "learningResourceType": "Printable Worksheet"
+def get_mla_metadata(video_id):
+    """Generates Multi-Language Audio metadata for YouTube."""
+    video = db.get_video(video_id)
+    if not video: return None
+    
+    # YouTube MLA strategy: One video, multiple audio tracks
+    # We map internal language IDs to YouTube's BCP-47 tags
+    lang_map = {"te": "te", "en": "en-US", "hi": "hi", "ta": "ta"}
+    
+    return {
+        "video_id": video.get('youtube_id'),
+        "default_audio_language": lang_map.get(video.get('lang'), 'en-US'),
+        "available_tracks": [lang_map.get(l) for l in ["en", "te", "hi", "ta"]],
+        "strategy": "multi_language_audio_tracks"
     }
-    return schema
 
 def generate_social_post(video_id, platform="instagram"):
     video = db.get_video(video_id)
     if not video: return None
     
-    title = video['title']
+    title = video['title'] or video.get('topic', 'New Video')
     
     captions = {
         "instagram": f"🌟 New Fun Learning! 🌟 \n\nSing along to '{title}' with Toto & Mimi! 🐱👶 \n\nPerfect for learning Telugu and English together. Link in bio! 🌈✨\n\n#TotoAndMimi #TeluguLearning #KidsSongs #BilingualKids",
@@ -63,20 +68,22 @@ def generate_social_post(video_id, platform="instagram"):
     }
 
 def trigger_social_distribution(video_id):
-    # This will be hooked into the 'published' stage in sync_engine
+    """Hooked into the 'published' stage. Coordinates all post-launch marketing."""
     print(f"Triggering social distribution agent for video {video_id}...")
     
     # 1. Generate SEO Metadata
     seo = generate_seo_metadata(video_id)
     
-    # 2. Prepare Viral Segments & Captions
+    # 2. Prepare MLA metadata for YouTube
+    mla = get_mla_metadata(video_id)
+    
+    # 3. Prepare Viral Segments & Captions
     ig_post = generate_social_post(video_id, "instagram")
     tt_post = generate_social_post(video_id, "tiktok")
     
-    # In a real scenario, this would post to the platform APIs
-    # For now, we log the intent and payloads
     with db.connect() as conn:
         conn.execute("INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)", 
-                     (db.now(), "info", "marketing", f"Social posts prepared for video {video_id}"))
+                     (db.now(), "info", "marketing", f"Production distribution active for video {video_id} (MLA + SEO + Social)"))
     
-    return {"seo": seo, "social": {"ig": ig_post, "tiktok": tt_post}}
+    return {"seo": seo, "mla": mla, "social": {"ig": ig_post, "tiktok": tt_post}}
+

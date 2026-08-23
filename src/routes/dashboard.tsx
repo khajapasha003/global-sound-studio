@@ -81,6 +81,7 @@ function Dashboard() {
     { id: "pipeline", label: "Video Pipeline", icon: Video },
     { id: "production", label: "Production Status", icon: Music },
     { id: "mla", label: "MLA Rollout", icon: BarChart3 },
+    { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
     { id: "integrations", label: "Integrations", icon: Youtube },
     { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
     { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
