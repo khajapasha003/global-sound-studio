@@ -86,8 +86,12 @@ def trigger_social_distribution(video_id):
                      (db.now(), "info", "marketing", f"Production distribution active for video {video_id} (MLA + SEO + Social)"))
         
         # Log to agent_tasks for record keeping
-        conn.execute("INSERT INTO agent_tasks (agent_name, task_type, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-                     ("marketing", "social_distribution", "completed", json.dumps({"video_id": video_id}), db.now(), db.now()))
+        conn.execute("INSERT INTO agent_tasks (agent_name, task_type, status, result, created_at, updated_at, agent_reasoning) VALUES (?,?,?,?,?,?,?)",
+                     ("marketing", "social_distribution", "completed", json.dumps({"video_id": video_id}), db.now(), db.now(), "Post-launch distribution sequence initialized."))
+        
+        # PHASE 7: Queue viral clipping task
+        conn.execute("INSERT INTO agent_tasks (agent_name, task_type, status, result, created_at, updated_at, agent_reasoning) VALUES (?,?,?,?,?,?,?)",
+                     ("marketing", "clip_viral_segments", "pending", json.dumps({"video_id": video_id}), db.now(), db.now(), "Queued auto-clipping for Reels/Shorts extraction."))
     
     return {"seo": seo, "mla": mla, "social": {"ig": ig_post, "tiktok": tt_post}}
 
