@@ -84,8 +84,9 @@ function Index() {
               '''Do not make any visual modifications. The phrases I write are commands to understand what I want, not to be written down. Understand their content well, then execute what is required.'''
                                         
                                             
-                                            Implement continuous repository synchronization checks and alert me when the VPS is out of date.
+                                            Add a metrics panel showing uptime, last deploy time, deploy status history, and health-check latency.
             </h1>
+
             
             <p className="text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto mb-12 font-medium whitespace-pre-wrap">
               Sing, Dance & Learn with Toto & Mimi! Bright, fun Telugu–English nursery rhymes and learning songs designed for toddlers ages 2–6.

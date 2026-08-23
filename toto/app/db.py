@@ -159,6 +159,14 @@ CREATE TABLE IF NOT EXISTS config (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS deployments (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
+    rev     TEXT,
+    status  TEXT NOT NULL
+);
+
 """
 
 def now() -> str:

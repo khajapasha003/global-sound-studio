@@ -52,7 +52,10 @@ sudo systemctl enable --now toto
 
 # 8. Record Sync Point
 echo "Recording deployment sync point..."
-git rev-parse HEAD > /srv/toto/deployed_rev.txt
+REV=$(git rev-parse HEAD)
+echo $REV > /srv/toto/deployed_rev.txt
+sqlite3 /srv/toto/totomimi.db "INSERT INTO deployments (ts, rev, status) VALUES (datetime('now'), '$REV', 'success');"
 
 echo "Deployment complete! Visit https://$DOMAIN"
+
 

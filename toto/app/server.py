@@ -2,10 +2,14 @@ from fastapi import FastAPI, Request, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import sqlite3
 import os
+import time
 from app.middleware import get_current_user
 
 
+
 app = FastAPI()
+START_TIME = time.time()
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,6 +32,55 @@ async def get_health():
     from app import health_monitor
     # We return the live results to the dashboard
     return await health_monitor.perform_check()
+
+@app.get("/api/system/metrics")
+async def get_system_metrics(user: dict = Depends(get_current_user)):
+    from app import db
+    
+    # Uptime
+    uptime = int(time.time() - START_TIME)
+    
+    # Deployment info
+    last_deploy = "Never"
+    deploy_history = []
+    deployed_rev_file = "/srv/toto/deployed_rev.txt"
+    current_rev = "unknown"
+    
+    if os.path.exists(deployed_rev_file):
+        with open(deployed_rev_file, "r") as f:
+            current_rev = f.read().strip()[:7]
+
+    with db.connect() as conn:
+        # Last deploy
+        r = conn.execute("SELECT ts, rev FROM deployments ORDER BY id DESC LIMIT 1").fetchone()
+        if r:
+            last_deploy = r["ts"]
+        
+        # History
+        rows = conn.execute("SELECT ts, rev, status FROM deployments ORDER BY id DESC LIMIT 5").fetchall()
+        deploy_history = [dict(r) for r in rows]
+        
+        # Latency stats from health checks
+        latency_rows = conn.execute(
+            "SELECT latency_ms FROM health_checks WHERE latency_ms IS NOT NULL ORDER BY id DESC LIMIT 20"
+        ).fetchall()
+        latencies = [r["latency_ms"] for r in latency_rows]
+        
+    avg_latency = sum(latencies) / len(latencies) if latencies else 0
+    max_latency = max(latencies) if latencies else 0
+    
+    return {
+        "uptime": uptime,
+        "last_deploy": last_deploy,
+        "current_rev": current_rev,
+        "deploy_history": deploy_history,
+        "latency_stats": {
+            "avg": round(avg_latency, 2),
+            "max": max_latency,
+            "recent": latencies[:10]
+        }
+    }
+
 
 @app.post("/api/auth/login")
 async def login():
