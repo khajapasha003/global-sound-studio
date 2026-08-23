@@ -28,8 +28,11 @@ import {
   Server,
   LockKeyhole,
   Cloud,
-  Shield
+  Shield,
+  TrendingUp,
+  History
 } from "lucide-react";
+
 
 const API_HOST = typeof window !== 'undefined'
   ? (window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`)
@@ -544,6 +547,9 @@ function OverviewTab() {
 
       {/* System Health Quick-Widget */}
       <HealthQuickWidget />
+
+      <MetricsPanel />
+
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
@@ -1818,6 +1824,129 @@ function MLARolloutTab() {
     </div>
   );
 }
+
+
+function MetricsPanel() {
+  const { data: metrics, isLoading } = useQuery({
+    queryKey: ['system-metrics'],
+    queryFn: async () => {
+      const res = await fetch(`${API_HOST}/api/system/metrics`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch metrics');
+      return res.json();
+    },
+    refetchInterval: 60000 // Poll every 1m
+  });
+
+  if (isLoading || !metrics) {
+    return <div className="animate-pulse bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm h-64"></div>;
+  }
+
+  const formatUptime = (seconds: number) => {
+    const days = Math.floor(seconds / (24 * 3600));
+    const hours = Math.floor((seconds % (24 * 3600)) / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    if (days > 0) return `${days}d ${hours}h ${mins}m`;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    return `${mins}m`;
+  };
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h3 className="text-xl font-black">System Performance Metrics</h3>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Real-time infrastructure data</p>
+        </div>
+        <TrendingUp size={20} className="text-primary" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Core Metrics */}
+        <div className="space-y-6">
+          <div className="p-5 bg-primary/5 rounded-2xl border border-primary/10">
+            <div className="flex items-center gap-3 mb-2">
+              <Clock size={16} className="text-primary" />
+              <span className="text-xs font-black uppercase tracking-tight text-primary">System Uptime</span>
+            </div>
+            <h4 className="text-3xl font-black text-foreground">{formatUptime(metrics.uptime)}</h4>
+            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">Since last FastAPI restart</p>
+          </div>
+
+          <div className="p-5 bg-green-50 rounded-2xl border border-green-100">
+            <div className="flex items-center gap-3 mb-2">
+              <RefreshCw size={16} className="text-green-600" />
+              <span className="text-xs font-black uppercase tracking-tight text-green-700">Last Deployment</span>
+            </div>
+            <h4 className="text-2xl font-black text-foreground truncate">{metrics.last_deploy !== "Never" ? new Date(metrics.last_deploy).toLocaleString() : "Never"}</h4>
+            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">Version: {metrics.current_rev}</p>
+          </div>
+        </div>
+
+        {/* Latency Metrics */}
+        <div className="p-6 bg-muted/20 rounded-[1.5rem] border border-border/50">
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-3">
+              <Activity size={18} className="text-orange-500" />
+              <span className="text-sm font-black uppercase tracking-tight">API Latency</span>
+            </div>
+            <div className="text-right">
+              <span className="text-xs font-bold text-muted-foreground uppercase">AVG</span>
+              <div className="text-lg font-black">{metrics.latency_stats.avg}ms</div>
+            </div>
+          </div>
+          
+          <div className="h-24 flex items-end gap-1 mb-4 px-1">
+            {metrics.latency_stats.recent.map((lat: number, i: number) => {
+              const height = Math.min(100, (lat / (metrics.latency_stats.max || 1)) * 100);
+              return (
+                <div 
+                  key={i} 
+                  className="flex-1 bg-primary rounded-t-sm" 
+                  style={{ height: `${height}%`, opacity: 0.3 + (i / 10) * 0.7 }}
+                  title={`${lat}ms`}
+                />
+              );
+            })}
+          </div>
+          <div className="flex justify-between items-center text-[10px] font-black uppercase text-muted-foreground">
+            <span>Recent Samples</span>
+            <span>Max: {metrics.latency_stats.max}ms</span>
+          </div>
+        </div>
+
+        {/* Deploy History */}
+        <div className="p-6 bg-muted/20 rounded-[1.5rem] border border-border/50">
+          <div className="flex items-center gap-3 mb-6">
+            <History size={18} className="text-blue-500" />
+            <span className="text-sm font-black uppercase tracking-tight">Deploy History</span>
+          </div>
+          
+          <div className="space-y-4">
+            {metrics.deploy_history.length > 0 ? metrics.deploy_history.map((d: any, i: number) => (
+              <div key={i} className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-2 h-2 rounded-full shrink-0 ${d.status === 'success' ? 'bg-green-500' : 'bg-red-500'}`} />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-black truncate">{new Date(d.ts).toLocaleString()}</p>
+                    <p className="text-[9px] font-bold text-muted-foreground uppercase truncate">SHA: {d.rev?.slice(0, 7) || 'N/A'}</p>
+                  </div>
+                </div>
+                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
+                  d.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                }`}>
+                  {d.status}
+                </span>
+              </div>
+            )) : (
+              <p className="text-xs font-bold text-muted-foreground italic">No deployment history recorded yet.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 
 function HealthQuickWidget() {
