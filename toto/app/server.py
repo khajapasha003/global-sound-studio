@@ -47,24 +47,26 @@ async def get_system_metrics(user: dict = Depends(get_current_user)):
     current_rev = "unknown"
     
     if os.path.exists(deployed_rev_file):
-        with open(deployed_rev_file, "r") as f:
-            current_rev = f.read().strip()[:7]
+        try:
+            with open(deployed_rev_file, "r") as f:
+                current_rev = f.read().strip()[:7]
+        except: pass
 
     with db.connect() as conn:
         # Last deploy
         r = conn.execute("SELECT ts, rev FROM deployments ORDER BY id DESC LIMIT 1").fetchone()
         if r:
-            last_deploy = r["ts"]
+            last_deploy = r[0]
         
         # History
         rows = conn.execute("SELECT ts, rev, status FROM deployments ORDER BY id DESC LIMIT 5").fetchall()
-        deploy_history = [dict(r) for r in rows]
+        deploy_history = [{"ts": r[0], "rev": r[1], "status": r[2]} for r in rows]
         
         # Latency stats from health checks
         latency_rows = conn.execute(
             "SELECT latency_ms FROM health_checks WHERE latency_ms IS NOT NULL ORDER BY id DESC LIMIT 20"
         ).fetchall()
-        latencies = [r["latency_ms"] for r in latency_rows]
+        latencies = [r[0] for r in latency_rows]
         
     avg_latency = sum(latencies) / len(latencies) if latencies else 0
     max_latency = max(latencies) if latencies else 0
@@ -80,6 +82,12 @@ async def get_system_metrics(user: dict = Depends(get_current_user)):
             "recent": latencies[:10]
         }
     }
+
+@app.get("/api/pipeline/status")
+async def get_pipeline_status(user: dict = Depends(get_current_user)):
+    from app import render_pipeline
+    return render_pipeline.get_pipeline_status()
+
 
 
 @app.post("/api/auth/login")
