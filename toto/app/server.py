@@ -18,6 +18,20 @@ async def startup_event():
     asyncio.create_task(worker_engine.start())
 
 
+@app.on_event("startup")
+async def seed_data():
+    from app import db
+    with db.connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("parent-premium-kit", 29.99, 29.99, db.now()))
+        conn.execute("INSERT OR IGNORE INTO product_pricing (product_slug, base_price, current_price, last_optimized) VALUES (?,?,?,?)", ("educational-bundle-vol1", 19.99, 19.99, db.now()))
+        
+        # Seed a test thumbnail A/B test if empty
+        res = conn.execute("SELECT id FROM thumbnails LIMIT 1").fetchone()
+        if not res:
+            video = conn.execute("SELECT id FROM videos WHERE stage = 'published' LIMIT 1").fetchone()
+            if video:
+                conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'A', '/mnt/assets/thumb_a.jpg', 'Prompt A', db.now()))
+                conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'B', '/mnt/assets/thumb_b.jpg', 'Prompt B', db.now()))
 
 app.add_middleware(
     CORSMiddleware,
