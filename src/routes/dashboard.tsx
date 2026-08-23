@@ -204,6 +204,7 @@ function Dashboard() {
 
         {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
         {activeTab === "mfa" && <MFASetupTab />}
+        {activeTab === "premium-hub" && <PremiumHubTab />}
 
 
 
