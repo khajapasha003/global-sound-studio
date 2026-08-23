@@ -2895,3 +2895,72 @@ function RevenueMotoTab() {
     </div>
   );
 }
+
+function ProductionPipelineQuickView() {
+  const { data: pipeline, isLoading } = useQuery({
+    queryKey: ['production-pipeline-quick'],
+    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json()),
+    refetchInterval: 10000
+  });
+
+  const active = pipeline?.filter((p: any) => p.stage !== 'ready') || [];
+
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
+      <div className="flex items-center justify-between mb-6">
+        <h3 className="text-xl font-black">Active Production</h3>
+        <Sparkles size={20} className="text-primary" />
+      </div>
+      <div className="space-y-4">
+        {isLoading ? (
+          <div className="h-20 bg-muted animate-pulse rounded-2xl" />
+        ) : active.length > 0 ? (
+          active.slice(0, 3).map((item: any) => (
+            <div key={item.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+              <div className="flex-grow min-w-0">
+                <p className="text-xs font-black truncate">{item.title}</p>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase">{item.stage}</p>
+              </div>
+              <div className="w-24 h-2 bg-muted rounded-full overflow-hidden ml-4 flex-shrink-0">
+                <div className="h-full bg-primary animate-pulse w-2/3" />
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6 text-center opacity-40">
+             <Video size={32} className="mb-2" />
+             <p className="text-sm font-bold text-muted-foreground">No active renders</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RevenueQuickWidget() {
+  return (
+    <div className="bg-primary p-8 rounded-[2rem] text-white shadow-xl shadow-primary/20 relative overflow-hidden group">
+      <div className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500">
+        <TrendingUp size={160} />
+      </div>
+      <h3 className="text-xl font-black mb-1">Revenue Moto</h3>
+      <p className="text-xs font-bold text-white/80 uppercase tracking-widest mb-6">Phase 2 Growth Active</p>
+      
+      <div className="grid grid-cols-2 gap-4">
+        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
+          <p className="text-[10px] font-bold uppercase text-white/60">SEO Health</p>
+          <p className="text-xl font-black">94%</p>
+        </div>
+        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
+          <p className="text-[10px] font-bold uppercase text-white/60">MLA Reach</p>
+          <p className="text-xl font-black">+12.4k</p>
+        </div>
+      </div>
+      
+      <button className="mt-6 w-full py-3 bg-white text-primary rounded-xl font-black text-xs hover:bg-white/90 transition-colors">
+        View Revenue Strategy
+      </button>
+    </div>
+  );
+}
+
