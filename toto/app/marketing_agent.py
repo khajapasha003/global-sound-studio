@@ -84,6 +84,11 @@ def trigger_social_distribution(video_id):
     with db.connect() as conn:
         conn.execute("INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)", 
                      (db.now(), "info", "marketing", f"Production distribution active for video {video_id} (MLA + SEO + Social)"))
+        
+        # Log to agent_tasks for record keeping
+        conn.execute("INSERT INTO agent_tasks (agent_name, task_type, status, result, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                     ("marketing", "social_distribution", "completed", json.dumps({"video_id": video_id}), db.now(), db.now()))
     
     return {"seo": seo, "mla": mla, "social": {"ig": ig_post, "tiktok": tt_post}}
+
 

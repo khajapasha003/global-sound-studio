@@ -190,6 +190,32 @@ CREATE TABLE IF NOT EXISTS qc_reviews (
     ts           TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS monetization_metrics (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    date         TEXT NOT NULL,
+    platform     TEXT NOT NULL,
+    revenue_usd  REAL DEFAULT 0,
+    leads        INTEGER DEFAULT 0,
+    conversions  INTEGER DEFAULT 0,
+    UNIQUE (date, platform)
+);
+
+CREATE TABLE IF NOT EXISTS agent_tasks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_name   TEXT NOT NULL, -- 'seo', 'marketing', 'traffic'
+    task_type    TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'working', 'completed', 'failed'
+    result       TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_settings (
+    key          TEXT PRIMARY KEY,
+    enabled      INTEGER DEFAULT 0 -- 0=false, 1=true
+);
+
+
 
 
 """
@@ -227,7 +253,14 @@ def init(path: Path | str | None = None):
             c.execute("ALTER TABLE health_checks ADD COLUMN escalated_at TEXT")
         if "resolved_at" not in cols:
             c.execute("ALTER TABLE health_checks ADD COLUMN resolved_at TEXT")
+            
+        # Ensure default automation settings
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('global', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('seo', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('marketing', 0)")
+        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('traffic', 0)")
     return path or DB_PATH
+
 
 
 

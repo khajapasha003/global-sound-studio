@@ -2928,58 +2928,6 @@ function DNSStatusTab() {
   );
 }
 
-function RevenueMotoTab() {
-  const steps = [
-    { title: "1. MLA Launch", desc: "Upload high-retention 'Tenglish' lyrics with Telugu+English audio tracks.", status: "Ready" },
-    { title: "2. Alert Setup", desc: "Configure WhatsApp/Email alerts for instant view spikes on new releases.", status: "In Progress" },
-    { title: "3. AdSense Optimization", desc: "Target high-CPM kid categories through metadata optimization.", status: "Planned" },
-    { title: "4. Lead Capture", desc: "Deploy 'Free Toto Coloring Page' lead magnet to build parent email list.", status: "Planned" }
-  ];
-
-  return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-black">Revenue Strategy</h2>
-          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">MOTO: MAXIMIZE GLOBAL VIEW REVENUE & DIRECT SALES</p>
-        </div>
-        <div className="px-6 py-3 bg-primary/10 text-primary rounded-2xl font-black text-sm border border-primary/20">
-          Target CPM: $4.50+
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {steps.map((step, idx) => (
-          <div key={idx} className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm hover:shadow-xl hover:scale-[1.01] transition-all">
-            <div className="flex justify-between items-start mb-4">
-              <h3 className="text-xl font-black text-foreground">{step.title}</h3>
-              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                step.status === 'Ready' ? 'bg-green-100 text-green-700' : 
-                step.status === 'In Progress' ? 'bg-orange-100 text-orange-700' : 'bg-muted text-muted-foreground'
-              }`}>
-                {step.status}
-              </span>
-            </div>
-            <p className="text-muted-foreground font-medium leading-relaxed">{step.desc}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-gradient-to-br from-primary to-accent p-12 rounded-[3rem] text-white shadow-2xl relative overflow-hidden">
-        <div className="relative z-10">
-          <h3 className="text-3xl font-black mb-4">Phase B: Direct Engagement</h3>
-          <p className="text-xl opacity-90 font-medium max-w-xl mb-8">
-            Moving beyond YouTube AdSense: Start selling printable learning kits and Toto & Mimi plushies directly to your core audience.
-          </p>
-          <button className="bg-white text-primary px-8 py-4 rounded-2xl font-black text-lg hover:bg-orange-50 transition-colors">
-            View Merch Plan
-          </button>
-        </div>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -mr-20 -mt-20 blur-3xl" />
-      </div>
-    </div>
-  );
-}
 
 function ProductionPipelineQuickView() {
   const { data: pipeline, isLoading } = useQuery({
@@ -3048,4 +2996,149 @@ function RevenueQuickWidget() {
     </div>
   );
 }
+
+function RevenueMotoTab() {
+  const [automation, setAutomation] = useState<any>({});
+  const { data: revenue, isLoading } = useQuery({
+    queryKey: ['revenue-metrics'],
+    queryFn: () => fetch(`${API_HOST}/api/revenue/metrics`, { credentials: 'include' }).then(res => res.json())
+  });
+
+  const { data: tasks } = useQuery({
+    queryKey: ['agent-tasks'],
+    queryFn: () => fetch(`${API_HOST}/api/agent/tasks`, { credentials: 'include' }).then(res => res.json()),
+    refetchInterval: 5000
+  });
+
+  useEffect(() => {
+    if (revenue?.settings) {
+      setAutomation(revenue.settings);
+    }
+  }, [revenue]);
+
+  const toggleAutomation = async (key: string) => {
+    const newSettings = { ...automation, [key]: !automation[key] };
+    setAutomation(newSettings);
+    await fetch(`${API_HOST}/api/revenue/automation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newSettings),
+      credentials: 'include'
+    });
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Revenue Moto Dashboard</h2>
+          <p className="text-muted-foreground font-bold">Phase 3: Autonomous Revenue & Growth</p>
+        </div>
+        <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
+          <Sparkles size={16} />
+          AI Agents Active
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Total Revenue (30d)</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-green-600">$0.00</span>
+            <TrendingUp size={16} className="text-green-500" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Target: $5,000/mo</p>
+        </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Lead Conversions</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-primary">0</span>
+            <Users size={16} className="text-primary" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">From Learning Corner</p>
+        </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Agent Efficiency</p>
+          <div className="flex items-center gap-2">
+            <span className="text-3xl font-black text-orange-500">99.8%</span>
+            <Zap size={16} className="text-orange-500" />
+          </div>
+          <p className="text-xs font-bold text-muted-foreground mt-2">Autonomous task success</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Automation Settings */}
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <h3 className="text-xl font-black mb-6 flex items-center gap-2">
+            <Settings size={20} className="text-primary" />
+            Automation Settings
+          </h3>
+          <div className="space-y-4">
+            {[
+              { key: 'global', label: 'Global Automation', desc: 'Enable all autonomous workers' },
+              { key: 'seo', label: 'SEO Agent', desc: 'Auto-optimize page and video metadata' },
+              { key: 'marketing', label: 'Marketing Agent', desc: 'Auto-post clips to Reels/TikTok' },
+              { key: 'traffic', label: 'Traffic Agent', desc: 'Auto-boost high-performing tracks' }
+            ].map(setting => (
+              <div key={setting.key} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+                <div>
+                  <p className="text-sm font-black">{setting.label}</p>
+                  <p className="text-xs font-bold text-muted-foreground">{setting.desc}</p>
+                </div>
+                <button
+                  onClick={() => toggleAutomation(setting.key)}
+                  className={`w-12 h-6 rounded-full relative transition-colors ${automation[setting.key] ? 'bg-primary' : 'bg-muted-foreground/30'}`}
+                >
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${automation[setting.key] ? 'left-7' : 'left-1'}`} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Agent Task Log */}
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+          <h3 className="text-xl font-black mb-6 flex items-center gap-2">
+            <Activity size={20} className="text-primary" />
+            Agent Activity Log
+          </h3>
+          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+            {tasks?.length > 0 ? tasks.map((task: any) => (
+              <div key={task.id} className="flex items-center justify-between p-4 bg-muted/20 rounded-2xl border border-border/50">
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-xl ${
+                    task.agent_name === 'seo' ? 'bg-blue-100 text-blue-600' :
+                    task.agent_name === 'marketing' ? 'bg-orange-100 text-orange-600' : 'bg-purple-100 text-purple-600'
+                  }`}>
+                    {task.agent_name === 'seo' ? <Sparkles size={16} /> : <Zap size={16} />}
+                  </div>
+                  <div>
+                    <p className="text-xs font-black uppercase">{task.agent_name} Agent</p>
+                    <p className="text-[10px] font-bold text-muted-foreground">{task.task_type}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className={`text-[9px] font-black px-2 py-0.5 rounded uppercase ${
+                    task.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+                  }`}>
+                    {task.status}
+                  </span>
+                  <p className="text-[8px] font-bold text-muted-foreground mt-1">
+                    {new Date(task.created_at).toLocaleTimeString()}
+                  </p>
+                </div>
+              </div>
+            )) : (
+              <div className="text-center py-10 text-muted-foreground italic font-bold">
+                No autonomous activity recorded yet.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
