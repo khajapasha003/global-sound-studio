@@ -233,6 +233,15 @@ CREATE TABLE IF NOT EXISTS milestones (
     updated_at   TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS milestone_logs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    milestone_id INTEGER NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    changed_by   TEXT    NOT NULL,
+    old_status   TEXT,
+    new_status   TEXT    NOT NULL,
+    ts           TEXT    NOT NULL
+);
+
 INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
 (10, 'Implement Phase Roadmap UI', 'Agent', 'working', '2026-08-23T07:10:00Z'),
 (10, 'Create Revenue Agent', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
