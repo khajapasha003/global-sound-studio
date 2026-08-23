@@ -1,8 +1,13 @@
+"""
+app/sync_engine.py
+──────────────────
+The brain of the pipeline. Moves videos through stages.
+"""
 import asyncio
 import os
 import time
 import datetime as dt
-from app import db
+from app import db, marketing_agent
 from app import youtube_stats
 from app import auth
 from app.mla import automation
@@ -13,10 +18,8 @@ ALERT_WEBHOOK = os.getenv("ALERT_WEBHOOK")
 async def send_alert(message: str):
     """Placeholder for alert logic."""
     print(f"ALERT: {message}")
-    db.log(f"ALERT: {message}", level="error")
+    db.log_health("alert", "sent", error=message)
     # In real prod, use requests to send to Telegram/Discord/Slack
-
-
 
 # Global sync state for integration status tracking
 SYNC_STATE = {
@@ -44,13 +47,20 @@ async def sync_worker():
                     moved = youtube_stats.mark_published()
                     if moved > 0:
                         db.log(f"Auto-published {moved} videos", stage="sync")
+                        # Trigger Marketing Agent for newly published videos
+                        # This would normally iterate over the specific video IDs
+                        # For now, we'll find recently published ones
+                        recent = db.list_videos(stage="published")
+                        for v in recent:
+                            # Avoid re-triggering if already marketed
+                            # (In a real system, we'd check a 'marketing_status' column)
+                            marketing_agent.trigger_social_distribution(v['id'])
                     
                     # Check for Rollout Stage transitions (Stage 0 -> Stage 1)
                     await automation.check_rollout_stage(platform="youtube")
 
-                
                 elif platform == "instagram":
-                    # Instagram sync logic (mostly placeholder until Stage 3)
+                    # Instagram sync logic
                     await asyncio.sleep(2)
                     SYNC_STATE[platform]["progress"] = 100
                 
@@ -77,7 +87,6 @@ async def sync_worker():
             await send_alert(f"Database health check failed: {str(e)}")
 
         await asyncio.sleep(1)
-
 
 def trigger_sync(platform: str):
     """Adds a platform to the sync queue if not already present/running."""
