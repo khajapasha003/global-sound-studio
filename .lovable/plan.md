@@ -1,25 +1,28 @@
 # Phase 11: Ultimate Scale & Advanced AI Autonomy
 
-Building on the foundation of the Phase 10 Roadmap, Phase 11 transitions the platform from a managed tool into a fully autonomous entertainment ecosystem.
+Transitioning the platform into a fully autonomous entertainment ecosystem with advanced revenue models and intelligent asset generation.
 
-### 1. Advanced Revenue Optimization (Revenue Agent v2)
-- **Dynamic Pricing Engine**: Adjust Stripe pricing tiers based on user region and historical conversion rates.
-- **LTV Prediction**: New `predict_user_ltv` function in `revenue_agent.py` to identify high-value segments.
+## User Summary
+We are moving beyond basic automation to "Ultimate Scale." This phase focuses on maximizing the value of every viewer (Revenue), automating the most time-consuming creative tasks (AI Thumbnails/Testing), and building a dedicated home for your most loyal fans (Membership Hub).
 
-### 2. Intelligent Asset Generation (Auto-QC v3)
-- **AI Thumbnail Agent**: Generate high-CTR thumbnail concepts based on trending YouTube data using Lovable AI.
-- **Automated A/B Testing**: Test different meta-descriptions and titles across multi-language channels.
+## Technical Details
 
-### 3. Community Engagement & Retention
-- **Membership Hub**: Scaffold a private area for "Parent Premium" subscribers with exclusive downloads.
-- **Automated Feedback Integration**: The `SurveyAgent` now directly creates "Production Tasks" for high-demand topics.
+### 1. Advanced Revenue & LTV Prediction
+- **Dynamic Pricing Engine**: Update `revenue_agent.py` to adjust digital kit prices based on regional demand and conversion velocity.
+- **LTV Forecasting**: Implement a basic lifetime value prediction model in the backend to identify high-value acquisition channels.
+- **Stripe Tax/Coupons**: Hardening the payment flow with automated tax calculation and seasonal coupon logic.
+
+### 2. Intelligent Assets & A/B Testing
+- **AI Thumbnail Agent**: Create `thumbnail_agent.py` to generate multiple thumbnail variants using DALL-E 3 / Flux via AI Gateway.
+- **Automated A/B Testing**: Backend logic to track click-through rates (CTR) for different variants and automatically promote the winner.
+- **Metadata Optimizer**: Agent to auto-refresh video titles and descriptions based on weekly search trend shifts.
+
+### 3. Retention: Parent Premium Membership Hub
+- **Subscription Logic**: Implement recurring billing for "Parent Premium" using Stripe Billing.
+- **Exclusive Content Portal**: A protected route `/premium` for members to download ad-free videos and high-res printables.
+- **Community Feedback**: Direct integration between member requests and the `IdeaAgent` priority queue.
 
 ### 4. Enterprise Operations
-- **Multi-Worker Orchestration**: Prepare the `WorkerEngine` to support multiple concurrent worker instances for parallel rendering.
-- **Hardened Security**: Audit RLS policies and implement granular API keys for the local FastAPI backend.
-
-### Technical Tasks
-- [ ] Implement `ai_thumbnail_agent.py` in `toto/app/`.
-- [ ] Add `user_memberships` table to Supabase.
-- [ ] Create `src/routes/api/public/revenue-webhook.ts` for advanced financial events.
-- [ ] Update `WorkerEngine` to handle `thumbnail_generation` task type.
+- **Multi-Worker Orchestration**: Refactor `worker_engine.py` to support parallel execution across multiple nodes (preparing for VPS cluster).
+- **Hardened Security**: Audit log expansion to cover all sensitive agent actions and financial state changes.
+- **Global Monitoring**: Integrated health dashboard showing real-time VPS resource usage (CPU/RAM) vs. Agent throughput.
