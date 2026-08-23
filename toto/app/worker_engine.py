@@ -8,7 +8,8 @@ import json
 import logging
 import os
 from datetime import datetime
-from app import db, marketing_agent, youtube_agent
+from app import db, marketing_agent, youtube_agent, social_agent
+
 from config import LANGUAGES
 
 class WorkerEngine:
@@ -24,8 +25,10 @@ class WorkerEngine:
                 await self.process_tasks()
                 await self.run_autonomous_agents()
                 await self.run_analytics_sync()
+                await self.run_social_distribution()
                 await self.run_idea_agent()
                 await self.perform_asset_cleanup()
+                await self.run_survey_agent()
             except Exception as e:
                 logging.error(f"Worker Engine Error: {e}")
             await asyncio.sleep(self.interval)
@@ -252,6 +255,48 @@ class WorkerEngine:
                 "INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)",
                 (db.now(), "info", "idea_agent", reasoning)
             )
+
+
+    async def run_social_distribution(self):
+        """Phase 9: Autonomous publishing of ready viral segments."""
+        if not self.is_automation_enabled("marketing"):
+            return
+            
+        with db.connect() as conn:
+            # Find videos where viral segments are ready but not posted to IG
+            to_post = conn.execute("SELECT id, video_path FROM videos WHERE ig_status = 'ready_to_post' LIMIT 1").fetchone()
+            if to_post:
+                # Use marketing agent to get the caption
+                marketing_data = marketing_agent.generate_social_post(to_post['id'], "instagram")
+                await social_agent.post_to_instagram(to_post['id'], to_post['video_path'], marketing_data['caption'])
+                
+                # Also trigger auto-replies while we are at it
+                await social_agent.auto_reply_to_comments("instagram")
+
+    async def run_survey_agent(self):
+        """Phase 9: Parses polls/surveys to influence IdeaAgent."""
+        if not self.is_automation_enabled("global"):
+            return
+            
+        with db.connect() as conn:
+            # Check for new high-intent survey events from analytics
+            poll_results = conn.execute("""
+                SELECT metadata, COUNT(*) as votes 
+                FROM analytics_events 
+                WHERE event_type = 'poll_vote' 
+                AND ts > datetime('now', '-1 day')
+                GROUP BY metadata
+                ORDER BY votes DESC LIMIT 1
+            """).fetchone()
+            
+            if poll_results:
+                meta = json.loads(poll_results['metadata'])
+                topic = meta.get('suggested_topic')
+                if topic:
+                    reasoning = f"Survey Agent: Community voted for '{topic}' ({poll_results['votes']} votes). Prioritizing in next idea cycle."
+                    conn.execute("INSERT INTO events (ts, level, stage, message) VALUES (?,?,?,?)", (db.now(), "info", "survey_agent", reasoning))
+                    # This implicitly influences IdeaAgent if top_topic is empty or we check this first
+                    db.set_config("idea_priority_topic", topic)
 
 worker_engine = WorkerEngine()
 
