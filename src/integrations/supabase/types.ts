@@ -14,6 +14,33 @@ export type Database = {
   }
   public: {
     Tables: {
+      analytics_events: {
+        Row: {
+          element_id: string | null
+          event_type: string
+          id: string
+          metadata: Json | null
+          page: string
+          ts: string | null
+        }
+        Insert: {
+          element_id?: string | null
+          event_type: string
+          id?: string
+          metadata?: Json | null
+          page: string
+          ts?: string | null
+        }
+        Update: {
+          element_id?: string | null
+          event_type?: string
+          id?: string
+          metadata?: Json | null
+          page?: string
+          ts?: string | null
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
