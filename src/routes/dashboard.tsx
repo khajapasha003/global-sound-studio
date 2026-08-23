@@ -669,6 +669,35 @@ function PipelineTab() {
       }
     }
   };
+
+  const handleSubmitQC = async (status: 'approved' | 'changes_requested') => {
+    if (!selectedVideo) return;
+    try {
+      const res = await fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          notes: qcNote,
+          stage: selectedVideo.stage
+        }),
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error("QC submission failed");
+      
+      if (status === 'approved' && selectedVideo.stage === 'awaiting_approval') {
+        await handleApprove(selectedVideo.id);
+      } else {
+        alert(`QC response logged: ${status}`);
+        setSelectedVideo(null);
+        setQcNote("");
+        fetchVideos();
+      }
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
   
   const [showMLAWizard, setShowMLAWizard] = useState(false);
   
