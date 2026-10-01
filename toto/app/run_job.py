@@ -10,7 +10,7 @@ import json
 import sys
 import traceback
 
-from app import db, notify
+from app import db, telegram_bot
 
 
 def main(job_id: int) -> int:
@@ -35,6 +35,8 @@ def main(job_id: int) -> int:
     except runner.NeedsInput as e:
         print(f"WAITING: {e}", flush=True)
         db.update_job(job_id, status="needs_input", message=str(e))
+        _tell(lambda: telegram_bot.ask_for_song(video_id) if job["type"] == "render"
+              else telegram_bot.notify_failed(video_id, "Upload", str(e)))
         return 0
     except (Exception, SystemExit) as e:
         # pipeline modules sys.exit() on a missing key; that must fail the job, not hang it
@@ -49,14 +51,25 @@ def main(job_id: int) -> int:
             db.update_video(video_id, error=msg[:500])
         db.log(f"{job['type']} job {job_id} for video {video_id} failed: {msg}", level="error",
                stage="jobs")
-        notify.telegram(f"❌ {job['type']} of video {video_id} failed: {msg[:300]}")
+        _tell(lambda: telegram_bot.notify_failed(video_id, job["type"].capitalize(), msg))
         return 1
 
     db.update_job(job_id, status="completed", progress=100,
                   result=json.dumps(result, default=str))
     if job["type"] == "publish":
-        notify.telegram(f"✅ Video {video_id} uploaded to YouTube: https://youtu.be/{result['youtube_id']}")
+        _tell(lambda: telegram_bot.notify_published(video_id, result["youtube_id"]))
+    else:
+        _tell(lambda: telegram_bot.send_review(video_id))
     return 0
+
+
+def _tell(fn):
+    """Telegram is best effort: a failed message must not fail a finished job."""
+    try:
+        fn()
+    except Exception as e:
+        print(f"telegram message not sent: {e}", flush=True)
+        db.log(f"Telegram message not sent: {e}", level="warn", stage="telegram")
 
 
 if __name__ == "__main__":

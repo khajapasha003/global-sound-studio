@@ -187,21 +187,40 @@ bash /srv/toto/app/toto/deploy/smoke.sh https://totomimi.com
 
 ---
 
-## Step 8 — మొదటి video (Magic Box)
+## Step 8 — Autopilot on చేయండి (ఇక రోజూ Telegram మాత్రమే)
 
-1. **New Song** → Topic (ఉదా: "Magic Box colours song") → Telugu మాత్రమే → Create.
-2. **Video Pipeline** → card open చేయండి → **Write lyrics** (Claude lyrics + Suno style రాస్తుంది, 1–2 నిమిషాలు).
-3. Lyrics, Style "Copy" నొక్కి **suno.com → Create → Custom** లో paste చేయండి (Suno Pro account) → song తయారు చేసి **WAV download** చేయండి.
-4. అదే card లో **Upload Suno song** → WAV select చేయండి.
-   (`SONG_PROVIDER=lyria` పెడితే steps 3–4 అవసరం లేదు, Render నొక్కితే song కూడా server లోనే తయారవుతుంది.)
-5. **Render on server** నొక్కండి. Images (Gemini) → clips (server లో zoom/pan) → final video. 2–3 నిమిషాల పాట కి సుమారు 20–40 నిమిషాలు పడుతుంది.
-   Progress bar, log card లోనే కనిపిస్తాయి. పూర్తైనప్పుడు Telegram లో thumbnail వస్తుంది.
-   Fail అయితే error card లో కనిపిస్తుంది. Fix చేసి మళ్ళీ Render నొక్కితే, అప్పటికే తయారైన images/clips మళ్ళీ డబ్బు ఖర్చు చేయవు.
-6. Video చూడండి → **Approve** (లేదా notes తో "Request changes").
-7. Publish time (IST) select చేసి → **Schedule & upload**. Video + 3 shorts YouTube కి private గా upload అయి, ఆ time కి live అవుతాయి.
-8. **YouTube Studio** → ఆ video → **"Altered content = Yes"** set చేయండి (API లో ఈ option లేదు, ఇది తప్పనిసరి).
-9. 30 రోజుల తర్వాత: Studio → Analytics → audience retention 0:30 దగ్గర % చూసి,
-   dashboard **Rollout & Retention** లో enter చేయండి. 35% దాటితే Stage 1 (మరిన్ని Telugu videos).
+Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా dashboard → **Autopilot** → Start). అంతే.
+
+### Autopilot ఏం చేస్తుంది (ప్రతి నిమిషం check చేస్తుంది)
+1. **Topic:** Channel theme ప్రకారం Gemini కొత్త పాట idea ఇస్తుంది. పాత topics repeat కావు. Gemini key లేకపోయినా built-in 30 topics list నుండి తీసుకుంటుంది.
+2. **Lyrics + scene plan** రాస్తుంది.
+3. **Song:**
+   - `SONG_PROVIDER=manual` అయితే, Telegram కి lyrics + style పంపుతుంది. మీరు Suno లో song చేసి, ఆ lyrics message కి **reply గా MP3 పంపండి** (20 MB లోపు; WAV వద్దు).
+   - `SONG_PROVIDER=lyria` అయితే song కూడా automatic గా తయారవుతుంది.
+4. **Render:** Images (Gemini) → clips (server లో, free) → video → thumbnail → 3 shorts.
+5. **Telegram review:** Thumbnail, 480p preview video, మూడు buttons వస్తాయి:
+   - **✅ Approve:** Next free slot తీసుకుని YouTube కి వెంటనే upload చేస్తుంది. ఆ time కి live అవుతుంది.
+   - **🔁 Redo visuals:** అదే song తో కొత్త images, clips render చేస్తుంది.
+   - **❌ Reject:** వదిలేసి, కొత్త topic మొదలుపెడుతుంది.
+6. **Upload:** "AI content" disclosure (Altered content), "Made for kids" automatic గా set అవుతాయి. Studio లో చేయాల్సింది ఏమీ లేదు. Upload అయ్యాక Telegram లో YouTube link వస్తుంది.
+7. **ప్రతి రోజు:** Subscribers, views, 30-second retention YouTube Analytics నుండి automatic గా వస్తాయి. 35% దాటితే Telegram లో "Stage 1 unlocked" message వస్తుంది.
+
+### Telegram commands
+| Command | ఏం చేస్తుంది |
+|---|---|
+| `/status` | ఇప్పుడు ఏం జరుగుతోంది, ఎన్ని videos pipeline లో ఉన్నాయి |
+| `/slots` | తర్వాతి publish times |
+| `/pause` / `/resume` | కొత్త videos ఆపడం / మళ్ళీ మొదలుపెట్టడం (approve చేసినవి upload అవుతూనే ఉంటాయి) |
+| `/topic Bathukamma flowers song` | మీ idea ని queue లో పెడుతుంది (తర్వాతి video అదే అవుతుంది) |
+
+### ఖర్చు control (default, dashboard → Autopilot లో మార్చుకోవచ్చు)
+- **Publish slots:** Mon, Wed, Fri సాయంత్రం 6:00 IST (వారానికి 3 videos).
+- **రోజుకు గరిష్టం 1 కొత్త render.**
+- **Pipeline లో గరిష్టం 3 videos** (review లో ఉన్నవి, schedule అయినవి కలిపి). మీరు approve చేయకపోతే ఇంకా కొత్తవి తయారు చేయదు, కాబట్టి డబ్బు వృథా కాదు.
+- **Fail అయితే:** Telegram లో **🔁 Retry** button వస్తుంది. మీరు నొక్కే వరకు మళ్ళీ try చేయదు.
+
+### మీ రోజువారీ పని
+Telegram లో వచ్చిన preview చూసి **Approve / Redo / Reject** నొక్కడం. Manual song mode లో అయితే Suno MP3 reply గా పంపడం కూడా. ఇంకేమీ లేదు.
 
 ---
 

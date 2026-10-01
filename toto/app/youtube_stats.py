@@ -156,13 +156,73 @@ def mark_published() -> int:
             moved += 1
     return moved
 
+def retention_at(rows: list, seconds: float, duration: float) -> float | None:
+    """
+    rows: YouTube Analytics [[elapsedVideoTimeRatio, audienceWatchRatio], ...]
+    Returns the % of viewers still watching at `seconds` (the curve point nearest
+    to seconds/duration), capped at 100 (audienceWatchRatio can exceed 1 when
+    viewers rewind).
+    """
+    if not rows or duration <= 0:
+        return None
+    target = min(1.0, seconds / duration)
+    ratio, watch = min(rows, key=lambda r: abs(float(r[0]) - target))
+    return round(min(float(watch), 1.0) * 100, 1)
+
+
+def sync_retention(lang: str, youtube_id: str, duration: float) -> float | None:
+    """30-second retention for one video from the YouTube Analytics API."""
+    from pipeline.upload import _get_credentials, token_path_for
+    from googleapiclient.discovery import build
+    if not token_path_for(lang).exists():
+        return None
+    analytics = build("youtubeAnalytics", "v2", credentials=_get_credentials(lang),
+                      cache_discovery=False)
+    resp = analytics.reports().query(
+        ids="channel==MINE", startDate="2020-01-01", endDate=dt.date.today().isoformat(),
+        metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio",
+        filters=f"video=={youtube_id}").execute()
+    return retention_at(resp.get("rows") or [], 30, duration)
+
+
+def sync_all_retention() -> int:
+    """Store today's 30 s retention for every published video older than 2 days."""
+    from app import db as sqlite_db
+    stored = 0
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)
+    for v in sqlite_db.list_videos(stage="published"):
+        if not v.get("youtube_id") or not v.get("published_at"):
+            continue
+        try:
+            if dt.datetime.fromisoformat(v["published_at"]) > cutoff:
+                continue
+            pct = sync_retention(v["lang"], v["youtube_id"], float(v["duration_sec"] or 0))
+        except Exception as e:
+            sqlite_db.log(f"Retention sync failed for video {v['id']}: {e}", level="warn")
+            continue
+        if pct is None:
+            continue
+        with sqlite_db.connect() as c:
+            c.execute("INSERT OR REPLACE INTO video_performance (video_id, platform, retention_30s, ts) "
+                      "VALUES (?,?,?,?)", (v["id"], "youtube", pct, sqlite_db.today()))
+        stored += 1
+    if stored:
+        import asyncio
+        from app.mla import automation
+        try:
+            asyncio.run(automation.check_rollout_stage())
+        except RuntimeError:
+            pass
+    return stored
+
+
 def get_retention_scores() -> dict:
     """
     video_id -> latest 30-second retention % for published videos.
 
-    The YouTube Data API does not expose audience retention, so these numbers
-    are entered from YouTube Studio on the dashboard (MLA Rollout tab). No
-    number is ever invented here: no entry means no score.
+    Filled daily from the YouTube Analytics API (sync_all_retention) or typed
+    in on the dashboard's Rollout tab. No number is ever invented here: no
+    entry means no score.
     """
     from app import db as sqlite_db
     with sqlite_db.connect() as c:

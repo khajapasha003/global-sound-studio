@@ -19,7 +19,7 @@ from googleapiclient.http import MediaFileUpload
 from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 
-from config import (YT_CLIENT_SECRET, YT_TOKEN, UPLOAD_DEFAULTS,
+from config import (YT_CLIENT_SECRET, YT_TOKEN, UPLOAD_DEFAULTS, AI_DISCLOSURE,
                     LANGUAGES, lang as lang_cfg)
 
 _SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
@@ -93,7 +93,15 @@ def _upload_video(yt, video_path: Path, title: str, description: str,
                   tags: list, publish_at: dt.datetime | None,
                   lang: str | None = None) -> str:
     """Insert the video and return the video_id."""
-    status = dict(UPLOAD_DEFAULTS)
+    # Only writable status fields: madeForKids is read-only on insert (the
+    # writable one is selfDeclaredMadeForKids), and categoryId/language belong
+    # in snippet. containsSyntheticMedia is YouTube's "Altered or synthetic
+    # content" declaration (Data API, added 2024-10-30), set on every upload so
+    # nobody has to remember it in Studio.
+    status = {
+        "selfDeclaredMadeForKids": UPLOAD_DEFAULTS["madeForKids"],
+        "containsSyntheticMedia": AI_DISCLOSURE,
+    }
     if publish_at:
         status["privacyStatus"] = "private"
         status["publishAt"] = publish_at.isoformat()

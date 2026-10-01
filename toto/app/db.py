@@ -23,6 +23,7 @@ STAGES = [
     "scheduled",          # 9. uploaded with a future publishAt
     "published",          # 9. live on YouTube
     "failed",
+    "rejected",           # you rejected it in Telegram; autopilot moves on
 ]
 
 STAGE_LABEL = {
@@ -38,6 +39,7 @@ STAGE_LABEL = {
     "scheduled":         "Scheduled",
     "published":         "Published",
     "failed":            "Failed",
+    "rejected":          "Rejected",
 }
 
 _SCHEMA = """

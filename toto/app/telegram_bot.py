@@ -1,0 +1,312 @@
+"""
+app/telegram_bot.py
+───────────────────
+Telegram is the operator's only control surface for daily production:
+
+  * finished video  -> thumbnail + 480p preview + [Approve] [Redo visuals] [Reject]
+  * song needed     -> lyrics + style; reply to that message with the MP3
+  * uploaded/failed -> a short message (failures get a [Retry] button)
+  * commands        -> /status /pause /resume /topic <text> /slots /help
+
+Only messages and button presses from TELEGRAM_CHAT_ID are acted on; anything
+from any other chat is ignored. Long polling runs inside the API process
+(no public webhook needed).
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import requests
+
+from app import db, notify
+
+MAX_UPLOAD = 49 * 1024 * 1024        # bot API sendVideo limit is 50 MB
+MAX_DOWNLOAD = 20 * 1024 * 1024      # bot API getFile limit is 20 MB
+
+
+# ── low-level API (tests replace _api / _download) ──────────────────────────
+
+def _api(method: str, files: dict | None = None, timeout: int = 60, **payload):
+    token, _ = notify.telegram_config()
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    if files:
+        r = requests.post(url, data=payload, files=files, timeout=timeout)
+    else:
+        r = requests.post(url, json=payload, timeout=timeout)
+    data = r.json()
+    if not data.get("ok"):
+        raise RuntimeError(f"Telegram {method}: {data.get('description', r.status_code)}")
+    return data["result"]
+
+
+def _download(file_path: str) -> bytes:
+    token, _ = notify.telegram_config()
+    r = requests.get(f"https://api.telegram.org/file/bot{token}/{file_path}", timeout=120)
+    r.raise_for_status()
+    return r.content
+
+
+def configured() -> bool:
+    return all(notify.telegram_config())
+
+
+def _chat() -> str:
+    return str(notify.telegram_config()[1])
+
+
+def send(text: str, buttons: list | None = None) -> int | None:
+    if not configured():
+        return None
+    payload = {"chat_id": _chat(), "text": text[:4000]}
+    if buttons:
+        payload["reply_markup"] = {"inline_keyboard": buttons}
+    return _api("sendMessage", **payload)["message_id"]
+
+
+# ── what the pipeline sends ─────────────────────────────────────────────────
+
+def _review_buttons(video_id: int) -> list:
+    return [[{"text": "✅ Approve", "callback_data": f"ap:{video_id}"}],
+            [{"text": "🔁 Redo visuals", "callback_data": f"rd:{video_id}"},
+             {"text": "❌ Reject", "callback_data": f"rj:{video_id}"}]]
+
+
+def make_preview(final: Path) -> Path | None:
+    """480p, small enough for a bot to send. None if ffmpeg is missing or it fails."""
+    out = final.with_name("preview_480p.mp4")
+    if out.exists():
+        return out
+    if not shutil.which("ffmpeg"):
+        return None
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(final),
+                        "-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast",
+                        "-crf", "30", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart",
+                        str(out)], capture_output=True)
+    return out if r.returncode == 0 and out.exists() else None
+
+
+def send_review(video_id: int):
+    """Called by the job runner when a render finishes."""
+    from config import OUTPUT, LANGUAGES
+    if not configured():
+        return
+    v = db.get_video(video_id)
+    title = v["title"] or v["topic"]
+    caption = (f"🎬 Ready for review #{video_id}\n{title}\n"
+               f"{LANGUAGES[v['lang']]['name']} · {v['duration_sec']:.0f}s")
+    thumb = OUTPUT / v["thumb_path"] if v.get("thumb_path") else None
+    final = OUTPUT / v["video_path"] if v.get("video_path") else None
+    if thumb and thumb.exists():
+        with thumb.open("rb") as f:
+            _api("sendPhoto", files={"photo": f}, chat_id=_chat(), caption=caption)
+    preview = make_preview(final) if final and final.exists() else None
+    if preview and preview.stat().st_size <= MAX_UPLOAD:
+        with preview.open("rb") as f:
+            _api("sendVideo", files={"video": f}, timeout=300, chat_id=_chat(),
+                 supports_streaming="true", caption="Preview (480p). YouTube gets full 1080p.")
+    else:
+        send("Preview too large for Telegram - watch it in the dashboard.")
+    send(f"Approve #{video_id}? Approving schedules it for the next free slot.",
+         _review_buttons(video_id))
+
+
+def ask_for_song(video_id: int):
+    """Manual song mode: send lyrics + style, wait for an MP3 reply."""
+    from pipeline import runner
+    if not configured():
+        return
+    v = db.get_video(video_id)
+    job = runner.job_dir_for(v)
+    lyrics = (job / "lyrics.txt").read_text(encoding="utf-8") if (job / "lyrics.txt").exists() else ""
+    style = (job / "suno_style.txt").read_text(encoding="utf-8") if (job / "suno_style.txt").exists() else ""
+    send(f"🎵 Song needed for #{video_id}: {v['title'] or v['topic']}\n\nSTYLE:\n{style}")
+    mid = send(f"LYRICS (paste into Suno → Custom):\n\n{lyrics}\n\n"
+               f"➡️ Reply to THIS message with the MP3 from Suno (under 20 MB).")
+    if mid:
+        db.set_config(f"tg_song_msg_{mid}", str(video_id))
+
+
+def notify_published(video_id: int, youtube_id: str):
+    v = db.get_video(video_id)
+    send(f"✅ Uploaded #{video_id}: {v['title']}\nhttps://youtu.be/{youtube_id}\n"
+         f"Goes live {_ist(v['publish_at'])} IST.")
+
+
+def notify_failed(video_id: int, kind: str, message: str):
+    send(f"❌ {kind} failed for #{video_id}:\n{message[:600]}",
+         [[{"text": "🔁 Retry", "callback_data": f"rt:{video_id}"}]])
+
+
+def _ist(iso: str | None) -> str:
+    import datetime as dt
+    if not iso:
+        return "-"
+    t = dt.datetime.fromisoformat(iso).astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+    return t.strftime("%a %d %b %H:%M")
+
+
+# ── what the operator sends ─────────────────────────────────────────────────
+
+def handle_update(update: dict):
+    """Act on one Telegram update. Ignores anything not from the operator's chat."""
+    cb = update.get("callback_query")
+    msg = update.get("message")
+    chat_id = str((cb or {}).get("message", {}).get("chat", {}).get("id")
+                  or (msg or {}).get("chat", {}).get("id") or "")
+    if not chat_id or chat_id != _chat():
+        if chat_id:
+            db.log(f"Telegram: ignored update from chat {chat_id}", level="warn", stage="telegram")
+        return
+    if cb:
+        _on_button(cb)
+    elif msg:
+        _on_message(msg)
+
+
+def _answer(cb: dict, text: str):
+    try:
+        _api("answerCallbackQuery", callback_query_id=cb["id"], text=text[:190])
+    except Exception:
+        pass
+    try:   # remove the buttons so a decision cannot be pressed twice
+        _api("editMessageReplyMarkup", chat_id=_chat(),
+             message_id=cb["message"]["message_id"], reply_markup={"inline_keyboard": []})
+    except Exception:
+        pass
+
+
+def _on_button(cb: dict):
+    from app import autopilot
+    try:
+        action, vid = cb.get("data", "").split(":")
+        video_id = int(vid)
+    except ValueError:
+        return _answer(cb, "Unknown button")
+    v = db.get_video(video_id)
+    if v is None:
+        return _answer(cb, "That video no longer exists")
+
+    if action == "ap":
+        if v["stage"] != "awaiting_approval":
+            return _answer(cb, f"Already {v['stage']}")
+        slot = autopilot.next_free_slot()
+        db.update_video(video_id, publish_at=slot.isoformat())
+        db.set_stage(video_id, "approved")
+        db.audit("telegram", "video_approved", f"video {video_id}, slot {slot.isoformat()}")
+        _answer(cb, "Approved")
+        send(f"👍 #{video_id} approved. Uploading now; it goes live {_ist(slot.isoformat())} IST.")
+    elif action == "rj":
+        db.set_stage(video_id, "rejected", error="Rejected in Telegram")
+        db.audit("telegram", "video_rejected", f"video {video_id}")
+        _answer(cb, "Rejected")
+        send(f"🗑 #{video_id} rejected. Autopilot will make a new song.")
+    elif action == "rd":
+        autopilot.redo_visuals(video_id)
+        db.audit("telegram", "video_redo", f"video {video_id}")
+        _answer(cb, "Redoing visuals")
+        send(f"🔁 #{video_id}: new images and clips will be rendered with the same song.")
+    elif action == "rt":
+        autopilot.allow_retry(video_id)
+        db.audit("telegram", "video_retry", f"video {video_id}")
+        _answer(cb, "Retrying")
+        send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
+    else:
+        _answer(cb, "Unknown button")
+
+
+HELP = ("Commands:\n/status - what is in production\n/slots - next publish slots\n"
+        "/pause - stop making new videos\n/resume - start again\n"
+        "/topic <idea> - queue a song idea\n/help - this list")
+
+
+def _on_message(msg: dict):
+    from app import autopilot
+    text = (msg.get("text") or "").strip()
+    audio = msg.get("audio") or msg.get("document") or msg.get("voice")
+    if audio:
+        return _receive_song(msg, audio)
+    cmd, _, arg = text.partition(" ")
+    cmd = cmd.split("@")[0].lower()
+    if cmd in ("/start", "/help"):
+        send(HELP)
+    elif cmd == "/status":
+        send(autopilot.status_text())
+    elif cmd == "/slots":
+        send("Next free slots (IST):\n" + "\n".join(_ist(s.isoformat()) for s in autopilot.free_slots(5)))
+    elif cmd == "/pause":
+        autopilot.set_setting("enabled", "0")
+        send("⏸ Autopilot paused. Videos already approved still upload.")
+    elif cmd == "/resume":
+        autopilot.set_setting("enabled", "1")
+        send("▶️ Autopilot running.\n" + autopilot.status_text())
+    elif cmd == "/topic":
+        if len(arg.strip()) < 3:
+            return send("Usage: /topic counting mangoes 1 to 10")
+        vid = autopilot.queue_topic(arg.strip(), source="telegram")
+        send(f"📝 Queued #{vid}: {arg.strip()}")
+    elif text:
+        send("I did not understand that.\n" + HELP)
+
+
+def _receive_song(msg: dict, audio: dict):
+    from pipeline import runner
+    reply = (msg.get("reply_to_message") or {}).get("message_id")
+    target = db.get_config(f"tg_song_msg_{reply}") if reply else ""
+    if not target:
+        waiting = db.list_videos(stage="song_pending")
+        if len(waiting) != 1:
+            return send("Reply to the lyrics message of the video this song belongs to.")
+        target = str(waiting[0]["id"])
+    video_id = int(target)
+    if (audio.get("file_size") or 0) > MAX_DOWNLOAD:
+        return send("That file is over 20 MB (Telegram's bot limit). Send the MP3, not the WAV.")
+    name = (audio.get("file_name") or "song.mp3").lower()
+    ext = ".wav" if name.endswith(".wav") or audio.get("mime_type") == "audio/wav" else ".mp3"
+    info = _api("getFile", file_id=audio["file_id"])
+    data = _download(info["file_path"])
+    v = db.get_video(video_id)
+    job = runner.job_dir_for(v)
+    job.mkdir(parents=True, exist_ok=True)
+    for n in runner.SONG_NAMES:
+        (job / n).unlink(missing_ok=True)
+    (job / f"song{ext}").write_bytes(data)
+    if not v.get("job_dir"):
+        db.update_video(video_id, job_dir=str(job))
+    db.set_stage(video_id, "song_ready")
+    db.audit("telegram", "song_uploaded", f"video {video_id} ({len(data) // 1024} KB)")
+    send(f"🎶 Got the song for #{video_id}. Rendering starts on the next autopilot tick.")
+
+
+# ── polling loop (runs inside the API process) ──────────────────────────────
+
+def poll_once(timeout: int = 25) -> int:
+    offset = int(db.get_config("tg_offset", "0") or 0)
+    token, _ = notify.telegram_config()
+    r = requests.get(f"https://api.telegram.org/bot{token}/getUpdates",
+                     params={"offset": offset, "timeout": timeout,
+                             "allowed_updates": json.dumps(["message", "callback_query"])},
+                     timeout=timeout + 10)
+    updates = r.json().get("result", [])
+    for u in updates:
+        db.set_config("tg_offset", str(u["update_id"] + 1))   # never re-handle on crash
+        try:
+            handle_update(u)
+        except Exception as e:
+            db.log(f"Telegram update failed: {type(e).__name__}: {e}", level="error", stage="telegram")
+    return len(updates)
+
+
+def run_forever():
+    while True:
+        if not configured():
+            time.sleep(60)
+            continue
+        try:
+            poll_once()
+        except Exception as e:
+            print(f"telegram poll error: {e}")
+            time.sleep(10)

@@ -20,7 +20,7 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
 
 ## Verified in this session
 
-- **Backend tests:** `toto/tests/run_all.py --unit` gives 54 passed (47 before the provider suite was added). The 3 failures are pre-flight checks for real API keys and `client_secret.json`, which only exist on your server.
+- **Backend tests:** `toto/tests/run_all.py --unit` gives 67 passed (with the provider and autopilot suites). The 3 failures are pre-flight checks for real API keys and `client_secret.json`, which only exist on your server.
   - auth: 12/12
   - authorization: 7/7, including a sweep of the whole route table
   - dashboard API: 8/8, including a check that every API path the React dashboard calls exists on the server
@@ -77,6 +77,30 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
   - That run found and fixed a crash: a short near the end of the video asked for footage past the end.
 - Not tested here: real Gemini, Lyria or YouTube calls. There are no keys in this sandbox, and Google's API host is blocked from it. The first real render on the server is the live check.
 
+## Autopilot with Telegram as the only gateway (2026-10-01, third pass)
+
+- **`app/autopilot.py`** runs every minute inside the API. In priority order it:
+  1. uploads approved videos into the next free publish slot;
+  2. resumes renders that are ready or were interrupted;
+  3. keeps the pipeline full: picks a topic (Gemini ideas or a 30-topic bank, never repeating), then renders it.
+- **Spend guards:** max renders per day (default 1), max videos in flight (default 3), one job at a time, and no automatic retry of a failure until Retry is pressed.
+- **Autopilot starts paused.** Send `/resume` to the bot.
+- **`app/telegram_bot.py`** (long polling, only the configured chat is obeyed):
+  - Review message: thumbnail, 480p preview, and Approve / Redo visuals / Reject buttons.
+  - In manual song mode it sends the lyrics; the Suno MP3 sent as a reply is attached to the right video.
+  - Upload confirmations, and failure messages with a Retry button.
+  - Commands: `/status`, `/slots`, `/pause`, `/resume`, `/topic`.
+- **YouTube upload:**
+  - Sets `containsSyntheticMedia` (AI disclosure) and `selfDeclaredMadeForKids`.
+  - Fixed an old bug: the upload sent `categoryId`/`language` and the read-only `madeForKids` inside `status`.
+  - The manual "Altered content" step in Studio is gone.
+- **Daily maintenance:** subscriber/view sync, publish promotion, and 30-second retention read from the YouTube Analytics API (`audienceWatchRatio`). The stage-0 gate now fills in automatically.
+- **Dashboard:** new Autopilot tab for start/pause, slots, limits and theme.
+- **`tests/test_14_autopilot.py`:** 13 cases.
+  - The key one runs the full loop with in-process jobs: autopilot → lyrics → Telegram asks for the song → song sent by reply → render → review sent → Approve → YouTube upload (video + shorts) → scheduled.
+  - Only Gemini, Telegram and YouTube network calls are faked.
+- **`run_all --unit`:** 67 passed. The only 3 failures are the pre-flight checks for real keys.
+
 ## Still open (not code)
 
 1. **Rotate the Supabase service-role key.** It was committed in `toto/deploy/toto.env.example` (commits `d5bb272`, `0a1dfec`). It's removed from the file, but git history can't be rewritten (AGENTS.md).
@@ -86,8 +110,7 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
 
 ## Known limits
 
-- **Suno** has no public API, so the song step stays manual: copy the lyrics, make the song in Suno, upload the WAV.
-- **"Altered content = Yes"** must be set in YouTube Studio by hand; the YouTube API does not expose it.
-- **Audience retention** is not in the YouTube Data API; it is entered from Studio on the Rollout tab.
+- **Suno** has no public API.
+- **Suno song (manual mode):** you send the MP3 as a Telegram reply. Set `SONG_PROVIDER=lyria` to make that automatic too, after checking how Telugu sounds.
 - **Only one render or upload runs at a time** (a 4 GB server has room for one video assembly).
 - **The dashboard does not work inside the Lovable preview** (there is no backend there). The public pages do.

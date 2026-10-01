@@ -68,6 +68,7 @@ function Dashboard() {
 
   const allTabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "autopilot", label: "Autopilot", icon: Zap, adminOnly: true },
     { id: "pipeline", label: "Video Pipeline", icon: Video },
     { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "production", label: "Production Status", icon: Music },
@@ -166,6 +167,7 @@ function Dashboard() {
         {/* Admin tabs: the server enforces the role too; this only hides them */}
         {isAdmin && (
           <>
+            {current === "autopilot" && <AutopilotTab />}
             {current === "new-song" && <NewSongTab onCreated={() => setActiveTab("pipeline")} />}
             {current === "revenue" && <RevenueMotoTab activeTab={current} />}
             {current === "command-center" && <CommandCenterTab />}
@@ -207,6 +209,152 @@ function HealthAlerter() {
       );
   }, [logs]);
   return null;
+}
+
+function AutopilotTab() {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["autopilot"],
+    queryFn: () => api<any>("/api/autopilot"),
+    refetchInterval: 15000,
+  });
+  const [form, setForm] = useState<any>(null);
+  useEffect(() => {
+    if (data?.settings && !form) setForm(data.settings);
+  }, [data]);
+
+  const save = async (patch: any) => {
+    try {
+      const next = await api("/api/autopilot", { method: "POST", json: patch });
+      setForm(next.settings);
+      qc.setQueryData(["autopilot"], next);
+      toast.success("Saved");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+
+  if (!data || !form)
+    return <div className="p-10 animate-pulse font-black text-primary">Loading autopilot...</div>;
+  const running = data.settings.enabled === "1";
+
+  return (
+    <div className="max-w-3xl space-y-8">
+      <div className="flex justify-between items-center">
+        <div>
+          <h2 className="text-3xl font-black">Autopilot</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1">
+            Makes new songs, renders them, sends each one to Telegram for your approval, uploads
+            approved videos to the next slot.
+          </p>
+        </div>
+        <button
+          onClick={() => save({ enabled: !running })}
+          className={`px-8 py-4 rounded-2xl font-black text-white shadow-xl ${running ? "bg-orange-500" : "bg-green-600"}`}
+        >
+          {running ? "Pause" : "Start"}
+        </button>
+      </div>
+
+      {!data.telegram && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-sm font-bold text-red-700">
+          Telegram is not set up. Without it nobody can approve videos: set TELEGRAM_BOT_TOKEN and
+          TELEGRAM_CHAT_ID.
+        </div>
+      )}
+
+      <pre className="bg-slate-900 text-green-400 rounded-2xl p-6 text-xs whitespace-pre-wrap">
+        {data.status_text}
+      </pre>
+
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-5">
+        <label className="block space-y-1">
+          <span className="text-xs font-black uppercase text-muted-foreground">
+            Publish slots (IST)
+          </span>
+          <input
+            value={form.slots}
+            onChange={(e) => setForm({ ...form, slots: e.target.value })}
+            className="w-full px-5 py-3 rounded-2xl bg-muted border-none font-bold"
+            placeholder="Mon 18:00, Wed 18:00, Fri 18:00"
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block space-y-1">
+            <span className="text-xs font-black uppercase text-muted-foreground">
+              Videos in flight (max)
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={form.buffer}
+              onChange={(e) => setForm({ ...form, buffer: e.target.value })}
+              className="w-full px-5 py-3 rounded-2xl bg-muted border-none font-bold"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-black uppercase text-muted-foreground">
+              New renders per day (max)
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={form.max_per_day}
+              onChange={(e) => setForm({ ...form, max_per_day: e.target.value })}
+              className="w-full px-5 py-3 rounded-2xl bg-muted border-none font-bold"
+            />
+          </label>
+        </div>
+        <label className="block space-y-1">
+          <span className="text-xs font-black uppercase text-muted-foreground">
+            Channel theme (topic ideas)
+          </span>
+          <textarea
+            value={form.theme}
+            onChange={(e) => setForm({ ...form, theme: e.target.value })}
+            className="w-full h-24 px-5 py-3 rounded-2xl bg-muted border-none font-medium text-sm resize-none"
+          />
+        </label>
+        <button
+          onClick={() =>
+            save({
+              slots: form.slots,
+              buffer: String(form.buffer),
+              max_per_day: String(form.max_per_day),
+              theme: form.theme,
+            })
+          }
+          className="bg-primary text-white px-8 py-3 rounded-2xl font-black"
+        >
+          Save settings
+        </button>
+      </div>
+
+      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
+        <h3 className="text-xl font-black mb-4">Next free slots</h3>
+        <ul className="space-y-2 text-sm font-bold">
+          {data.next_slots.map((s: string) => (
+            <li key={s}>
+              {new Date(s).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}{" "}
+              IST
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs font-bold text-muted-foreground mt-4">
+          Telegram commands: /status /slots /pause /resume /topic &lt;idea&gt;
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function PremiumHubTab() {

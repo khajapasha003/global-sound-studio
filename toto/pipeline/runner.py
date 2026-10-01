@@ -163,11 +163,9 @@ def render(video_id: int, progress: Progress) -> dict:
     db.update_video(video_id, video_path=media_path(final), thumb_path=media_path(thumb), error="")
     db.set_stage(video_id, "assembled")
 
-    # ---------- 8. REVIEW ----------
-    _send_preview(final, thumb, f"🎬 {p['title']} [{LANGUAGES[lang]['name']}] is ready. "
-                                f"Review and approve it in the dashboard.")
+    # ---------- 8. REVIEW (app/run_job.py sends it to Telegram) ----------
     db.set_stage(video_id, "awaiting_approval")
-    progress(100, "Rendered. Waiting for your approval in the dashboard.")
+    progress(100, "Rendered. Waiting for your approval in Telegram or the dashboard.")
     return {"video_path": media_path(final), "thumb_path": media_path(thumb),
             "shorts": len(shorts)}
 
@@ -187,22 +185,6 @@ def _lyria_song(p: dict, job: Path, lang: str, progress: Progress) -> Path:
               f"Sing these exact lyrics, in this order, with the section tags as structure:\n\n"
               f"{p['lyrics']}")
     return gemini.song(prompt, job / "song.mp3")
-
-
-def _send_preview(final: Path, thumb: Path, caption: str):
-    """Best effort: thumbnail + caption to Telegram. Approval itself happens in the dashboard."""
-    from app import notify
-    token, chat = notify.telegram_config()
-    if not token or not chat:
-        return
-    try:
-        import requests
-        with thumb.open("rb") as f:
-            requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",
-                          data={"chat_id": chat, "caption": caption}, files={"photo": f},
-                          timeout=60)
-    except Exception as e:
-        print(f"preview not sent: {e}")
 
 
 def publish(video_id: int, progress: Progress) -> dict:
@@ -247,8 +229,7 @@ def publish(video_id: int, progress: Progress) -> dict:
                       (sid, at.isoformat(), sh["id"]))
 
     db.set_stage(video_id, "scheduled")
-    db.log(f"Video {video_id} uploaded as {yt_id}, scheduled {when.isoformat()}. "
-           "Set 'Altered content = Yes' in YouTube Studio (not available in the API).",
-           level="warn", stage="scheduled", lang=v["lang"], song_id=v["song_id"])
-    progress(100, f"Uploaded: https://youtu.be/{yt_id}. Now set 'Altered content = Yes' in YouTube Studio.")
+    db.log(f"Video {video_id} uploaded as {yt_id}, scheduled {when.isoformat()}.",
+           stage="scheduled", lang=v["lang"], song_id=v["song_id"])
+    progress(100, f"Uploaded: https://youtu.be/{yt_id}, live {when.isoformat()}.")
     return {"youtube_id": yt_id, "shorts": len(shorts)}

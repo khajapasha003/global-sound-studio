@@ -190,6 +190,9 @@ MIN_SPEED = 0.55           # slowest we stretch a clip
 MAX_SPEED = 1.25           # fastest we compress
 HERO_REPEAT_MAX = 3        # chorus clip reused at most 3x
 
+# Declare AI-generated content on upload (YouTube "Altered or synthetic content").
+AI_DISCLOSURE = os.getenv("AI_DISCLOSURE", "1") != "0"
+
 UPLOAD_DEFAULTS = {
     "categoryId": "27",          # Education
     "madeForKids": True,

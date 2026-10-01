@@ -38,10 +38,11 @@ SUITES = [
     ("auth",     "test_11_auth",    "Auth - login/logout/2FA",   False),
     ("authz",    "test_12_authz",   "Authorization - roles",     False),
     ("providers","test_13_providers","Providers - Gemini + Ken Burns", False),
+    ("autopilot","test_14_autopilot","Autopilot + Telegram gateway",   False),
 ]
 
 # The offline suites, i.e. everything that must be green before any deploy.
-UNIT = {"setup", "timing", "render", "dashboard", "multilang", "auth", "authz", "providers"}
+UNIT = {"setup", "timing", "render", "dashboard", "multilang", "auth", "authz", "providers", "autopilot"}
 
 
 def report(title, results):

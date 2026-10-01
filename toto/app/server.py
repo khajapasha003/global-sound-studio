@@ -60,6 +60,13 @@ async def _startup():
     jobs.reap_stale()
     from app import sync_engine
     asyncio.create_task(sync_engine.sync_worker())
+    # Autopilot (keeps videos coming) and the Telegram bot (your approvals).
+    # Autopilot does nothing until it is resumed (/resume in Telegram).
+    from app import autopilot, telegram_bot
+    asyncio.create_task(autopilot.run_forever())
+    # daemon thread: a blocking long-poll must never hold up a service restart
+    import threading
+    threading.Thread(target=telegram_bot.run_forever, name="telegram", daemon=True).start()
     if auth.is_prod() or os.getenv("ENABLE_MONITOR") == "1":
         from app import health_monitor
         asyncio.create_task(health_monitor.run_health_checks())
@@ -862,6 +869,40 @@ def record_retention(body: RetentionBody, admin: dict = Depends(require_admin)):
                   (body.video_id, "youtube", body.retention_30s, db.now()))
     db.audit(admin["email"], "retention_recorded", f"video {body.video_id}: {body.retention_30s}%")
     return {"ok": True}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+#  Autopilot
+# ════════════════════════════════════════════════════════════════════════════
+
+@app.get("/api/autopilot")
+def autopilot_status(user: dict = Depends(require_user)):
+    from app import autopilot, telegram_bot
+    lang = autopilot.setting("lang")
+    return {
+        "settings": autopilot.settings(),
+        "telegram": telegram_bot.configured(),
+        "in_flight": autopilot.in_flight(lang),
+        "renders_today": autopilot.renders_today(),
+        "next_slots": [t.isoformat() for t in autopilot.free_slots(5)],
+        "status_text": autopilot.status_text(),
+    }
+
+
+@app.post("/api/autopilot")
+def autopilot_update(body: dict, admin: dict = Depends(require_admin)):
+    from app import autopilot
+    changed = []
+    for k, v in body.items():
+        if k in autopilot.DEFAULTS and isinstance(v, (str, int, bool)):
+            value = ("1" if v else "0") if isinstance(v, bool) else str(v)
+            try:
+                autopilot.set_setting(k, value)
+            except (KeyError, ValueError) as e:
+                raise HTTPException(400, str(e))
+            changed.append(k)
+    db.audit(admin["email"], "autopilot_changed", ", ".join(changed))
+    return autopilot_status(admin)
 
 
 # ════════════════════════════════════════════════════════════════════════════
