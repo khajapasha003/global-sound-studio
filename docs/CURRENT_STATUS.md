@@ -43,10 +43,13 @@ Those tabs will show errors or stay empty:
 ```
 
 ### P3 — Frontend and backend hosting don't line up
-- The frontend build targets Cloudflare Workers (Lovable hosting), not a Lightsail server.
+- The default frontend build targets Cloudflare Workers (Lovable hosting).
+  Building with `NITRO_PRESET=node-server` instead produces a Node server that
+  runs on Lightsail. Tested: the home page and `/dashboard` both return 200.
 - `nginx-toto.conf` sends **all** traffic (`location /`) to the Python backend,
   which has no web pages. With that config, `totomimi.com` would return 404.
-- `dashboard.tsx` line 40 assumes the API is on the same domain as the website.
+  It needs `/api/` → FastAPI and everything else → the Node frontend.
+- No systemd service exists yet for the frontend.
 
 ### P4 — Database bug and unit tests
 - `tests/run_all.py --unit`: 3 passed, 8 failed, 3 skipped.
@@ -61,21 +64,23 @@ Those tabs will show errors or stay empty:
 
 ---
 
-## 3. How the application goes live (recommended architecture)
+## 3. How the application goes live (everything on Lightsail, no Lovable hosting)
 
 ```
-                 ┌────────────────────────────┐
-  totomimi.com ─▶│ Lovable hosting (frontend) │  website + dashboard UI
-                 └─────────────┬──────────────┘
-                               │ HTTPS calls
-                               ▼
-api.totomimi.com ─▶ AWS Lightsail (Ubuntu 24.04)
-                     nginx (SSL) → FastAPI :8000 → SQLite + pipeline + uploads
+totomimi.com ─▶ AWS Lightsail (Ubuntu 24.04, Mumbai)
+                 nginx (SSL, certbot)
+                   ├── /api/*  → FastAPI :8000 → SQLite + pipeline + YouTube upload
+                   └── /*      → Node frontend :3000 (website + dashboard)
 ```
 
-Why the split: the frontend is already built for Lovable hosting (one click to
-publish, free SSL, no server to maintain). The Python backend needs a real
-machine for video rendering, API keys and the database. That is Lightsail's job.
+The dashboard already calls the API on the same domain
+(`dashboard.tsx` line 40), so this layout needs no frontend code change.
+
+Still external (not hosting, just services the code calls):
+- **Supabase:** website signup/login. The project was created through Lovable Cloud.
+- **Google sign-in:** goes through Lovable's auth helper (`src/integrations/lovable`).
+- To be fully independent later, move the Supabase project to your own
+  Supabase account, or switch the website login to the FastAPI login.
 
 ### Step-by-step
 
@@ -83,9 +88,9 @@ machine for video rendering, API keys and the database. That is Lightsail's job.
 1. Wire `app/auth.py` into `server.py` and remove the fake login (P1).
 2. Fix the SQLite list bug and get the unit tests green (P4).
 3. Add the missing endpoints and mount `health_api` (P2).
-4. Make the dashboard read the API address from `VITE_API_URL`
-   (`https://api.totomimi.com`) and lock CORS to `https://totomimi.com` (P3).
-5. Rewrite `nginx-toto.conf` for `api.totomimi.com` only (P3).
+4. Add a `build:server` script (`NITRO_PRESET=node-server`), a `toto-web.service`
+   systemd unit, and rewrite `nginx-toto.conf` (`/api/` → 8000, `/` → 3000) (P3).
+5. Update `full_deploy.sh` to build and start the frontend too.
 6. Untrack `toto.db` and archive the one-off scripts (P5).
 
 **B. Lightsail (you do this in the AWS console)**
@@ -96,9 +101,9 @@ machine for video rendering, API keys and the database. That is Lightsail's job.
 4. Set an AWS **billing alarm** at your monthly limit.
 
 **C. GoDaddy DNS**
-1. Add an `A` record: `api` → *Lightsail static IP*.
-2. Point `totomimi.com` / `www` to Lovable:
-   Lovable → Project → Settings → Domains → Connect domain, then add the records it shows you.
+1. `A` record: `@` → *Lightsail static IP*.
+2. `CNAME` record: `www` → `totomimi.com`.
+3. Wait 10–30 minutes, then check with `ping totomimi.com`.
 
 **D. Server setup (SSH from the Lightsail browser terminal)**
 ```bash
@@ -106,13 +111,13 @@ sudo mkdir -p /srv/toto && sudo chown ubuntu /srv/toto && cd /srv/toto
 git clone https://github.com/khajapasha003/global-sound-studio.git app   # use a GitHub token, not your password
 cd app
 cp toto/deploy/toto.env.example toto.env && nano toto.env    # paste NEW (rotated) API keys
-sudo ./toto/deploy/full_deploy.sh
+sudo ./toto/deploy/full_deploy.sh                            # after step A5 this also builds the frontend
 cd toto && source ../.venv/bin/activate && python -m app.auth create-admin you@example.com
 ```
 
 **E. Verify (go-live checklist)**
 - [ ] `https://totomimi.com` loads the website with a valid lock icon
-- [ ] `https://api.totomimi.com/api/health/live` returns OK
+- [ ] `https://totomimi.com/api/health/live` returns OK
 - [ ] Dashboard login works with the admin you created; a wrong password is rejected
 - [ ] After logout, the old session is rejected
 - [ ] Any `/api/*` call without login returns 401
