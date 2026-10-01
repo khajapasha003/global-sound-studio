@@ -23,7 +23,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from config import OUTPUT, CONTACT_EMAIL, LANGUAGES
+from config import OUTPUT, CONTACT_EMAIL, LANGUAGES, resolved_provider
 from app import db
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -101,6 +101,8 @@ def render(video_id: int, progress: Progress) -> dict:
 
     # ---------- 2. SONG (Suno has no public API) ----------
     song = song_file(job)
+    if song is None and resolved_provider("song") == "lyria":
+        song = _lyria_song(p, job, lang, progress)
     if song is None:
         db.set_stage(video_id, "song_pending")
         raise NeedsInput("Song missing. Copy the lyrics and style into Suno, then upload "
@@ -120,13 +122,17 @@ def render(video_id: int, progress: Progress) -> dict:
 
     # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
     from pipeline import images
-    progress(20, f"Generating {len(p['scenes'])} scene images")
+    progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
     imgs = images.generate_all(p["scenes"], job / "images")
     db.set_stage(video_id, "images_done")
 
     # ---------- 5. CLIPS (Kling, skips clips already on disk) ----------
-    from pipeline import video as video_step
-    progress(45, "Animating clips")
+    if resolved_provider("video") == "kling":
+        from pipeline import video as video_step
+        progress(45, "Animating clips (Kling)")
+    else:
+        from pipeline import kenburns as video_step
+        progress(45, "Animating clips (camera moves on the server)")
     clips = video_step.animate_all(p["scenes"], imgs, job / "clips")
     db.set_stage(video_id, "clips_done")
 
@@ -164,6 +170,23 @@ def render(video_id: int, progress: Progress) -> dict:
     progress(100, "Rendered. Waiting for your approval in the dashboard.")
     return {"video_path": media_path(final), "thumb_path": media_path(thumb),
             "shorts": len(shorts)}
+
+
+# Lyria pronounces these well; others (Telugu, Tamil) come out accented, so
+# the operator should listen before approving.
+LYRIA_STRONG_LANGS = {"en", "hi"}
+
+
+def _lyria_song(p: dict, job: Path, lang: str, progress: Progress) -> Path:
+    from pipeline import gemini
+    progress(6, "Generating the song with Lyria")
+    if lang not in LYRIA_STRONG_LANGS:
+        print(f"   [WARN] Lyria is not tuned for {LANGUAGES[lang]['name']} vocals; "
+              "listen carefully, or upload a Suno song instead.")
+    prompt = (f"A children's song for 3-5 year olds. Style: {p['suno_style']}. "
+              f"Sing these exact lyrics, in this order, with the section tags as structure:\n\n"
+              f"{p['lyrics']}")
+    return gemini.song(prompt, job / "song.mp3")
 
 
 def _send_preview(final: Path, thumb: Path, caption: str):

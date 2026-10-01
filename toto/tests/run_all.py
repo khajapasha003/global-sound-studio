@@ -37,10 +37,11 @@ SUITES = [
     ("multilang","test_10_multilang","Multi-language pipeline",   False),
     ("auth",     "test_11_auth",    "Auth - login/logout/2FA",   False),
     ("authz",    "test_12_authz",   "Authorization - roles",     False),
+    ("providers","test_13_providers","Providers - Gemini + Ken Burns", False),
 ]
 
 # The offline suites, i.e. everything that must be green before any deploy.
-UNIT = {"setup", "timing", "render", "dashboard", "multilang", "auth", "authz"}
+UNIT = {"setup", "timing", "render", "dashboard", "multilang", "auth", "authz", "providers"}
 
 
 def report(title, results):

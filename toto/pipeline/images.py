@@ -212,6 +212,49 @@ def _build_prompt(scene: dict) -> str:
 
 def generate_all(scenes: list, out_dir: Path,
                  reference: Path | None = None) -> dict:
+    """Scene images from the configured provider (config.IMAGE_PROVIDER)."""
+    from config import resolved_provider
+    if resolved_provider("image") == "gemini":
+        return generate_all_gemini(scenes, out_dir, reference)
+    return generate_all_leonardo(scenes, out_dir, reference)
+
+
+def generate_all_gemini(scenes: list, out_dir: Path,
+                        reference: Path | None = None) -> dict:
+    """
+    Gemini image model. Character consistency comes from sending reference
+    images with every request: the master character sheet plus the first
+    finished scene (already in show style). Cached per scene like Leonardo.
+    """
+    from pipeline import gemini
+    out_dir.mkdir(parents=True, exist_ok=True)
+    reference = Path(reference or CHARACTER_REF)
+    if not reference.exists():
+        print(f"   [WARN] No character reference at {reference} - expect drift.")
+    results, anchor = {}, None
+    for scene in scenes:
+        sid = scene["id"]
+        dest = out_dir / f"scene_{sid:02d}.jpg"
+        if not dest.exists():
+            refs = [reference] + ([anchor] if anchor else [])
+            prompt = (
+                "Draw a new 16:9 frame for a children's cartoon. Keep Toto and Mimi exactly "
+                "as in the reference image(s): same faces, colours and outfits.\n"
+                f"Scene: {_build_prompt(scene)}.\n"
+                f"Avoid: {IMAGE_NEGATIVE}."
+            )
+            print(f"   Scene {sid}: {scene['title']!r} - Gemini image...")
+            gemini.image(prompt, refs, dest)
+            print(f"   Scene {sid}: ✓ saved {dest.name}")
+        else:
+            print(f"   Scene {sid}: cached {dest.name}")
+        results[sid] = dest
+        anchor = anchor or dest
+    return results
+
+
+def generate_all_leonardo(scenes: list, out_dir: Path,
+                          reference: Path | None = None) -> dict:
     """
     Generate images for all scenes, holding the characters consistent.
 

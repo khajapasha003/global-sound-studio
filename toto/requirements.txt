@@ -1,5 +1,6 @@
 # ── Core AI & API clients ──────────────────────────────────────────────────
-anthropic>=0.28.0          # Claude LLM (lyrics, scene plan generation)
+google-genai>=1.30.0       # Gemini: lyrics plan, scene images, Lyria songs (pipeline/gemini.py)
+anthropic>=0.28.0          # Claude LLM - optional alternative for the lyrics plan
 python-dotenv>=1.0.0       # .env secret loading (config.py)
 requests>=2.31.0           # HTTP calls to Leonardo / Kling APIs
 

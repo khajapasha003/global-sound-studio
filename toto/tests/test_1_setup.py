@@ -12,14 +12,33 @@ import importlib
 import os
 from pathlib import Path
 
-REQUIRED_KEYS = {
-    "ANTHROPIC_API_KEY":  "Claude - lyrics + scene plan (step 1)",
-    "LEONARDO_API_KEY":   "Leonardo - scene images (step 4)",
-    "KLING_ACCESS_KEY":   "Kling - image-to-video (step 5)",
-    "KLING_SECRET_KEY":   "Kling - image-to-video (step 5)",
-    "TELEGRAM_BOT_TOKEN": "Telegram - approval gate (step 8)",
-    "TELEGRAM_CHAT_ID":   "Telegram - approval gate (step 8)",
+# Keys each provider needs; only the providers actually selected are required
+# (see config.resolved_provider - one Gemini key can cover plan + images).
+PROVIDER_KEYS = {
+    "gemini":   {"GEMINI_API_KEY": "Gemini - lyrics plan / scene images"},
+    "claude":   {"ANTHROPIC_API_KEY": "Claude - lyrics + scene plan (step 1)"},
+    "leonardo": {"LEONARDO_API_KEY": "Leonardo - scene images (step 4)"},
+    "kling":    {"KLING_ACCESS_KEY": "Kling - image-to-video (step 5)",
+                 "KLING_SECRET_KEY": "Kling - image-to-video (step 5)"},
+    "lyria":    {"GEMINI_API_KEY": "Lyria - automatic song"},
 }
+BASE_KEYS = {
+    "TELEGRAM_BOT_TOKEN": "Telegram - alerts, reset codes, previews",
+    "TELEGRAM_CHAT_ID":   "Telegram - alerts, reset codes, previews",
+}
+
+
+def required_keys() -> dict:
+    import importlib
+    import config
+    importlib.reload(config)      # pick up keys loaded from the env file
+    keys = dict(BASE_KEYS)
+    for step in ("llm", "image", "video", "song"):
+        keys.update(PROVIDER_KEYS.get(config.resolved_provider(step), {}))
+    return keys
+
+
+REQUIRED_KEYS = BASE_KEYS
 
 OPTIONAL_KEYS = {
     "SUNO_API_KEY": "optional third-party Suno wrapper (song step is manual)",
@@ -61,6 +80,7 @@ def check_env_file():
 def check_required_keys():
     from dotenv import load_dotenv
     load_dotenv(_env_path())
+    REQUIRED_KEYS = required_keys()
     missing, placeholder, good = [], [], []
     for key, purpose in REQUIRED_KEYS.items():
         v = os.getenv(key)
@@ -80,7 +100,8 @@ def check_required_keys():
         return bad(
             "1.2  required API keys",
             " | ".join(parts) + f"  ({len(good)}/{len(REQUIRED_KEYS)} usable)",
-            "Fill these in .env. Each one blocks the pipeline step listed in README.",
+            "Fill these in toto.env. Cheapest: one GEMINI_API_KEY covers the plan and "
+            "the images (aistudio.google.com); clips are free (Ken Burns).",
         )
     return ok("1.2  required API keys", f"all {len(REQUIRED_KEYS)} present")
 

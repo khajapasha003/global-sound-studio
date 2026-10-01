@@ -1620,7 +1620,7 @@ function AdminSettingsTab() {
             >
               <span className="font-mono text-sm font-bold">{s.name}</span>
               <span
-                className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === "configured" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"}`}
+                className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === "configured" ? "bg-green-100 text-green-600" : s.status === "not used" ? "bg-muted text-muted-foreground" : "bg-red-100 text-red-600"}`}
               >
                 {s.status}
               </span>
@@ -1716,7 +1716,8 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
             </div>
           ))}
           <p className="text-[11px] font-bold text-muted-foreground">
-            Make the token on your PC: <code>python toto/scripts/youtube_authorise.py te client_secret.json</code>{" "}
+            Make the token on your PC:{" "}
+            <code>python toto/scripts/youtube_authorise.py te client_secret.json</code>{" "}
             (docs/GO_LIVE_TELUGU.md), then upload the file here.
           </p>
         </div>

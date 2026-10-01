@@ -8,8 +8,8 @@ Returns a plan dict with keys:
   lyrics, suno_style, scenes
 """
 import json, re, sys
-import anthropic
 from config import (ANTHROPIC_API_KEY, CLAUDE_MODEL, DEFAULT_LANG,
+                    GEMINI_TEXT_MODEL, resolved_provider,
                     TOTO, MIMI, STYLE_SUFFIX, SUNO_STYLE, lang as lang_cfg)
 
 _CLIENT = None
@@ -18,7 +18,8 @@ def _client():
     global _CLIENT
     if _CLIENT is None:
         if not ANTHROPIC_API_KEY:
-            sys.exit("ERROR: ANTHROPIC_API_KEY not set in .env")
+            sys.exit("ERROR: no lyrics provider: set GEMINI_API_KEY (or ANTHROPIC_API_KEY) in toto.env")
+        import anthropic
         _CLIENT = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
     return _CLIENT
 
@@ -71,14 +72,14 @@ Return JSON with exactly these keys:
   "description":   "YouTube description (2-3 paragraphs, keywords, timestamps placeholder)",
   "tags":          ["tag1", "tag2", ...],
   "lyrics":        "Full song lyrics with section labels [Verse 1], [Chorus], etc.",
-  "suno_style":    "One-line style prompt for Suno (instruments + mood + BPM)",
+  "suno_style":    "One-line music style prompt (instruments + mood + BPM)",
   "scenes": [
     {{
       "id":     1,
       "role":   "intro|verse|chorus_hero|bridge|outro",
       "title":  "Short scene title",
-      "prompt": "Detailed Leonardo image prompt (include both characters, environment, action)",
-      "motion": "Short Kling motion prompt (camera move + character action)",
+      "prompt": "Detailed image prompt (include both characters, environment, action)",
+      "motion": "Short camera motion (e.g. slow zoom in, pan left) + character action",
       "lyric":  "The lyric line(s) sung during this scene"
     }}
   ]
@@ -86,23 +87,8 @@ Return JSON with exactly these keys:
 """
 
 
-def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
-    """
-    Call Claude and return the plan dict for ONE language.
-
-    Each language is a separate channel with its own song, so this is called
-    once per language. The scene prompts come back in English on purpose -
-    Leonardo and Kling only read English - while the lyrics are in the target
-    language.
-    """
-    cfg = lang_cfg(lang)
-    prompt = _PROMPT_TMPL.format(
-        topic=topic, n_scenes=n_scenes,
-        lang_name=cfg["name"], lang_native=cfg["native"],
-        lyric_rule=cfg["lyric_rule"],
-    )
+def _claude(prompt: str, lang: str, cfg: dict) -> str:
     print(f"   Calling Claude ({CLAUDE_MODEL}) for {cfg['name']}...")
-
     # max_tokens covers thinking + the JSON reply, so leave generous headroom:
     # a tight cap truncates the scene plan mid-object and json.loads() fails.
     msg = _client().messages.create(
@@ -111,17 +97,38 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
         system=_system(lang),
         messages=[{"role": "user", "content": prompt}],
     )
-
     if msg.stop_reason == "refusal":
         raise RuntimeError("Claude declined this topic - try rewording it.")
     if msg.stop_reason == "max_tokens":
         raise RuntimeError("Reply hit max_tokens and the JSON is truncated. "
                            "Lower --scenes or raise max_tokens.")
-
     # content can hold thinking blocks before the text block - never index [0]
-    raw = next((b.text for b in msg.content if b.type == "text"), "").strip()
+    return next((b.text for b in msg.content if b.type == "text"), "").strip()
 
-    # Strip markdown fences if Claude wraps in ```json
+
+def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
+    """
+    Call the lyrics model (Gemini or Claude) and return the plan for ONE language.
+
+    Each language is a separate channel with its own song, so this is called
+    once per language. The scene prompts come back in English on purpose -
+    image and motion models only read English - while the lyrics are in the target
+    language.
+    """
+    cfg = lang_cfg(lang)
+    prompt = _PROMPT_TMPL.format(
+        topic=topic, n_scenes=n_scenes,
+        lang_name=cfg["name"], lang_native=cfg["native"],
+        lyric_rule=cfg["lyric_rule"],
+    )
+    if resolved_provider("llm") == "gemini":
+        from pipeline import gemini
+        print(f"   Calling Gemini ({GEMINI_TEXT_MODEL}) for {cfg['name']}...")
+        raw = gemini.plan_json(_system(lang), prompt).strip()
+    else:
+        raw = _claude(prompt, lang, cfg)
+
+    # Strip markdown fences if the model wraps the JSON in ```json
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
     raw = re.sub(r"\s*```$", "", raw)
 
@@ -143,7 +150,7 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
                 "lyrics", "suno_style", "scenes"}
     missing = required - plan.keys()
     if missing:
-        raise ValueError(f"Claude response missing keys: {missing}")
+        raise ValueError(f"Plan is missing keys: {missing}")
 
     if not any(s.get("role") == "chorus_hero" for s in plan["scenes"]):
         print("   [WARN] No chorus_hero scene found – promoting first chorus scene.")

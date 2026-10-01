@@ -83,7 +83,7 @@ def build(slots: list, clips: dict, song_path: Path,
         remove_temp=True,
         fps=24,
         preset="fast",
-        logger="bar",
+        logger=None,   # progress is reported by the job runner, not a tqdm bar
     )
 
     # release memory
@@ -106,7 +106,12 @@ def make_short(final: Path, start: float, duration: float, out_path: Path) -> Pa
         print(f"   Cached short: {out_path.name}")
         return out_path
 
-    clip = VideoFileClip(str(final)).subclipped(start, start + duration)
+    src = VideoFileClip(str(final))
+    # A chorus near the end (or a short song) must not ask for footage past the
+    # end: slide the window back so the short is still `duration` long.
+    duration = min(duration, src.duration)
+    start = max(0.0, min(start, src.duration - duration))
+    clip = src.subclipped(start, start + duration)
 
     # Crop to 9:16 (1080×1920 target) — centre crop
     w, h = clip.size
@@ -123,7 +128,7 @@ def make_short(final: Path, start: float, duration: float, out_path: Path) -> Pa
         audio_codec="aac",
         fps=24,
         preset="fast",
-        logger="bar",
+        logger=None,   # progress is reported by the job runner, not a tqdm bar
     )
     clip.close()
     return out_path

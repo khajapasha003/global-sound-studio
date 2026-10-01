@@ -26,6 +26,51 @@ TELEGRAM_CHAT_ID  = os.getenv("TELEGRAM_CHAT_ID")
 YT_CLIENT_SECRET  = ROOT / "client_secret.json"
 YT_TOKEN          = ROOT / "token.json"        # legacy single-channel token
 
+# Google Gemini API (aistudio.google.com -> Get API key). One key covers the
+# lyrics plan, the scene images and (optionally) the song. Note: a Google AI
+# Pro *app* subscription does not pay for API calls - the API key has its own
+# free tier and its own billing.
+GEMINI_API_KEY    = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+
+# ---------- PROVIDERS (cheapest durable default first) ----------
+# Each step picks a provider. "auto" = the cheapest one whose key is present.
+#   LLM_PROVIDER    gemini | claude          lyrics + scene plan
+#   IMAGE_PROVIDER  gemini | leonardo        scene images
+#   VIDEO_PROVIDER  kenburns | kling         kenburns = free, runs on the server
+#   SONG_PROVIDER   manual | lyria           manual = upload your Suno song
+def _provider(env: str, default: str, choices: tuple) -> str:
+    v = (os.getenv(env) or default).strip().lower()
+    return v if v in choices else default
+
+LLM_PROVIDER   = _provider("LLM_PROVIDER", "auto", ("auto", "gemini", "claude"))
+IMAGE_PROVIDER = _provider("IMAGE_PROVIDER", "auto", ("auto", "gemini", "leonardo"))
+VIDEO_PROVIDER = _provider("VIDEO_PROVIDER", "kenburns", ("kenburns", "kling"))
+SONG_PROVIDER  = _provider("SONG_PROVIDER", "manual", ("manual", "lyria"))
+
+# Model ids live here (and can be overridden in toto.env) because Google
+# retires model ids on a schedule; "gemini-flash-latest" is Google's moving
+# alias, so the text step survives retirements without a code change.
+GEMINI_TEXT_MODEL  = os.getenv("GEMINI_TEXT_MODEL", "gemini-flash-latest")
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
+LYRIA_MODEL        = os.getenv("LYRIA_MODEL", "lyria-3.5")
+
+
+def resolved_provider(step: str) -> str:
+    """The provider a step will actually use, given the keys present."""
+    if step == "llm":
+        if LLM_PROVIDER != "auto":
+            return LLM_PROVIDER
+        return "gemini" if GEMINI_API_KEY else "claude"
+    if step == "image":
+        if IMAGE_PROVIDER != "auto":
+            return IMAGE_PROVIDER
+        return "gemini" if GEMINI_API_KEY else "leonardo"
+    if step == "video":
+        return VIDEO_PROVIDER
+    if step == "song":
+        return SONG_PROVIDER
+    raise KeyError(step)
+
 # Instagram Graph API (Business/Creator account linked to a Facebook Page)
 IG_APP_ID         = os.getenv("IG_APP_ID")
 IG_APP_SECRET     = os.getenv("IG_APP_SECRET")

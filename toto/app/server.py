@@ -344,12 +344,15 @@ def set_admin_config(body: dict, admin: dict = Depends(require_admin)):
     return {"ok": True, "changed": changed}
 
 
-SECRET_ENV = ("ANTHROPIC_API_KEY", "LEONARDO_API_KEY", "KLING_ACCESS_KEY", "KLING_SECRET_KEY",
-              "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "AUTH_LOG_SECRET")
+SECRET_ENV = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "LEONARDO_API_KEY", "KLING_ACCESS_KEY",
+              "KLING_SECRET_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "AUTH_LOG_SECRET")
+# only one key per step is needed; these are optional when Gemini covers the step
+OPTIONAL_SECRETS = {"ANTHROPIC_API_KEY", "LEONARDO_API_KEY", "KLING_ACCESS_KEY", "KLING_SECRET_KEY"}
 
 
 def _secrets_status() -> list[dict]:
-    rows = [{"name": k, "status": "configured" if os.getenv(k) else "missing"} for k in SECRET_ENV]
+    rows = [{"name": k, "status": "configured" if os.getenv(k)
+             else ("not used" if k in OPTIONAL_SECRETS else "missing")} for k in SECRET_ENV]
     rows.append({"name": "YOUTUBE_CLIENT_SECRET (client_secret.json)",
                  "status": "configured" if YT_CLIENT_SECRET.exists() else "missing"})
     return rows
@@ -365,10 +368,32 @@ def _youtube_status() -> dict:
     return {lg: token_path_for(lg).exists() for lg in LANGUAGES}
 
 
+def _providers() -> dict:
+    """Which service each production step uses, and whether its key is present."""
+    import config
+    has = {
+        "gemini": bool(config.GEMINI_API_KEY),
+        "claude": bool(os.getenv("ANTHROPIC_API_KEY")),
+        "leonardo": bool(os.getenv("LEONARDO_API_KEY")),
+        "kling": bool(os.getenv("KLING_ACCESS_KEY") and os.getenv("KLING_SECRET_KEY")),
+        "kenburns": shutil.which("ffmpeg") is not None,
+        "manual": True,
+        "lyria": bool(config.GEMINI_API_KEY),
+    }
+    out = {}
+    for step in ("llm", "image", "video", "song"):
+        name = config.resolved_provider(step)
+        out[step] = {"provider": name, "ready": has.get(name, False)}
+    return out
+
+
 @app.get("/api/health")
 def health(user: dict = Depends(require_user)):
+    providers = _providers()
     return {
+        "providers": providers,
         "services": {
+            "gemini": providers["llm"]["provider"] == "gemini" and providers["llm"]["ready"],
             "anthropic": bool(os.getenv("ANTHROPIC_API_KEY")),
             "leonardo": bool(os.getenv("LEONARDO_API_KEY")),
             "kling": bool(os.getenv("KLING_ACCESS_KEY") and os.getenv("KLING_SECRET_KEY")),
@@ -400,8 +425,11 @@ def smoke_test(admin: dict = Depends(require_admin)):
     free_gb = shutil.disk_usage(str(OUTPUT)).free / 1e9
     svc["disk"] = {"ok": free_gb > 5, "detail": f"{free_gb:.1f} GB free"}
     svc["ffmpeg"] = {"ok": shutil.which("ffmpeg") is not None}
+    for step, pinfo in _providers().items():
+        svc[f"{step} ({pinfo['provider']})"] = {"ok": pinfo["ready"]}
     for s in _secrets_status():
-        svc[s["name"].split(" ")[0].lower()] = {"ok": s["status"] == "configured"}
+        if s["name"] in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "AUTH_LOG_SECRET"):
+            svc[s["name"].lower()] = {"ok": s["status"] == "configured"}
     yt = _youtube_status()
     svc["youtube_te"] = {"ok": yt.get("te", False)}
     ok = all(v["ok"] for v in svc.values())

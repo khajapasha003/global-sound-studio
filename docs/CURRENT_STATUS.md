@@ -20,7 +20,7 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
 
 ## Verified in this session
 
-- **Backend tests:** `toto/tests/run_all.py --unit` gives 47 passed. The 3 failures are pre-flight checks for real API keys and `client_secret.json`, which only exist on your server.
+- **Backend tests:** `toto/tests/run_all.py --unit` gives 54 passed (47 before the provider suite was added). The 3 failures are pre-flight checks for real API keys and `client_secret.json`, which only exist on your server.
   - auth: 12/12
   - authorization: 7/7, including a sweep of the whole route table
   - dashboard API: 8/8, including a check that every API path the React dashboard calls exists on the server
@@ -61,6 +61,21 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
 - **Cleanup**
   - The ~40 one-off "fix" scripts and the outdated deploy docs (which claimed a verified deployment at an IP that was never set up) are in `archive/`.
   - `toto.db` is no longer tracked.
+
+## Low-cost AI stack (2026-10-01, second pass)
+
+| Step | Default | Cost | Optional paid switch (toto.env) |
+|---|---|---|---|
+| Lyrics + plan | Gemini `gemini-flash-latest` (moving alias, survives retirements) | free quota | `LLM_PROVIDER=claude` |
+| Scene images | Gemini `gemini-3.1-flash-image`, character sheet + scene 1 sent as references | free quota, then ~$0.04/image | `IMAGE_PROVIDER=leonardo` |
+| Clips | Ken Burns zoom/pan with ffmpeg on the server (`pipeline/kenburns.py`) | free | `VIDEO_PROVIDER=kling` |
+| Song | Suno upload (manual) | Suno Pro $10/mo for monetisation rights | `SONG_PROVIDER=lyria` (~$0.08/song; Telugu is not an officially supported vocal language) |
+
+- `gemini-2.5-flash-image` retires 2 Oct 2026, so the default image model is `gemini-3.1-flash-image`. All model ids can be overridden in toto.env.
+- A Google AI Pro app subscription does not pay for API calls. The key has its own free quota and billing; AI Pro includes $10/month of Google Cloud credits once activated in the Google Developer Program.
+- `tests/test_13_providers.py` covers this stack. It mocks only the Gemini network calls and runs a real render end to end: plan → Lyria song → timing → images → Ken Burns clips → assemble → thumbnail → 3 shorts → `awaiting_approval`.
+  - That run found and fixed a crash: a short near the end of the video asked for footage past the end.
+- Not tested here: real Gemini, Lyria or YouTube calls. There are no keys in this sandbox, and Google's API host is blocked from it. The first real render on the server is the live check.
 
 ## Still open (not code)
 

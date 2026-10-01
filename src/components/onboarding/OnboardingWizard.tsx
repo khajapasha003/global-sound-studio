@@ -26,17 +26,29 @@ export function OnboardingWizard() {
       done: !!me?.user?.totp_enabled,
       how: "Security & 2FA tab",
     },
-    { label: "Claude key (lyrics)", done: !!s.anthropic, how: "ANTHROPIC_API_KEY in toto.env" },
-    {
-      label: "Leonardo key (scene images)",
-      done: !!s.leonardo,
-      how: "LEONARDO_API_KEY in toto.env",
-    },
-    {
-      label: "Kling keys (animated clips)",
-      done: !!s.kling,
-      how: "KLING_ACCESS_KEY + KLING_SECRET_KEY in toto.env",
-    },
+    ...(["llm", "image", "video", "song"] as const).map((step) => {
+      const p = health?.providers?.[step];
+      const names: Record<string, string> = {
+        llm: "Lyrics + scene plan",
+        image: "Scene images",
+        video: "Animated clips",
+        song: "Song",
+      };
+      const how: Record<string, string> = {
+        gemini: "GEMINI_API_KEY in toto.env (aistudio.google.com)",
+        claude: "ANTHROPIC_API_KEY in toto.env",
+        leonardo: "LEONARDO_API_KEY in toto.env",
+        kling: "KLING_ACCESS_KEY + KLING_SECRET_KEY in toto.env",
+        kenburns: "ffmpeg (full_deploy.sh installs it)",
+        lyria: "GEMINI_API_KEY in toto.env",
+        manual: "",
+      };
+      return {
+        label: `${names[step]}: ${p?.provider ?? "…"}${p?.provider === "manual" ? " (upload your Suno song)" : ""}`,
+        done: !!p?.ready,
+        how: how[p?.provider ?? ""] || "",
+      };
+    }),
     {
       label: "Telegram (alerts, reset codes, render previews)",
       done: !!s.telegram,

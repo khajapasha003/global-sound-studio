@@ -21,22 +21,41 @@ totomimi.com ─▶ AWS Lightsail server (Ubuntu 24.04, Mumbai, 4 GB)
    `SUPABASE_SERVICE_ROLE_KEY=sb_secret_...` key git లో commit అయ్యింది. File నుండి తీసేశాను, కానీ
    git history లో ఇంకా ఉంది. ఈ key తో database మొత్తం చదవొచ్చు, మార్చొచ్చు.
    Lovable → Project → Cloud → Supabase settings → API keys లో ఆ secret key ని **revoke / rotate** చేయండి.
-2. **పాత API keys అన్నీ మార్చండి.** Chat లో గానీ screenshot లో గానీ ఎప్పుడైనా కనిపించిన keys:
-   Anthropic, Leonardo, Kling, Telegram. ప్రతి website లో పాత key delete చేసి కొత్తది తీసుకోండి.
+2. **పాత API keys అన్నీ మార్చండి.** Chat లో గానీ screenshot లో గానీ ఎప్పుడైనా కనిపించిన keys
+   (Anthropic, Leonardo, Kling, Telegram). ఇకపై Leonardo/Kling వాడకపోతే ఆ keys delete చేస్తే చాలు.
 
 ---
 
 ## Step 1 — API keys సిద్ధం చేసుకోండి (ఒక notepad లో రాసి పెట్టుకోండి)
 
+**తక్కువ ఖర్చు setup (default):** Leonardo, Kling అవసరం లేదు. Suno కూడా అవసరం లేకుండా చేయొచ్చు (కింద చూడండి).
+
 | Key | ఎక్కడ తీసుకోవాలి | దేనికి |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys | Lyrics + scene plan |
-| `LEONARDO_API_KEY` | app.leonardo.ai → API access | Scene images |
-| `KLING_ACCESS_KEY`, `KLING_SECRET_KEY` | Kling developer console | Animated clips |
+| `GEMINI_API_KEY` | **aistudio.google.com → Get API key** (మీ Google account తో) | Lyrics + scene plan, scene images |
 | `TELEGRAM_BOT_TOKEN` | Telegram లో **@BotFather** → `/newbot` | Alerts, password reset codes, render preview |
 | `TELEGRAM_CHAT_ID` | మీ bot కి "hi" పంపి, **@userinfobot** కి message చేస్తే మీ id వస్తుంది | పై messages మీకే రావడానికి |
 
-ప్రతి account లో **monthly spending limit** పెట్టండి. ఒక video render కి Leonardo + Kling credits ఖర్చు అవుతాయి.
+**ముఖ్యమైన విషయం:** మీ **Google AI Pro (Gemini app) subscription API calls కి pay చేయదు.**
+App subscription వేరు, API key వేరు. API key కి సొంతంగా **free daily quota** ఉంటుంది.
+అది సరిపోకపోతే AI Studio లో ఆ key project కి billing on చేయాలి. AI Pro తో వచ్చే నెలకు $10 Google Cloud credits ని
+Google Developer Program portal లో activate చేసుకోవచ్చు. ఆ credits ఈ billing కి వాడుకోవచ్చు.
+
+### ఏ step కి ఏ tool, ఎంత ఖర్చు (ఒక 11-scene video కి, సుమారు)
+
+| Step | Default (తక్కువ ఖర్చు) | ఖర్చు | Paid option (toto.env లో మార్చొచ్చు) |
+|---|---|---|---|
+| Lyrics + plan | Gemini (`gemini-flash-latest`) | Free quota లో ₹0 | Claude (`LLM_PROVIDER=claude`) |
+| Scene images | Gemini image (`gemini-3.1-flash-image`), character sheet reference తో | Free quota లోపల ₹0; దాటితే ~$0.04/image, అంటే ~$0.45 (~₹40)/video | Leonardo (`IMAGE_PROVIDER=leonardo`) |
+| Animated clips | **Ken Burns** (server లోనే zoom/pan, ffmpeg) | **₹0, ఎప్పటికీ** | Kling (`VIDEO_PROVIDER=kling`), నిజమైన character motion, ఖరీదు ఎక్కువ |
+| Song | మీరు Suno లో చేసి upload (manual) | Suno Pro $10/నెల | **Lyria 3.5** (`SONG_PROVIDER=lyria`), ~$0.08 (~₹7)/song, automatic |
+
+**Song గురించి నిజాయితీగా:**
+- **Suno free plan songs ని monetized YouTube లో వాడకూడదు.** Free plan కి commercial license లేదు, తర్వాత upgrade చేసినా పాత free songs commercial కావు. Monetize చేయాలంటే Suno Pro ($10/నెల) కావాలి.
+- **Lyria (Google) తెలుగు ని officially support చేయదు.** English, Hindi, ఇంకొన్ని భాషలు మాత్రమే support అవుతాయి. తెలుగు పాడితే accent తో వస్తుంది.
+- **కాబట్టి:** తెలుగు videos కి Suno Pro మంచిది. ఒకసారి `SONG_PROVIDER=lyria` పెట్టి ఒక test song వినండి; నచ్చితే Lyria తో Suno ఖర్చు కూడా పోతుంది. English/Hindi videos కి Lyria బాగా సరిపోతుంది.
+
+ప్రతి account లో **spending limit / budget alert** పెట్టండి.
 
 ---
 
@@ -172,9 +191,10 @@ bash /srv/toto/app/toto/deploy/smoke.sh https://totomimi.com
 
 1. **New Song** → Topic (ఉదా: "Magic Box colours song") → Telugu మాత్రమే → Create.
 2. **Video Pipeline** → card open చేయండి → **Write lyrics** (Claude lyrics + Suno style రాస్తుంది, 1–2 నిమిషాలు).
-3. Lyrics, Style "Copy" నొక్కి **suno.com → Create → Custom** లో paste చేయండి → song తయారు చేసి **WAV download** చేయండి.
+3. Lyrics, Style "Copy" నొక్కి **suno.com → Create → Custom** లో paste చేయండి (Suno Pro account) → song తయారు చేసి **WAV download** చేయండి.
 4. అదే card లో **Upload Suno song** → WAV select చేయండి.
-5. **Render on server** నొక్కండి. Images → clips → final video. ఇది 20–60 నిమిషాలు పడుతుంది.
+   (`SONG_PROVIDER=lyria` పెడితే steps 3–4 అవసరం లేదు, Render నొక్కితే song కూడా server లోనే తయారవుతుంది.)
+5. **Render on server** నొక్కండి. Images (Gemini) → clips (server లో zoom/pan) → final video. 2–3 నిమిషాల పాట కి సుమారు 20–40 నిమిషాలు పడుతుంది.
    Progress bar, log card లోనే కనిపిస్తాయి. పూర్తైనప్పుడు Telegram లో thumbnail వస్తుంది.
    Fail అయితే error card లో కనిపిస్తుంది. Fix చేసి మళ్ళీ Render నొక్కితే, అప్పటికే తయారైన images/clips మళ్ళీ డబ్బు ఖర్చు చేయవు.
 6. Video చూడండి → **Approve** (లేదా notes తో "Request changes").
