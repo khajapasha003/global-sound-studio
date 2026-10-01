@@ -27,6 +27,15 @@ export const Route = createFileRoute("/auth")({
 
 type Mode = "signin" | "forgot" | "otp" | "reset";
 
+// Same rule as the dashboard: over HTTPS the backend is proxied on this host;
+// locally it runs on port 8000. A plain-http URL from an https page is blocked.
+// A function, not a constant, because `window` doesn't exist during SSR.
+function authApiBase() {
+  return window.location.protocol === "https:"
+    ? `https://${window.location.hostname}/api/auth`
+    : `http://${window.location.hostname}:8000/api/auth`;
+}
+
 function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
@@ -40,8 +49,6 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // We use dynamic hostname to ensure it works in both local and preview environments
-  const API_BASE = `http://${window.location.hostname}:8000/api/auth`;
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -56,8 +63,9 @@ function AuthPage() {
     setNotice(null);
 
     try {
-      const response = await fetch(`${API_BASE}/login`, {
+      const response = await fetch(`${authApiBase()}/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           email, 
@@ -102,7 +110,7 @@ function AuthPage() {
     setNotice(null);
 
     try {
-      const response = await fetch(`${API_BASE}/forgot-password`, {
+      const response = await fetch(`${authApiBase()}/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -133,7 +141,7 @@ function AuthPage() {
     }
 
     try {
-      const response = await fetch(`${API_BASE}/reset-password`, {
+      const response = await fetch(`${authApiBase()}/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, token: resetToken, password }),

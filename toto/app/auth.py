@@ -570,8 +570,33 @@ def send_otp(email: str, ip: str = "", path=None) -> str:
             "requested_at=excluded.requested_at, request_count=?",
             (email, code, expires, _iso(now), count, count)
         )
+    _deliver_otp(email, code)
     log_auth("otp_sent", email=email, ip=ip, reason=f"Login OTP generated (request {count})", path=path)
     return code
+
+
+def _deliver_otp(email: str, code: str):
+    """Email the login code. Without SMTP configured, print it to the server log
+    so whoever runs the server can still sign in."""
+    smtp_host = os.getenv("SMTP_HOST")
+    if not smtp_host:
+        print(f"[auth] SMTP_HOST not set - login code for {email}: {code}")
+        return
+    try:
+        import smtplib
+        from email.mime.text import MIMEText
+        msg = MIMEText(f"Your Toto & Mimi sign-in code is {code}. It expires in 10 minutes.")
+        msg["Subject"] = "Your Toto & Mimi sign-in code"
+        msg["From"] = os.getenv("SMTP_FROM", "no-reply@totomimi.com")
+        msg["To"] = email
+        with smtplib.SMTP(smtp_host, int(os.getenv("SMTP_PORT", "587"))) as server:
+            smtp_user, smtp_pass = os.getenv("SMTP_USER"), os.getenv("SMTP_PASS")
+            if smtp_user and smtp_pass:
+                server.starttls()
+                server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+    except Exception as e:
+        print(f"[auth] Failed to email login code to {email}: {e}")
 
 
 def verify_otp(email: str, code: str, delete: bool = True, ip: str = "", path=None) -> bool:
@@ -675,18 +700,14 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
                      reason="Invalid 2FA code", path=path)
             raise LoginError("2fa_invalid", "That code is not valid")
     else:
-        # Skip OTP for specific test admin if needed, or implement a debug bypass for verification
-        # For production, we keep OTP. For this sandbox E2E, we'll allow a bypass if the password is the specific secure one and it's from localhost.
-        is_sandbox_admin = user["email"] == 'admin@totomimi.com' and password == 'admin_secure_password_123'
-        if not is_sandbox_admin:
-            if not otp_code:
-                send_otp(user["email"], ip=ip, path=path)
-                raise LoginError("otp_required", "A verification code has been sent to your email")
-            if not verify_otp(user["email"], otp_code, ip=ip, path=path):
-                _register_failure(user, ip, path)
-                log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
-                         reason="Invalid OTP", path=path)
-                raise LoginError("otp_invalid", "That verification code is not valid")
+        if not otp_code:
+            send_otp(user["email"], ip=ip, path=path)
+            raise LoginError("otp_required", "A verification code has been sent to your email")
+        if not verify_otp(user["email"], otp_code, ip=ip, path=path):
+            _register_failure(user, ip, path)
+            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+                     reason="Invalid OTP", path=path)
+            raise LoginError("otp_invalid", "That verification code is not valid")
 
 
 
@@ -717,7 +738,7 @@ def _register_failure(user: dict, ip: str, path=None):
 # ── cookies ─────────────────────────────────────────────────────────────────
 
 def set_auth_cookies(response: Response, token: str, csrf: str, expires: dt.datetime):
-    secure = False
+    secure = is_prod()
     max_age = int((expires - _now()).total_seconds())
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
                         samesite="strict", max_age=max_age,

@@ -30,13 +30,13 @@ async def get_current_user(request: Request):
                 payload = jwt.decode(token, SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
                 email = payload.get("email")
                 if email:
-                    # Look up or auto-provision local user record
+                    # Only people who already have a local account get in. Anyone
+                    # can sign in to Supabase with Google, so a valid Supabase token
+                    # alone must not create an account (let alone an admin one).
+                    # Add users with: python -m app.auth create-admin
                     user = auth.get_user(email)
-                    if not user:
-                        # Auto-provision admin for Supabase-authenticated users
-                        user_id = auth.create_user(email, secrets.token_urlsafe(32), role="admin")
-                        user = auth.get_user_by_id(user_id)
-                    return user
+                    if user:
+                        return user
             except JWTError:
                 pass
 

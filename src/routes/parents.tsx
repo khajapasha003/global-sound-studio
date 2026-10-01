@@ -3,7 +3,7 @@ import { Navigation, Footer } from "../components/Layout";
 import { ShieldCheck, Brain, Heart, Check, Loader2, Sparkles, Users } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { createCheckoutSession } from "@/lib/payments.functions";
+import { createCheckoutSession, type PlanName } from "@/lib/payments.functions";
 import { supabase } from "@/integrations/supabase/client";
 
 type AnalyticsEvent = {
@@ -53,7 +53,7 @@ function Parents() {
   const handleBuy = async (plan: { name: string; price: number }) => {
     setLoadingPlan(plan.name);
     try {
-      const { url } = await checkout({ data: { planName: plan.name, price: plan.price } });
+      const { url } = await checkout({ data: { planName: plan.name as PlanName } });
       if (url) {
         const event: AnalyticsEvent = {
           event_type: 'conversion_start',

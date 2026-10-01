@@ -1,9 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/checkout-simulation')({
-  component: () => {
-    const search = new URLSearchParams(window.location.search);
-    const plan = search.get('plan');
+  // Read the plan through the router so this also renders on the server,
+  // where `window` doesn't exist.
+  validateSearch: (search: Record<string, unknown>) => ({
+    plan: typeof search['plan'] === 'string' ? search['plan'] : undefined,
+  }),
+  component: function CheckoutSimulation() {
+    const { plan } = Route.useSearch();
     
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">

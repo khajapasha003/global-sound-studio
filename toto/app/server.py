@@ -1,9 +1,12 @@
-from fastapi import FastAPI, Request, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Request, Response, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 import sqlite3
 import os
 import time
 import asyncio
+from app import auth
 from app.middleware import get_current_user
 
 
@@ -38,9 +41,20 @@ async def seed_data():
                 conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'A', '/mnt/assets/thumb_a.jpg', 'Prompt A', db.now()))
                 conn.execute("INSERT INTO thumbnails (video_id, variant_name, image_path, prompt, created_at) VALUES (?,?,?,?,?)", (video[0], 'B', '/mnt/assets/thumb_b.jpg', 'Prompt B', db.now()))
 
+# Credentialed requests (session cookies) must never be allowed from any origin,
+# or any website could act as a signed-in admin. List the real frontends here.
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "ALLOWED_ORIGINS",
+        "https://totomimi.com,https://www.totomimi.com,http://localhost:8080,http://127.0.0.1:8080",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -257,15 +271,57 @@ async def get_thumbnail_tests(user: dict = Depends(get_current_user)):
 
 
 
-@app.post("/api/auth/login")
+class LoginBody(BaseModel):
+    email: str
+    password: str
+    otp_code: str = ""
+    totp_code: str = ""
+    remember_me: bool = False
 
-async def login():
-    return {"user": {"email": "admin@totomimi.com", "role": "admin"}, "csrf_token": "debug"}
+
+_LOGIN_ERROR_STATUS = {"locked": 423, "rate_limit": 429}
+
+
+@app.post("/api/auth/login")
+async def login(body: LoginBody, request: Request):
+    ip = request.client.host if request.client else ""
+    try:
+        user, token, csrf, expires = auth.login(
+            body.email,
+            body.password,
+            totp_code=body.totp_code,
+            otp_code=body.otp_code,
+            remember_me=body.remember_me,
+            ip=ip,
+            user_agent=request.headers.get("user-agent", ""),
+        )
+    except auth.LoginError as e:
+        return JSONResponse(
+            {"error": e.code, "message": e.message, "retry_after": e.retry_after},
+            status_code=_LOGIN_ERROR_STATUS.get(e.code, 401),
+        )
+    response = JSONResponse({"user": auth.public_user(user), "csrf_token": csrf})
+    auth.set_auth_cookies(response, token, csrf, expires)
+    return response
+
 
 @app.get("/api/auth/me")
-async def me():
-    return {"user": {"email": "admin@totomimi.com", "role": "admin"}, "csrf_token": "debug"}
+async def me(request: Request, user: dict = Depends(get_current_user)):
+    return {"user": auth.public_user(user), "csrf_token": request.cookies.get(auth.CSRF_COOKIE, "")}
+
+
+@app.post("/api/auth/logout")
+async def logout(request: Request):
+    token = request.cookies.get(auth.SESSION_COOKIE, "")
+    if token:
+        session = auth.session_for(token)
+        if session:
+            auth.revoke_session(session["id"])
+    response = JSONResponse({"ok": True})
+    auth.clear_auth_cookies(response)
+    return response
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host=os.getenv("BIND_HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8000")))

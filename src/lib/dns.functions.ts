@@ -1,14 +1,38 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+// These functions use the service-role client, which bypasses RLS, so every one
+// of them must first confirm the caller is an admin.
+async function assertAdmin(userId: string) {
+  const { data, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (error || !data) {
+    throw new Error("Forbidden: admin access required");
+  }
+}
+
+// Only bare hostnames, so the server can't be pointed at arbitrary URLs.
+const domainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Invalid domain");
 
 export const getDnsStatus = createServerFn({ method: "GET" })
-  .inputValidator((data) => z.object({ domain: z.string() }).parse(data))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ domain: domainSchema }).parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.userId);
     const domain = data.domain;
     
     // Check DNS via Cloudflare DoH API
-    const dnsResponse = await fetch(`https://cloudflare-dns.com/query?name=${domain}&type=A`, {
+    const dnsResponse = await fetch(`https://cloudflare-dns.com/query?name=${encodeURIComponent(domain)}&type=A`, {
       headers: { 'Accept': 'application/dns-json' }
     });
     const dnsData = await dnsResponse.json();
@@ -88,8 +112,10 @@ export const getDnsStatus = createServerFn({ method: "GET" })
   });
 
 export const getDnsAlertConfig = createServerFn({ method: "GET" })
-  .inputValidator((data) => z.object({ domain: z.string() }).parse(data))
-  .handler(async ({ data }) => {
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ domain: domainSchema }).parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.userId);
     const { data: config, error } = await supabaseAdmin
       .from('dns_alert_configs')
       .select('*')
@@ -101,17 +127,19 @@ export const getDnsAlertConfig = createServerFn({ method: "GET" })
   });
 
 export const updateDnsAlertConfig = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({
     id: z.string().optional(),
-    domain: z.string(),
+    domain: domainSchema,
     email_alerts_enabled: z.boolean(),
-    email_recipients: z.array(z.string()),
+    email_recipients: z.array(z.string().email()),
     webhook_alerts_enabled: z.boolean(),
-    webhook_urls: z.array(z.string()),
+    webhook_urls: z.array(z.string().url().startsWith("https://")),
     alert_on_dns_change: z.boolean(),
     alert_on_ssl_failure: z.boolean(),
   }).parse(data))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context.userId);
     const { id, ...updates } = data;
     if (id) {
       const { error } = await supabaseAdmin
@@ -129,7 +157,9 @@ export const updateDnsAlertConfig = createServerFn({ method: "POST" })
   });
 
 export const getVpsHealth = createServerFn({ method: "GET" })
-  .handler(async () => {
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.userId);
     // This connects to the FastAPI backend running on Lightsail (proxied through Nginx)
     const API_HOST = 'http://localhost:8000'; // Internal in sandbox or relative in prod
     try {

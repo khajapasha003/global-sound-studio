@@ -1,10 +1,11 @@
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getDnsStatus, getDnsAlertConfig, updateDnsAlertConfig, getVpsHealth } from "@/lib/dns.functions";
 import { 
+  Loader2,
   LayoutDashboard, 
   Video, 
   Calendar as CalendarIcon, 
@@ -46,34 +47,73 @@ const API_HOST = typeof window !== 'undefined'
 
 
 export const Route = createFileRoute("/dashboard")({
-  beforeLoad: async ({ location }) => {
-    // In this project, we primarily use the FastAPI backend for admin auth
-    // We check if we have a session cookie or if Supabase is logged in
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    // For now, if we have neither, we might redirect, but let's be careful 
-    // about the FastAPI session which isn't easily visible to client-side JS (HttpOnly)
-    // So we'll let the component handle the secondary check or just skip the guard if needed
-    // if (!session) { ... }
-  },
-
   component: Dashboard,
 });
 
+type DashboardUser = { email: string; role: "admin" | "viewer" };
+
+// Admins sign in either through Supabase (Google) or through the FastAPI backend,
+// whose session cookie is HttpOnly and so invisible to this code. Ask each in turn.
+async function loadDashboardUser(): Promise<DashboardUser | null> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) {
+    // The role comes from user_roles (admin-managed), never from user_metadata,
+    // which users can edit themselves.
+    const { data: adminRole } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
+      .maybeSingle();
+    return { email: user.email ?? "", role: adminRole ? "admin" : "viewer" };
+  }
+
+  try {
+    const res = await fetch(`${API_HOST}/api/auth/me`, { credentials: "include" });
+    if (res.ok) {
+      const body = await res.json();
+      if (body?.user?.email) {
+        return { email: body.user.email, role: body.user.role === "admin" ? "admin" : "viewer" };
+      }
+    }
+  } catch {
+    // Backend unreachable: treat as signed out.
+  }
+  return null;
+}
+
 function Dashboard() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("overview");
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<DashboardUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setUser(user);
+    let cancelled = false;
+    loadDashboardUser().then((u) => {
+      if (cancelled) return;
+      if (!u) {
+        router.navigate({ to: "/auth" });
+        return;
+      }
+      setUser(u);
+      setAuthChecked(true);
     });
-    // We don't force redirect here to allow FastAPI sessions to work
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    try {
+      await fetch(`${API_HOST}/api/auth/logout`, { method: "POST", credentials: "include" });
+    } catch {
+      // Backend unreachable; the Supabase sign-out above still happened.
+    }
     window.location.href = "/auth";
   };
 
@@ -108,8 +148,16 @@ function Dashboard() {
 
 
 
-  const userRole = (user?.user_metadata?.role as string) || "admin";
+  const userRole = user?.role ?? "viewer";
   const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
+
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
 
 
@@ -146,7 +194,7 @@ function Dashboard() {
         <div className="p-4 border-t">
           <div className="flex items-center gap-3 mb-4 px-2">
             <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-white font-bold">
-              {user?.email?.[0].toUpperCase()}
+              {user?.email?.[0]?.toUpperCase()}
             </div>
             <div className="overflow-hidden">
               <p className="text-xs font-bold truncate">{user?.email}</p>
@@ -1582,11 +1630,7 @@ function AuditLogTab() {
   const [exporting, setExporting] = useState(false);
   const [filters, setFilters] = useState({ user: "", action: "", timeRange: "24h" });
 
-  useEffect(() => {
-    fetchLogs();
-  }, [filters]);
-
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     setLoading(true);
     let query = supabase.from("audit_logs").select("*").order("created_at", { ascending: false });
     
@@ -1606,7 +1650,11 @@ function AuditLogTab() {
     const { data } = await query.limit(100);
     setLogs(data || []);
     setLoading(false);
-  };
+  }, [filters]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
 
   const handleExport = async () => {
     setExporting(true);
