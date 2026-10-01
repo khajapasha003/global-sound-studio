@@ -17,16 +17,33 @@ export function Navigation() {
               Toto <span className="text-primary">&</span> Mimi
             </span>
           </Link>
-          
+
           <div className="flex items-center gap-4">
             <div className="hidden md:flex items-center gap-8 text-lg font-bold mr-4">
-              <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">Home</Link>
-              <Link to="/video-hub" className="hover:text-primary transition-colors [&.active]:text-primary">Videos</Link>
-              <Link to="/learning-corner" className="hover:text-primary transition-colors [&.active]:text-primary">Learning Corner</Link>
-              <Link to="/about" className="hover:text-primary transition-colors [&.active]:text-primary">Meet Them</Link>
+              <Link to="/" className="hover:text-primary transition-colors [&.active]:text-primary">
+                Home
+              </Link>
+              <Link
+                to="/video-hub"
+                className="hover:text-primary transition-colors [&.active]:text-primary"
+              >
+                Videos
+              </Link>
+              <Link
+                to="/learning-corner"
+                className="hover:text-primary transition-colors [&.active]:text-primary"
+              >
+                Learning Corner
+              </Link>
+              <Link
+                to="/about"
+                className="hover:text-primary transition-colors [&.active]:text-primary"
+              >
+                Meet Them
+              </Link>
             </div>
-            <a 
-              href="https://youtube.com/@TotoMimiTV" 
+            <a
+              href="https://youtube.com/@TotoMimiTV"
               target="_blank"
               rel="noopener noreferrer"
               className="bg-primary text-white px-6 py-2.5 rounded-2xl font-black shadow-lg hover:scale-105 hover:shadow-primary/20 transition-all flex items-center gap-2"
@@ -35,16 +52,16 @@ export function Navigation() {
               <span>Watch on YouTube</span>
             </a>
             <div className="flex items-center gap-3">
-              <a 
-                href="https://instagram.com/totomimikids" 
+              <a
+                href="https://instagram.com/totomimikids"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all shadow-sm"
               >
                 <Instagram size={20} />
               </a>
-              <a 
-                href="https://facebook.com/totomimikids" 
+              <a
+                href="https://facebook.com/totomimikids"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary hover:bg-primary hover:text-white transition-all shadow-sm"
@@ -62,8 +79,8 @@ export function Navigation() {
 export function Footer() {
   return (
     <footer className="bg-white border-t border-primary/10 pt-20 pb-12 relative group">
-      <Link 
-        to="/dashboard" 
+      <Link
+        to="/dashboard"
         className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-20 text-[10px] hover:opacity-100 transition-opacity"
       >
         Admin
@@ -81,25 +98,85 @@ export function Footer() {
               <span className="text-2xl font-black tracking-tight ml-2">Toto & Mimi</span>
             </div>
             <p className="text-muted-foreground text-xl max-w-sm font-medium leading-relaxed">
-              Making learning fun for kids through colorful Telugu–English animation and catchy songs. Join the adventure!
+              Making learning fun for kids through colorful Telugu–English animation and catchy
+              songs. Join the adventure!
             </p>
           </div>
           <div>
             <h3 className="font-black text-xl mb-6">Explore</h3>
             <ul className="space-y-4 font-bold text-lg">
-              <li><a href="https://youtube.com/@TotoMimiTV" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Youtube size={20} /> Watch on YouTube</a></li>
-              <li><Link to="/about" className="text-muted-foreground hover:text-primary transition-colors">Meet the Characters</Link></li>
-              <li><Link to="/learning-corner" className="text-muted-foreground hover:text-primary transition-colors">Learning Corner</Link></li>
-              <li><Link to="/parents" className="text-muted-foreground hover:text-primary transition-colors">Parent Resources</Link></li>
-              <li><Link to="/" className="text-muted-foreground hover:text-primary transition-colors">Home Page</Link></li>
+              <li>
+                <a
+                  href="https://youtube.com/@TotoMimiTV"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"
+                >
+                  <Youtube size={20} /> Watch on YouTube
+                </a>
+              </li>
+              <li>
+                <Link
+                  to="/about"
+                  className="text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Meet the Characters
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/learning-corner"
+                  className="text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Learning Corner
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/parents"
+                  className="text-muted-foreground hover:text-primary transition-colors"
+                >
+                  Parent Resources
+                </Link>
+              </li>
+              <li>
+                <Link to="/" className="text-muted-foreground hover:text-primary transition-colors">
+                  Home Page
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
             <h3 className="font-black text-xl mb-6">Parent Alerts</h3>
             <ul className="space-y-4 font-bold text-lg">
-              <li><a href="https://instagram.com/totomimikids" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Instagram size={20} /> Instagram Updates</a></li>
-              <li><a href="https://facebook.com/totomimikids" target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Facebook size={20} /> Facebook Community</a></li>
-              <li><a href="mailto:totomimi.official@gmail.com" className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"><Mail size={20} /> Email Support</a></li>
+              <li>
+                <a
+                  href="https://instagram.com/totomimikids"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"
+                >
+                  <Instagram size={20} /> Instagram Updates
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://facebook.com/totomimikids"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"
+                >
+                  <Facebook size={20} /> Facebook Community
+                </a>
+              </li>
+              <li>
+                <a
+                  href="mailto:totomimi.official@gmail.com"
+                  className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-2"
+                >
+                  <Mail size={20} /> Email Support
+                </a>
+              </li>
             </ul>
           </div>
         </div>

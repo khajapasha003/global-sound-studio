@@ -1,14 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute('/checkout-simulation')({
+export const Route = createFileRoute("/checkout-simulation")({
   // Read the plan through the router so this also renders on the server,
   // where `window` doesn't exist.
   validateSearch: (search: Record<string, unknown>) => ({
-    plan: typeof search['plan'] === 'string' ? search['plan'] : undefined,
+    plan: typeof search["plan"] === "string" ? search["plan"] : undefined,
   }),
   component: function CheckoutSimulation() {
     const { plan } = Route.useSearch();
-    
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
         <div className="max-w-md w-full bg-white rounded-[2rem] p-12 shadow-xl text-center border-2 border-primary/20">
@@ -20,14 +20,14 @@ export const Route = createFileRoute('/checkout-simulation')({
             You are subscribing to <span className="text-primary">{plan}</span>.
           </p>
           <div className="space-y-4">
-            <button 
-              onClick={() => window.location.href = '/parents?session_id=mock_success'}
+            <button
+              onClick={() => (window.location.href = "/parents?session_id=mock_success")}
               className="w-full bg-primary text-white font-black py-4 rounded-xl shadow-lg hover:scale-[1.02] transition-all"
             >
               Simulate Successful Payment
             </button>
-            <button 
-              onClick={() => window.location.href = '/parents'}
+            <button
+              onClick={() => (window.location.href = "/parents")}
               className="w-full bg-muted text-muted-foreground font-bold py-4 rounded-xl hover:bg-muted/80 transition-all"
             >
               Cancel
@@ -38,6 +38,6 @@ export const Route = createFileRoute('/checkout-simulation')({
           </p>
         </div>
       </div>
-    )
-  }
-})
+    );
+  },
+});

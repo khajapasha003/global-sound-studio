@@ -33,12 +33,12 @@ function Contact() {
         <div className="max-w-2xl mx-auto text-center">
           <h1 className="text-5xl font-black mb-8">Contact the Toto & Mimi Team</h1>
           <p className="text-xl text-muted-foreground mb-12">
-            We love hearing from our viewers and their families. 
-            Reach out to us for collaborations, feedback, or just to say hi!
+            We love hearing from our viewers and their families. Reach out to us for collaborations,
+            feedback, or just to say hi!
           </p>
-          
+
           <div className="space-y-6">
-            <a 
+            <a
               href="mailto:totomimi.official@gmail.com"
               className="flex items-center gap-6 p-8 bg-white rounded-[2rem] shadow-lg border border-border hover:scale-105 transition-transform text-left group"
             >
@@ -46,7 +46,9 @@ function Contact() {
                 <Mail size={32} aria-hidden="true" />
               </div>
               <div>
-                <h3 className="text-2xl font-bold group-hover:text-primary transition-colors">Email Us</h3>
+                <h3 className="text-2xl font-bold group-hover:text-primary transition-colors">
+                  Email Us
+                </h3>
                 <p className="text-lg text-muted-foreground">totomimi.official@gmail.com</p>
               </div>
             </a>

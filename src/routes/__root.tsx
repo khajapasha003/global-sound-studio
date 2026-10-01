@@ -16,13 +16,16 @@ import { useQuery } from "@tanstack/react-query";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
-const API_HOST = typeof window !== 'undefined' 
-  ? (window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`)
-  : 'http://localhost:8000';
+const API_HOST =
+  typeof window !== "undefined"
+    ? window.location.protocol === "https:"
+      ? `https://${window.location.hostname}`
+      : `http://${window.location.hostname}:8000`
+    : "http://localhost:8000";
 
 function HealthAlerter() {
   const { data: logs } = useQuery({
-    queryKey: ['health-alerts'],
+    queryKey: ["health-alerts"],
     queryFn: async () => {
       try {
         const res = await fetch(`${API_HOST}/api/health/status`);
@@ -32,7 +35,7 @@ function HealthAlerter() {
         return [];
       }
     },
-    refetchInterval: 30000 // Check every 30s
+    refetchInterval: 30000, // Check every 30s
   });
 
   useEffect(() => {
@@ -40,10 +43,8 @@ function HealthAlerter() {
 
     // Only alert on unacknowledged failures from the last 40 seconds
     const now = new Date().getTime();
-    const failures = logs.filter((l: any) =>
-      l.status !== 'ok' &&
-      !l.acked_at &&
-      (now - new Date(l.ts).getTime()) < 40000
+    const failures = logs.filter(
+      (l: any) => l.status !== "ok" && !l.acked_at && now - new Date(l.ts).getTime() < 40000,
     );
 
     failures.forEach((failure: any) => {
@@ -54,7 +55,6 @@ function HealthAlerter() {
       });
     });
   }, [logs]);
-
 
   return null;
 }
@@ -125,10 +125,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Toto & Mimi — Fun Animated Learning for Kids" },
-      { name: "description", content: "Join Toto the orange kitten and Mimi in their fun animated adventures! Learning, songs, and laughter for ages 3-5." },
+      {
+        name: "description",
+        content:
+          "Join Toto the orange kitten and Mimi in their fun animated adventures! Learning, songs, and laughter for ages 3-5.",
+      },
       { name: "author", content: "Toto & Mimi" },
       { property: "og:title", content: "Toto & Mimi — Fun Animated Learning for Kids" },
-      { property: "og:description", content: "Join Toto the orange kitten and Mimi in their fun animated adventures! Learning, songs, and laughter for ages 3-5." },
+      {
+        property: "og:description",
+        content:
+          "Join Toto the orange kitten and Mimi in their fun animated adventures! Learning, songs, and laughter for ages 3-5.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "index, follow" },
@@ -188,4 +196,3 @@ function RootComponent() {
     </Sentry.ErrorBoundary>
   );
 }
-

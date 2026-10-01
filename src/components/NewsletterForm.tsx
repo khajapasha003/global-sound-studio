@@ -9,13 +9,13 @@ export function NewsletterForm() {
   const [whatsapp, setWhatsapp] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  
+
   const subscribe = useServerFn(subscribeToNewsletter);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    
+
     try {
       await subscribe({ data: { email, whatsapp } });
       setIsSuccess(true);
@@ -44,7 +44,10 @@ export function NewsletterForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white/90 backdrop-blur-sm p-8 rounded-[2.5rem] border-4 border-primary/20 shadow-xl">
+    <form
+      onSubmit={handleSubmit}
+      className="bg-white/90 backdrop-blur-sm p-8 rounded-[2.5rem] border-4 border-primary/20 shadow-xl"
+    >
       <div className="space-y-4">
         <div>
           <label htmlFor="email" className="block text-sm font-bold text-foreground mb-2 ml-2">

@@ -56,19 +56,19 @@ export default {
       headers.set("X-Content-Type-Options", "nosniff");
       headers.set("X-Frame-Options", "DENY");
       headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-      
+
       // Strict CSP: Allow YouTube embeds and Google Fonts
       headers.set(
         "Content-Security-Policy",
         "default-src 'self'; " +
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-        "img-src 'self' data: https://*.supabase.co https://*.youtube.com https://i.ytimg.com https:; " +
-        "font-src 'self' https://fonts.gstatic.com; " +
-        "frame-src 'self' https://www.youtube.com https://youtube.com; " +
-        "connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 https://*.supabase.co wss://*.supabase.co; " +
-        "object-src 'none'; " +
-        "base-uri 'self';"
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+          "img-src 'self' data: https://*.supabase.co https://*.youtube.com https://i.ytimg.com https:; " +
+          "font-src 'self' https://fonts.gstatic.com; " +
+          "frame-src 'self' https://www.youtube.com https://youtube.com; " +
+          "connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 https://*.supabase.co wss://*.supabase.co; " +
+          "object-src 'none'; " +
+          "base-uri 'self';",
       );
 
       // HSTS in production (assuming production environment if not localhost)

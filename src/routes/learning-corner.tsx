@@ -60,20 +60,26 @@ function LearningCorner() {
           <header className="text-center mb-16">
             <h1 className="text-5xl md:text-6xl font-black mb-6">Learning Corner</h1>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto font-medium">
-              Free printable activity sheets and learning materials to complement our songs. 
-              Helping your child learn Telugu and English through play!
+              Free printable activity sheets and learning materials to complement our songs. Helping
+              your child learn Telugu and English through play!
             </p>
           </header>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
             {activities.map((item, i) => (
-              <div key={i} className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-primary/5 hover:shadow-2xl transition-all group">
+              <div
+                key={i}
+                className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-primary/5 hover:shadow-2xl transition-all group"
+              >
                 <div className="w-16 h-16 bg-muted rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
                   {item.icon}
                 </div>
                 <div className="flex gap-2 mb-4">
-                  {item.tags.map(tag => (
-                    <span key={tag} className="text-xs font-bold px-3 py-1 bg-primary/10 text-primary rounded-full">
+                  {item.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="text-xs font-bold px-3 py-1 bg-primary/10 text-primary rounded-full"
+                    >
                       {tag}
                     </span>
                   ))}
@@ -95,12 +101,15 @@ function LearningCorner() {
               We are constantly adding new Telugu learning materials. Search by topic or language!
             </p>
             <div className="max-w-md mx-auto relative">
-              <input 
-                type="text" 
-                placeholder="Search topics (e.g. Animals, Numbers...)" 
+              <input
+                type="text"
+                placeholder="Search topics (e.g. Animals, Numbers...)"
                 className="w-full bg-white border-2 border-primary/10 rounded-2xl py-4 px-6 pl-12 font-medium focus:outline-none focus:border-primary transition-colors"
               />
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={20} />
+              <Search
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground"
+                size={20}
+              />
             </div>
           </section>
         </div>

@@ -49,7 +49,6 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) router.navigate({ to: "/dashboard" });
@@ -67,11 +66,11 @@ function AuthPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          email, 
-          password, 
+        body: JSON.stringify({
+          email,
+          password,
           otp_code: mode === "otp" ? otpCode : "",
-          remember_me: rememberMe
+          remember_me: rememberMe,
         }),
       });
 
@@ -173,14 +172,14 @@ function AuthPage() {
         </div>
 
         <div className="bg-white rounded-[2rem] shadow-xl border border-border p-8">
-          {(mode === "signin" || mode === "otp") ? (
+          {mode === "signin" || mode === "otp" ? (
             <>
               <h1 className="text-2xl font-black mb-1">
                 {mode === "otp" ? "Verification" : "Welcome back"}
               </h1>
               <p className="text-sm text-muted-foreground mb-6">
-                {mode === "otp" 
-                  ? "Enter the 6-digit code sent to your email." 
+                {mode === "otp"
+                  ? "Enter the 6-digit code sent to your email."
                   : "Sign in with your admin account to continue."}
               </p>
 
@@ -213,7 +212,10 @@ function AuthPage() {
                         onChange={(e) => setRememberMe(e.target.checked)}
                         className="rounded border-border text-primary focus:ring-primary h-4 w-4"
                       />
-                      <label htmlFor="rememberMe" className="text-xs font-semibold text-muted-foreground cursor-pointer select-none">
+                      <label
+                        htmlFor="rememberMe"
+                        className="text-xs font-semibold text-muted-foreground cursor-pointer select-none"
+                      >
                         Remember this device for 30 days
                       </label>
                     </div>
