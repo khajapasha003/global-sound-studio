@@ -1,162 +1,110 @@
-import React, { useState, useEffect } from "react";
-import {
-  CheckCircle2,
-  Circle,
-  Settings,
-  Music,
-  PlusCircle,
-  ArrowRight,
-  ShieldCheck,
-  Video,
-} from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, Circle } from "lucide-react";
+import { api } from "@/lib/api";
 
+// Setup checklist for a fresh server: every item is read live from the API, so
+// a green tick means the server really has it, not that someone clicked "next".
 export function OnboardingWizard() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [step, setStep] = useState(0);
-  const [status, setStatus] = useState({
-    youtube: false,
-    apiKeys: false,
-    firstSong: false,
+  const { data: health } = useQuery({
+    queryKey: ["health-root"],
+    queryFn: () => api<any>("/api/health"),
+  });
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => api<any>("/api/auth/me") });
+  const { data: songs = [] } = useQuery({
+    queryKey: ["songs"],
+    queryFn: () => api<any[]>("/api/songs"),
+  });
+  const { data: videos = [] } = useQuery({
+    queryKey: ["videos"],
+    queryFn: () => api<any[]>("/api/videos"),
   });
 
-  useEffect(() => {
-    const hasCompleted = localStorage.getItem("onboarding_completed");
-    if (!hasCompleted) {
-      setIsOpen(true);
-      checkStatus();
-    }
-  }, []);
-
-  const checkStatus = async () => {
-    // Check API Keys (from our backend health check)
-    try {
-      const resp = await fetch(`http://${window.location.hostname}:8000/api/health`, {
-        headers: { Accept: "application/json" },
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        const apiOk =
-          data.services.claude.ok && data.services.leonardo.ok && data.services.kling.ok;
-        const ytOk = data.services.youtube.ok;
-
-        // Check first song from Supabase
-        const { count } = await supabase.from("songs").select("*", { count: "exact", head: true });
-
-        setStatus({
-          youtube: ytOk,
-          apiKeys: apiOk,
-          firstSong: (count || 0) > 0,
-        });
-      }
-    } catch (err) {
-      console.error("Health check failed:", err);
-    }
-  };
-
-  const steps = [
+  const s = health?.services || {};
+  const items = [
     {
-      title: "Welcome to Control Center",
-      description: "Let's get your production pipeline ready. This will only take a minute.",
-      icon: ShieldCheck,
-      action: () => setStep(1),
-      button: "Start Setup",
+      label: "Two-step verification on your admin account",
+      done: !!me?.user?.totp_enabled,
+      how: "Security & 2FA tab",
+    },
+    ...(["llm", "image", "video", "song"] as const).map((step) => {
+      const p = health?.providers?.[step];
+      const names: Record<string, string> = {
+        llm: "Lyrics + scene plan",
+        image: "Scene images",
+        video: "Animated clips",
+        song: "Song",
+      };
+      const how: Record<string, string> = {
+        gemini: "GEMINI_API_KEY in toto.env (aistudio.google.com)",
+        claude: "ANTHROPIC_API_KEY in toto.env",
+        leonardo: "LEONARDO_API_KEY in toto.env",
+        kling: "KLING_ACCESS_KEY + KLING_SECRET_KEY in toto.env",
+        kenburns: "ffmpeg (full_deploy.sh installs it)",
+        lyria: "GEMINI_API_KEY in toto.env",
+        manual: "",
+      };
+      return {
+        label: `${names[step]}: ${p?.provider ?? "…"}${p?.provider === "manual" ? " (upload your Suno song)" : ""}`,
+        done: !!p?.ready,
+        how: how[p?.provider ?? ""] || "",
+      };
+    }),
+    {
+      label: "Telegram (alerts, reset codes, render previews)",
+      done: !!s.telegram,
+      how: "TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID",
+    },
+    { label: "ffmpeg installed", done: !!s.ffmpeg, how: "full_deploy.sh installs it" },
+    {
+      label: "Telugu YouTube channel authorised",
+      done: !!health?.channels?.te,
+      how: "YouTube & Sync tab → Upload token",
+    },
+    { label: "First production created", done: songs.length > 0, how: "New Song tab" },
+    {
+      label: "First video rendered",
+      done: videos.some((v: any) => v.video_path),
+      how: "Video Pipeline → Render on server",
     },
     {
-      title: "Connect YouTube",
-      description:
-        "Place your `client_secret.json` in the `toto/` folder and run the authorization flow in the Settings tab.",
-      icon: Settings,
-      status: status.youtube,
-      action: () => setStep(2),
-      button: "Next Step",
-    },
-    {
-      title: "API Credentials",
-      description:
-        "Ensure your Anthropic, Leonardo, and Kling keys are set in the environment or Settings tab.",
-      icon: ShieldCheck,
-      status: status.apiKeys,
-      action: () => setStep(3),
-      button: "Next Step",
-    },
-    {
-      title: "Start Your First Song",
-      description:
-        "You're all set! Head over to the 'New Song' tab to start your first Toto & Mimi adventure.",
-      icon: Music,
-      status: status.firstSong,
-      action: () => {
-        localStorage.setItem("onboarding_completed", "true");
-        setIsOpen(false);
-      },
-      button: "Let's Go!",
+      label: "Magic Box published",
+      done: videos.some((v: any) => v.stage === "published"),
+      how: "Approve → Schedule & upload",
     },
   ];
-
-  const currentStep = steps[step];
-
-  if (!isOpen || !currentStep) return null;
-
-  const Icon = currentStep.icon;
+  const doneCount = items.filter((i) => i.done).length;
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4 backdrop-blur-sm">
-      <div className="bg-white rounded-[2.5rem] w-full max-w-lg p-10 shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="absolute top-0 left-0 w-full h-2 bg-muted">
+    <div className="max-w-3xl space-y-8">
+      <div>
+        <h2 className="text-3xl font-black">Setup Checklist</h2>
+        <p className="text-sm font-bold text-muted-foreground mt-1">
+          {doneCount} of {items.length} done
+        </p>
+      </div>
+      <div className="w-full h-3 bg-muted rounded-full overflow-hidden">
+        <div
+          className="h-full bg-primary transition-all"
+          style={{ width: `${(doneCount / items.length) * 100}%` }}
+        />
+      </div>
+      <div className="space-y-3">
+        {items.map((i) => (
           <div
-            className="h-full bg-primary transition-all duration-500"
-            style={{ width: `${((step + 1) / steps.length) * 100}%` }}
-          />
-        </div>
-
-        <div className="flex flex-col items-center text-center">
-          <div className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center text-primary mb-8 shadow-inner">
-            <Icon size={40} strokeWidth={2.5} />
-          </div>
-
-          <h3 className="text-3xl font-black mb-4">{currentStep.title}</h3>
-          <p className="text-muted-foreground font-medium text-lg leading-relaxed mb-10">
-            {currentStep.description}
-          </p>
-
-          <div className="w-full space-y-4 mb-10">
-            {steps.slice(1).map((s, i) => (
-              <div
-                key={i}
-                className={`flex items-center gap-4 p-4 rounded-2xl border transition-colors ${s.status ? "bg-green-50 border-green-200" : "bg-muted/50 border-transparent"}`}
-              >
-                {s.status ? (
-                  <CheckCircle2 className="text-green-500" size={20} />
-                ) : (
-                  <Circle className="text-muted-foreground/30" size={20} />
-                )}
-                <span
-                  className={`font-bold text-sm ${s.status ? "text-green-700" : "text-muted-foreground"}`}
-                >
-                  {s.title}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={currentStep.action}
-            className="w-full bg-primary text-white py-5 rounded-[1.25rem] font-black text-xl shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 group"
+            key={i.label}
+            className={`flex items-center gap-4 p-4 rounded-2xl border ${i.done ? "bg-green-50 border-green-200" : "bg-white border-border"}`}
           >
-            {currentStep.button}
-            <ArrowRight size={24} className="group-hover:translate-x-1 transition-transform" />
-          </button>
-
-          {step > 0 && (
-            <button
-              onClick={() => setStep(step - 1)}
-              className="mt-6 text-sm font-bold text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Back
-            </button>
-          )}
-        </div>
+            {i.done ? (
+              <CheckCircle2 className="text-green-500 flex-shrink-0" size={20} />
+            ) : (
+              <Circle className="text-muted-foreground/30 flex-shrink-0" size={20} />
+            )}
+            <div className="flex-grow">
+              <p className={`font-bold text-sm ${i.done ? "text-green-700" : ""}`}>{i.label}</p>
+              {!i.done && <p className="text-xs font-bold text-muted-foreground">{i.how}</p>}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -16,10 +16,9 @@ from app.mla import automation
 ALERT_WEBHOOK = os.getenv("ALERT_WEBHOOK")
 
 async def send_alert(message: str):
-    """Placeholder for alert logic."""
     print(f"ALERT: {message}")
-    db.log_health("alert", "sent", error=message)
-    # In real prod, use requests to send to Telegram/Discord/Slack
+    from app import notify
+    notify.telegram(f"⚠️ {message}")
 
 # Global sync state for integration status tracking
 SYNC_STATE = {
@@ -27,6 +26,7 @@ SYNC_STATE = {
     "instagram": {"last_sync": None, "status": "idle", "error": None, "progress": 0},
 }
 SYNC_QUEUE = []
+_LAST_DB_PROBE = 0.0
 
 async def sync_worker():
     """Background loop that processes sync requests for YouTube/Instagram."""
@@ -60,9 +60,7 @@ async def sync_worker():
                     await automation.check_rollout_stage(platform="youtube")
 
                 elif platform == "instagram":
-                    # Instagram sync logic
-                    await asyncio.sleep(2)
-                    SYNC_STATE[platform]["progress"] = 100
+                    raise RuntimeError("Instagram sync is stage 3 (README section 5) - not built yet")
                 
                 SYNC_STATE[platform]["progress"] = 100
                 SYNC_STATE[platform]["status"] = "idle"
@@ -74,17 +72,18 @@ async def sync_worker():
                 auth.log_auth("sync_fail", email="system", reason=f"{platform} sync failed: {str(e)}")
                 await send_alert(f"Sync failed for {platform}: {str(e)}")
         
-        # Periodic background health check
-        try:
-            start = time.time()
-            # Simple check for DB and YT stats
-            with db.connect() as cx:
-                cx.execute("SELECT 1")
-            latency = int((time.time() - start) * 1000)
-            db.log_health("database", "ok", latency)
-        except Exception as e:
-            db.log_health("database", "fail", 0, str(e))
-            await send_alert(f"Database health check failed: {str(e)}")
+        # Database probe every 5 minutes (it used to write a row every second)
+        global _LAST_DB_PROBE
+        if time.time() - _LAST_DB_PROBE >= 300:
+            _LAST_DB_PROBE = time.time()
+            try:
+                start = time.time()
+                with db.connect() as cx:
+                    cx.execute("SELECT 1")
+                db.log_health("database", "ok", int((time.time() - start) * 1000))
+            except Exception as e:
+                db.log_health("database", "fail", 0, str(e))
+                await send_alert(f"Database health check failed: {str(e)}")
 
         await asyncio.sleep(1)
 

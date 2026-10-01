@@ -35,7 +35,7 @@ async def perform_check():
     try:
         import subprocess
         # Check if we are behind origin/main
-        subprocess.run(["git", "fetch", "origin"], check=True, capture_output=True, cwd="/srv/toto/app")
+        subprocess.run(["git", "fetch", "origin"], check=True, capture_output=True, cwd="/srv/toto/app", timeout=30)
         
         # Compare local HEAD with origin/main
         local_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd="/srv/toto/app").strip()
@@ -116,14 +116,21 @@ async def perform_check():
     except ImportError:
         pass
 
-    # 4. Check Nginx (internal check to frontend port)
+    # 4. Website (the Node frontend nginx proxies to)
+    web = os.getenv("WEB_INTERNAL_URL", "http://127.0.0.1:3000/")
     try:
-        resp = requests.get("http://localhost:8080/api/health/live", timeout=2) # Proxied via Nginx or direct dev server
-        results["services"]["nginx"] = {"ok": resp.status_code == 200}
-        db.log_health("nginx", "ok")
+        resp = requests.get(web, timeout=5)
+        ok = resp.status_code == 200
+        results["services"]["website"] = {"ok": ok}
+        db.log_health("website", "ok" if ok else "fail", error="" if ok else f"HTTP {resp.status_code}")
+        if not ok:
+            results["ok"] = False
+            results["errors"].append(f"Website answered HTTP {resp.status_code}")
     except Exception as e:
-        results["services"]["nginx"] = {"ok": False, "error": str(e)}
-        db.log_health("nginx", "fail", error=str(e))
+        results["services"]["website"] = {"ok": False, "error": str(e)}
+        results["ok"] = False
+        results["errors"].append(f"Website unreachable: {e}")
+        db.log_health("website", "fail", error=str(e))
 
     
     return results

@@ -1,0 +1,436 @@
+"""
+tests/test_14_autopilot.py
+──────────────────────────
+Continuous posting with Telegram as the only gateway.
+
+  14.1  publish slots: parsing, next free slot, 2-hour lead, taken slots skipped
+  14.2  paused autopilot does nothing; running autopilot starts a new song
+  14.3  spend guards: daily render cap and pipeline buffer
+  14.4  approved videos upload first, and get a slot if theirs has passed
+  14.5  a failed upload is not retried until Retry is pressed in Telegram
+  14.6  Telegram updates from any other chat are ignored
+  14.7  Approve / Reject / Redo visuals buttons
+  14.8  /pause /resume /topic /status commands
+  14.9  song sent as a Telegram reply lands on the right video and unblocks it
+  14.10 review message: thumbnail, 480p preview, approval buttons
+  14.11 retention at 30 s from a YouTube Analytics curve
+  14.12 YouTube upload body: AI disclosure on, only writable status fields
+  14.13 FULL loop: autopilot -> song by Telegram -> render -> Approve -> YouTube
+
+Offline. Telegram, YouTube and the job processes are replaced by recorders.
+"""
+import datetime as dt
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from _harness import ok, bad, skip, timed  # noqa: E402
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+CHAT = "555"
+SENT: list = []
+STARTED: list = []
+
+
+def _setup():
+    import config
+    from app import db, notify, telegram_bot, jobs, autopilot
+    tmp = Path(tempfile.mkdtemp(prefix="totomimi_auto_"))
+    db.DB_PATH = tmp / "auto.db"
+    db.init(db.DB_PATH)
+    config.GEMINI_API_KEY = None                  # topic bank, no network
+    notify.telegram_config = lambda: ("token", CHAT)
+
+    def fake_api(method, files=None, timeout=60, **payload):
+        SENT.append((method, payload, sorted(files or {})))
+        if method == "getFile":
+            return {"file_path": "music/file_1.mp3"}
+        return {"message_id": 1000 + len(SENT)}
+
+    telegram_bot._api = fake_api
+    telegram_bot._download = lambda path: b"ID3" + b"\0" * 5000
+
+    def fake_start(kind, video_id, created_by):
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="completed")
+        STARTED.append((kind, video_id))
+        return jid
+
+    jobs.start = fake_start
+    autopilot.jobs.start = fake_start
+    return db, telegram_bot, autopilot
+
+
+def _cb(data, chat=CHAT):
+    return {"update_id": 1, "callback_query": {"id": "cb1", "data": data,
+                                               "message": {"message_id": 77, "chat": {"id": int(chat)}}}}
+
+
+def _msg(text="", chat=CHAT, **extra):
+    m = {"message_id": 90, "chat": {"id": int(chat)}, "text": text}
+    m.update(extra)
+    return {"update_id": 2, "message": m}
+
+
+def test_slots(db, tg, ap):
+    ap.set_setting("slots", "Mon 18:00, Fri 07:30")
+    now = dt.datetime(2026, 10, 5, 17, 0, tzinfo=IST)          # Monday 17:00
+    first = ap.next_free_slot(now)
+    problems = []
+    if first != dt.datetime(2026, 10, 9, 7, 30, tzinfo=IST):    # Mon 18:00 is < 2h away
+        problems.append(f"first slot {first}")
+    sid = db.create_song("slot-hold", "slot hold", "", ["te"])
+    v = [x for x in db.list_videos() if x["song_id"] == sid][0]
+    db.update_video(v["id"], publish_at=first.isoformat())
+    db.set_stage(v["id"], "scheduled")
+    second = ap.next_free_slot(now)
+    if second != dt.datetime(2026, 10, 12, 18, 0, tzinfo=IST):
+        problems.append(f"taken slot not skipped: {second}")
+    try:
+        ap.set_setting("slots", "Funday 25:00")
+        problems.append("bad slot accepted")
+    except ValueError:
+        pass
+    db.set_stage(v["id"], "published")
+    ap.set_setting("slots", ap.DEFAULTS["slots"])
+    if problems:
+        return bad("14.1 publish slots", "; ".join(problems))
+    return ok("14.1 publish slots", "2 h lead, taken slots skipped, bad input rejected")
+
+
+def test_paused_then_new(db, tg, ap):
+    ap.set_setting("enabled", "0")
+    if ap.tick() != "paused":
+        return bad("14.2 pause / new song", "paused autopilot acted")
+    ap.set_setting("enabled", "1")
+    did = ap.tick()
+    if not did.startswith("new ") or STARTED[-1][0] != "render":
+        return bad("14.2 pause / new song", f"tick did {did!r}")
+    return ok("14.2 pause / new song", did)
+
+
+def test_guards(db, tg, ap):
+    # cap is 1/day and the previous test used it
+    did = ap.tick()
+    if did != "daily cap reached":
+        return bad("14.3 spend guards", f"expected cap, got {did!r}")
+    ap.set_setting("max_per_day", "10")
+    ap.set_setting("buffer", "2")
+    # the new song from 14.2 is in flight (planned); one more fits, then the buffer is full
+    for v in db.list_videos():
+        if v["stage"] == "planned":
+            db.set_stage(v["id"], "awaiting_approval")
+    ap.tick()
+    for v in db.list_videos():
+        if v["stage"] == "planned":
+            db.set_stage(v["id"], "awaiting_approval")
+    did = ap.tick()
+    ap.set_setting("buffer", "3")
+    if did != "buffer full":
+        return bad("14.3 spend guards", f"expected buffer full, got {did!r}")
+    return ok("14.3 spend guards", "daily cap and buffer both stop new renders")
+
+
+def test_publish_first(db, tg, ap):
+    v = [x for x in db.list_videos() if x["stage"] == "awaiting_approval"][0]
+    past = (dt.datetime.now(IST) - dt.timedelta(hours=1)).isoformat()
+    db.update_video(v["id"], publish_at=past)
+    db.set_stage(v["id"], "approved")
+    did = ap.tick()
+    after = db.get_video(v["id"])
+    if did != f"publish {v['id']}":
+        return bad("14.4 uploads first", f"tick did {did!r}")
+    if dt.datetime.fromisoformat(after["publish_at"]) <= dt.datetime.now(IST):
+        return bad("14.4 uploads first", "a past slot was kept")
+    return ok("14.4 uploads first", "approved video uploaded before new renders, past slot replaced")
+
+
+def test_failed_publish_blocked(db, tg, ap):
+    v = [x for x in db.list_videos() if x["stage"] == "approved"][0]
+    with db.connect() as c:
+        c.execute("UPDATE jobs SET status='failed' WHERE video_id=? AND type='publish'", (v["id"],))
+    did = ap.tick()
+    if did.startswith("publish"):
+        return bad("14.5 no blind retries", "failed upload retried automatically")
+    tg.handle_update(_cb(f"rt:{v['id']}"))
+    did = ap.tick()
+    if did != f"publish {v['id']}":
+        return bad("14.5 no blind retries", f"Retry did not re-queue: {did!r}")
+    db.set_stage(v["id"], "scheduled")
+    return ok("14.5 no blind retries", "blocked until Retry, then uploaded")
+
+
+def test_foreign_chat(db, tg, ap):
+    v = [x for x in db.list_videos() if x["stage"] == "awaiting_approval"][0]
+    tg.handle_update(_cb(f"ap:{v['id']}", chat="999"))
+    tg.handle_update(_msg("/pause", chat="999"))
+    if db.get_video(v["id"])["stage"] != "awaiting_approval" or ap.setting("enabled") != "1":
+        return bad("14.6 other chats ignored", "a stranger changed state")
+    return ok("14.6 other chats ignored", "approve and /pause from chat 999 had no effect")
+
+
+def test_buttons(db, tg, ap):
+    from pipeline import runner
+    problems = []
+    waiting = [x for x in db.list_videos() if x["stage"] == "awaiting_approval"]
+    a = waiting[0]
+    tg.handle_update(_cb(f"ap:{a['id']}"))
+    av = db.get_video(a["id"])
+    if av["stage"] != "approved" or not av["publish_at"]:
+        problems.append("approve did not schedule")
+    tg.handle_update(_cb(f"ap:{a['id']}"))           # double press is harmless
+    sid = db.create_song("btn-test", "button test", "", ["te"])
+    b = [x for x in db.list_videos() if x["song_id"] == sid][0]
+    db.set_stage(b["id"], "awaiting_approval")
+    job = runner.job_dir_for(b)
+    (job / "images").mkdir(parents=True, exist_ok=True)
+    (job / "images" / "scene_01.jpg").write_bytes(b"x")
+    (job / "final.mp4").write_bytes(b"x")
+    (job / "song.mp3").write_bytes(b"x")
+    db.update_video(b["id"], job_dir=str(job))
+    tg.handle_update(_cb(f"rd:{b['id']}"))
+    if db.get_video(b["id"])["stage"] != "song_ready" or (job / "final.mp4").exists() \
+            or (job / "images").exists() or not (job / "song.mp3").exists():
+        problems.append("redo did not reset visuals while keeping the song")
+    db.set_stage(b["id"], "awaiting_approval")
+    tg.handle_update(_cb(f"rj:{b['id']}"))
+    if db.get_video(b["id"])["stage"] != "rejected":
+        problems.append("reject did not reject")
+    shutil.rmtree(job, ignore_errors=True)
+    db.set_stage(a["id"], "scheduled")
+    if problems:
+        return bad("14.7 Telegram buttons", "; ".join(problems))
+    return ok("14.7 Telegram buttons", "approve→slot, redo keeps song, reject, double press safe")
+
+
+def test_commands(db, tg, ap):
+    SENT.clear()
+    tg.handle_update(_msg("/pause"))
+    paused = ap.setting("enabled") == "0"
+    tg.handle_update(_msg("/resume"))
+    tg.handle_update(_msg("/topic Bathukamma flowers song"))
+    tg.handle_update(_msg("/status"))
+    queued = any(s["topic"] == "Bathukamma flowers song" for s in db.list_songs())
+    texts = " ".join(p.get("text", "") for m, p, f in SENT if m == "sendMessage")
+    if not (paused and ap.setting("enabled") == "1" and queued and "In flight" in texts):
+        return bad("14.8 Telegram commands", f"paused={paused} queued={queued}")
+    return ok("14.8 Telegram commands", "/pause, /resume, /topic queued, /status answered")
+
+
+def test_song_reply(db, tg, ap):
+    from pipeline import runner
+    sid = db.create_song("song-reply", "song reply test", "", ["te"])
+    v = [x for x in db.list_videos() if x["song_id"] == sid][0]
+    job = runner.job_dir_for(v)
+    job.mkdir(parents=True, exist_ok=True)
+    (job / "lyrics.txt").write_text("la la", encoding="utf-8")
+    (job / "suno_style.txt").write_text("pop", encoding="utf-8")
+    db.update_video(v["id"], job_dir=str(job))
+    db.set_stage(v["id"], "song_pending")
+    jid = db.create_job("render", v["id"], created_by="autopilot")
+    db.update_job(jid, status="needs_input")
+    SENT.clear()
+    tg.ask_for_song(v["id"])
+    lyrics_msg = [p for m, p, f in SENT if m == "sendMessage"][-1]
+    mid = 1000 + len(SENT)
+    tg.handle_update(_msg("", audio={"file_id": "F1", "file_size": 4_000_000, "file_name": "Song.mp3"},
+                          reply_to_message={"message_id": mid}))
+    problems = []
+    if "Reply to THIS message" not in lyrics_msg["text"]:
+        problems.append("lyrics message has no reply instruction")
+    if db.get_video(v["id"])["stage"] != "song_ready" or not (job / "song.mp3").exists():
+        problems.append("song not attached")
+    if ap._blocked(v["id"], "render"):
+        problems.append("render still blocked after the song arrived")
+    shutil.rmtree(job, ignore_errors=True)
+    db.set_stage(v["id"], "rejected")
+    if problems:
+        return bad("14.9 song by Telegram reply", "; ".join(problems))
+    return ok("14.9 song by Telegram reply", "saved to the right video, stage song_ready, render unblocked")
+
+
+def test_review_message(db, tg, ap):
+    if not shutil.which("ffmpeg"):
+        return skip("14.10 review message", "ffmpeg missing")
+    import config
+    from pipeline import runner
+    sid = db.create_song("review-msg", "review message", "Review Song", ["te"])
+    v = [x for x in db.list_videos() if x["song_id"] == sid][0]
+    job = runner.job_dir_for(v)
+    job.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=1920x1080:d=3",
+                    "-f", "lavfi", "-i", "sine=d=3", "-shortest", str(job / "final.mp4")], check=True)
+    from PIL import Image
+    Image.new("RGB", (1280, 720), (200, 50, 50)).save(job / "thumbnail.jpg")
+    db.update_video(v["id"], job_dir=str(job), video_path=runner.media_path(job / "final.mp4"),
+                    thumb_path=runner.media_path(job / "thumbnail.jpg"), duration_sec=3)
+    db.set_stage(v["id"], "awaiting_approval")
+    SENT.clear()
+    tg.send_review(v["id"])
+    methods = [m for m, p, f in SENT]
+    buttons = SENT[-1][1].get("reply_markup", {}).get("inline_keyboard", [])
+    datas = {b["callback_data"] for row in buttons for b in row}
+    preview = job / "preview_480p.mp4"
+    shutil.rmtree(job, ignore_errors=True)
+    db.set_stage(v["id"], "rejected")
+    if methods[:2] != ["sendPhoto", "sendVideo"] or datas != {f"ap:{v['id']}", f"rd:{v['id']}", f"rj:{v['id']}"}:
+        return bad("14.10 review message", f"sent {methods}, buttons {datas}")
+    return ok("14.10 review message", "thumbnail + 480p preview + Approve/Redo/Reject")
+
+
+def test_retention_math(db, tg, ap):
+    from app.youtube_stats import retention_at
+    rows = [[i / 100, 1.2 - i / 100] for i in range(1, 101)]
+    at_20 = retention_at(rows, 30, 150)                   # 30 s of 150 s = 0.20 -> 1.00
+    capped = retention_at([[0.2, 1.3]], 30, 150)          # rewinds push it over 1
+    nearest = retention_at([[0.1, 0.9], [0.2, 0.4], [0.3, 0.3]], 30, 150)
+    if (at_20, capped, nearest) != (100.0, 100.0, 40.0) or retention_at([], 30, 150) is not None:
+        return bad("14.11 retention at 30 s", f"got {at_20}, {capped}, {nearest}")
+    return ok("14.11 retention at 30 s", "nearest curve point, capped at 100%, empty -> none")
+
+
+def test_upload_body(db, tg, ap):
+    from pipeline import upload
+
+    class Req:
+        def next_chunk(self):
+            return None, {"id": "YT123"}
+
+    class Videos:
+        body = None
+
+        def insert(self, part, body, media_body):
+            Videos.body = body
+            return Req()
+
+    class YT:
+        def videos(self):
+            return Videos()
+
+    f = Path(tempfile.mkdtemp()) / "v.mp4"
+    f.write_bytes(b"\0" * 1024)
+    when = dt.datetime(2030, 1, 1, 18, 0, tzinfo=IST)
+    vid = upload._upload_video(YT(), f, "t", "d", ["a"], when, "te")
+    st = Videos.body["status"]
+    problems = []
+    if st.get("containsSyntheticMedia") is not True:
+        problems.append("AI disclosure not set")
+    if st.get("selfDeclaredMadeForKids") is not True or "madeForKids" in st:
+        problems.append("made-for-kids field wrong")
+    if {"categoryId", "language"} & set(st):
+        problems.append("snippet fields leaked into status")
+    if st.get("privacyStatus") != "private" or not st.get("publishAt") or vid != "YT123":
+        problems.append("schedule fields wrong")
+    if problems:
+        return bad("14.12 YouTube upload body", "; ".join(problems))
+    return ok("14.12 YouTube upload body", "AI disclosure on, made for kids, private + publishAt")
+
+
+def test_full_loop(db, tg, ap):
+    """Autopilot -> lyrics -> song by Telegram reply -> render -> review ->
+    Approve button -> YouTube upload. Jobs run in-process; only Gemini,
+    Telegram and YouTube network calls are faked."""
+    if not shutil.which("ffmpeg"):
+        return skip("14.13 full posting loop", "ffmpeg missing")
+    try:
+        import google.genai  # noqa: F401
+    except Exception:
+        return skip("14.13 full posting loop", "google-genai not installed")
+    import config
+    import test_13_providers as t13
+    from app import run_job, jobs
+    from pipeline import runner, upload
+
+    t13._install_fake()                           # Gemini plan + images
+    config.SONG_PROVIDER = "manual"
+    for v in db.list_videos():                    # start from an empty pipeline
+        if v["stage"] not in ("published", "scheduled", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    ap.set_setting("enabled", "1")
+    ap.set_setting("max_per_day", "10")
+
+    def run_inline(kind, video_id, created_by):
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="running")
+        run_job.main(jid)
+        return jid
+    jobs.start = run_inline
+    ap.jobs.start = run_inline
+    orig_plan = runner.plan
+    runner.plan = lambda video_id, progress, scenes=11: orig_plan(video_id, progress, scenes=4)
+    song = Path(tempfile.mkdtemp()) / "suno.mp3"
+    t13._song_mp3(song, seconds=12)
+    tg._download = lambda path: song.read_bytes()
+    token = upload.token_path_for("te")
+    made_token = not token.exists()
+    if made_token:
+        token.parent.mkdir(parents=True, exist_ok=True)
+        token.write_text("{}")
+    uploads = []
+    orig_upload = upload.upload
+    upload.upload = lambda *a, **k: uploads.append(a) or f"YT{len(uploads)}"
+    steps, vid = [], None
+    try:
+        SENT.clear()
+        did = ap.tick()                                       # new topic -> plan -> needs song
+        vid = int(did.split()[1].rstrip(":"))
+        steps.append(f"tick1 {did} -> {db.get_video(vid)['stage']}")
+        ask = [i for i, (m, p, f) in enumerate(SENT) if "Reply to THIS message" in p.get("text", "")]
+        tg.handle_update(_msg("", audio={"file_id": "F", "file_size": song.stat().st_size,
+                                         "file_name": "suno.mp3"},
+                              reply_to_message={"message_id": 1001 + ask[-1]}))
+        steps.append(f"song -> {db.get_video(vid)['stage']}")
+        SENT.clear()
+        did = ap.tick()                                       # full render -> review
+        review = [m for m, p, f in SENT]
+        steps.append(f"tick2 {did} -> {db.get_video(vid)['stage']}, telegram {review}")
+        tg.handle_update(_cb(f"ap:{vid}"))
+        steps.append(f"approve -> {db.get_video(vid)['stage']}")
+        SENT.clear()
+        did = ap.tick()                                       # upload
+        v = db.get_video(vid)
+        steps.append(f"tick3 {did} -> {v['stage']} {v['youtube_id']}")
+        posted = any("Uploaded" in p.get("text", "") for m, p, f in SENT)
+        with db.connect() as c:
+            n_shorts = c.execute("SELECT COUNT(*) n FROM shorts WHERE video_id=? AND youtube_id IS NOT NULL",
+                                 (vid,)).fetchone()["n"]
+    finally:
+        runner.plan = orig_plan
+        upload.upload = orig_upload
+        if made_token:
+            token.unlink(missing_ok=True)
+        if vid:
+            shutil.rmtree(runner.job_dir_for(db.get_video(vid)), ignore_errors=True)
+    v = db.get_video(vid)
+    good = (v["stage"] == "scheduled" and v["youtube_id"] == "YT1" and posted
+            and n_shorts >= 1 and len(uploads) == 1 + n_shorts and "sendVideo" in review)
+    if not good:
+        return bad("14.13 full posting loop", " | ".join(steps) +
+                   f" | posted={posted} uploads={len(uploads)} shorts={n_shorts}")
+    return ok("14.13 full posting loop",
+              f"#{vid}: needs song → song_ready → rendered + reviewed → approved → "
+              f"uploaded (1 video + {n_shorts} shorts), Telegram told, live {v['publish_at'][:16]}")
+
+
+def run():
+    try:
+        db, tg, ap = _setup()
+    except Exception as e:
+        return [bad("autopilot setup", f"{type(e).__name__}: {e}")]
+    tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
+             test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
+             test_song_reply, test_review_message, test_retention_math, test_upload_body,
+             test_full_loop]
+    return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
+
+
+if __name__ == "__main__":
+    from run_all import report
+    rs = run()
+    report("Autopilot + Telegram gateway", rs)
+    sys.exit(1 if any(r.status == "FAIL" for r in rs) else 0)

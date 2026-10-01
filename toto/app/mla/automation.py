@@ -22,16 +22,9 @@ async def check_rollout_stage(platform="youtube"):
         db.set_config("rollout_stage", "1")
         db.log(f"Stage 1 Activated: Avg Retention {avg_retention:.1f}% met target {target}%", stage="system")
         
-        # Trigger Alert
-        auth.trigger_security_alert(
-            event="STAGE_UPGRADE",
-            details={
-                "old_stage": 0,
-                "new_stage": 1,
-                "metric": "retention",
-                "value": avg_retention
-            }
-        )
+        from app import notify
+        notify.telegram(f"🎉 Stage 0 gate passed: average 30s retention {avg_retention:.1f}% "
+                        f"(target {target}%). Stage 1 is unlocked.")
         print(f"🎉 Stage 1 Activated! Average Retention: {avg_retention:.1f}%")
 
 def get_mla_validation_status(video_data):

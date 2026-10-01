@@ -23,6 +23,7 @@ STAGES = [
     "scheduled",          # 9. uploaded with a future publishAt
     "published",          # 9. live on YouTube
     "failed",
+    "rejected",           # you rejected it in Telegram; autopilot moves on
 ]
 
 STAGE_LABEL = {
@@ -38,6 +39,7 @@ STAGE_LABEL = {
     "scheduled":         "Scheduled",
     "published":         "Published",
     "failed":            "Failed",
+    "rejected":          "Rejected",
 }
 
 _SCHEMA = """
@@ -207,6 +209,7 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
     status       TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'working', 'completed', 'failed'
     retry_count  INTEGER DEFAULT 0,
     result       TEXT,
+    agent_reasoning TEXT,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
 );
@@ -242,11 +245,6 @@ CREATE TABLE IF NOT EXISTS milestone_logs (
     ts           TEXT    NOT NULL
 );
 
-INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
-(10, 'Implement Phase Roadmap UI', 'Agent', 'working', '2026-08-23T07:10:00Z'),
-(10, 'Create Revenue Agent', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
-(10, 'Harden Social-Feedback Loop', 'Agent', 'pending', '2026-08-23T07:10:00Z'),
-(10, 'Multi-Language Monetization Landing', 'Marketing', 'pending', '2026-08-23T07:10:00Z');
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -257,10 +255,6 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     level        TEXT DEFAULT 'info'
 );
 
-INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
-(11, 'Advanced Revenue & LTV Prediction', 'RevenueAgent', 'completed', '2026-08-23T07:45:00Z'),
-(11, 'Intelligent Assets & Metadata Optimizer', 'Marketing', 'completed', '2026-08-23T07:45:00Z'),
-(11, 'Enterprise Operations & Hardened Security', 'Ops', 'completed', '2026-08-23T07:45:00Z');
 
 
 
@@ -296,14 +290,6 @@ CREATE TABLE IF NOT EXISTS thumbnails (
     created_at   TEXT NOT NULL
 );
 
-INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) VALUES 
-(11, 'Dynamic Pricing Engine', 'RevenueAgent', 'completed', '2026-08-23T07:35:00Z'),
-(11, 'AI Thumbnail Agent (A/B Testing)', 'Marketing', 'completed', '2026-08-23T07:35:00Z'),
-(11, 'Parent Premium Hub', 'Product', 'completed', '2026-08-23T07:35:00Z'),
-(11, 'Multi-Worker VPS Orchestration', 'Ops', 'completed', '2026-08-23T07:35:00Z'),
-(12, 'Universal Language Engine', 'Localizer', 'pending', '2026-08-23T08:00:00Z'),
-(12, 'Hyper-Global SEO & Metadata', 'Marketing', 'pending', '2026-08-23T08:00:00Z'),
-(12, 'Global Market Insight Dashboard', 'Product', 'pending', '2026-08-23T08:00:00Z');
 
 """
 
@@ -316,7 +302,7 @@ def today() -> str:
 
 @contextmanager
 def connect(path: Path | str | None = None):
-    conn = sqlite3.connect(str(path or DB_PATH))
+    conn = sqlite3.connect(str(path or DB_PATH), timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     try:
@@ -328,29 +314,58 @@ def connect(path: Path | str | None = None):
     finally:
         conn.close()
 
+
+# The real plan from README.md section 6. Every gate is a number, not a feeling.
+ROADMAP = [
+    (0, "Deploy totomimi.com on Lightsail (login, HTTPS, backups)", "You"),
+    (0, "Render the Magic Box video on the server", "You"),
+    (0, "Publish Magic Box and measure 30-day retention (target 35%)", "You"),
+    (1, "Produce 8-10 more Telugu videos on the proven format", "You"),
+    (2, "Verify multi-language audio eligibility in YouTube Studio", "You"),
+    (2, "Add Hindi/English/Tamil audio tracks on the same channel", "You"),
+    (3, "Instagram: parents-first content", "You"),
+    (4, "Separate language channels (only if stage 2 data demands it)", "You"),
+]
+
+
+def _migrate(c):
+    """Lightweight, idempotent migrations for databases created by older code."""
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(health_checks)")}
+    for col in ("acked_at", "acked_by", "escalated_at", "resolved_at"):
+        if col not in cols:
+            c.execute(f"ALTER TABLE health_checks ADD COLUMN {col} TEXT")
+
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(agent_tasks)")}
+    if "agent_reasoning" not in cols:
+        c.execute("ALTER TABLE agent_tasks ADD COLUMN agent_reasoning TEXT")
+
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(jobs)")}
+    for col, ddl in (("log_path", "TEXT NOT NULL DEFAULT ''"),
+                     ("pid", "INTEGER"),
+                     ("created_by", "TEXT NOT NULL DEFAULT ''")):
+        if col not in cols:
+            c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
+
+    # older code re-inserted the milestone seed on every init(); collapse dupes
+    c.execute("DELETE FROM milestones WHERE id NOT IN "
+              "(SELECT MIN(id) FROM milestones GROUP BY phase, task)")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_milestones ON milestones(phase, task)")
+    if c.execute("SELECT COUNT(*) n FROM milestones").fetchone()["n"] == 0:
+        for phase, task, owner in ROADMAP:
+            c.execute("INSERT OR IGNORE INTO milestones (phase, task, owner, status, updated_at) "
+                      "VALUES (?,?,?,?,?)", (phase, task, owner, "pending", now()))
+
+
 def init(path: Path | str | None = None):
     with connect(path) as c:
         c.executescript(_SCHEMA)
-        # lightweight migrations for existing databases
-        cols = {r["name"] for r in c.execute("PRAGMA table_info(health_checks)")}
-        if "acked_at" not in cols:
-            c.execute("ALTER TABLE health_checks ADD COLUMN acked_at TEXT")
-        if "acked_by" not in cols:
-            c.execute("ALTER TABLE health_checks ADD COLUMN acked_by TEXT")
-        if "escalated_at" not in cols:
-            c.execute("ALTER TABLE health_checks ADD COLUMN escalated_at TEXT")
-        if "resolved_at" not in cols:
-            c.execute("ALTER TABLE health_checks ADD COLUMN resolved_at TEXT")
-            
-        # Ensure default automation settings
-        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('global', 0)")
-        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('seo', 0)")
-        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('marketing', 0)")
-        c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES ('traffic', 0)")
+        _migrate(c)
+        for key in ("global", "seo", "marketing", "traffic"):
+            c.execute("INSERT OR IGNORE INTO automation_settings (key, enabled) VALUES (?, 0)", (key,))
     return path or DB_PATH
 
 
-
+# ── config ──────────────────────────────────────────────────────────────────
 
 def get_config(key: str, default: str = "", path=None) -> str:
     with connect(path) as c:
@@ -362,8 +377,60 @@ def set_config(key: str, value: str, path=None):
         c.execute("INSERT INTO config (key, value) VALUES (?,?) "
                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, str(value)))
 
+
+# ── events / audit ──────────────────────────────────────────────────────────
+
+def log(message: str, level: str = "info", stage: str = "", lang: str = "",
+        song_id: int | None = None, path=None):
+    with connect(path) as c:
+        c.execute("INSERT INTO events (ts, level, stage, lang, song_id, message) "
+                  "VALUES (?,?,?,?,?,?)", (now(), level, stage, lang, song_id, message))
+
+def recent_events(limit: int = 50, path=None) -> list[dict]:
+    with connect(path) as c:
+        rows = c.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
+
+def audit(user_email: str, action: str, details: str = "", level: str = "info", path=None):
+    """Every admin write lands here: one audit row plus one event naming the actor."""
+    with connect(path) as c:
+        c.execute("INSERT INTO audit_logs (ts, user_email, action, details, level) VALUES (?,?,?,?,?)",
+                  (now(), user_email, action, details, level))
+    log(f"{user_email}: {action} {details}".strip(), level=level, stage="audit", path=path)
+
+def list_audit(limit: int = 200, since: str | None = None, user: str = "", path=None) -> list[dict]:
+    q, args = "SELECT * FROM audit_logs WHERE 1=1", []
+    if since:
+        q += " AND ts >= ?"; args.append(since)
+    if user:
+        q += " AND user_email LIKE ?"; args.append(f"%{user}%")
+    q += " ORDER BY id DESC LIMIT ?"; args.append(int(limit))
+    with connect(path) as c:
+        rows = c.execute(q, args).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ── songs / videos ──────────────────────────────────────────────────────────
+
+VIDEO_COLUMNS = {"title", "description", "tags", "job_dir", "video_path", "thumb_path",
+                 "duration_sec", "youtube_id", "publish_at", "published_at", "error",
+                 "ig_status"}
+
+
+def _video(row) -> dict:
+    d = dict(row)
+    if isinstance(d.get("tags"), str):
+        try:
+            d["tags"] = json.loads(d["tags"] or "[]")
+        except ValueError:
+            d["tags"] = []
+    return d
+
 def create_song(slug: str, topic: str, title: str = "", langs: list[str] | None = None, path=None) -> int:
     langs = langs or list(LANGUAGES)
+    unknown = [lg for lg in langs if lg not in LANGUAGES]
+    if unknown:
+        raise ValueError(f"Unknown language(s): {', '.join(unknown)}")
     with connect(path) as c:
         cur = c.execute(
             "INSERT INTO songs (slug, topic, title, created_at) VALUES (?,?,?,?)",
@@ -375,7 +442,14 @@ def create_song(slug: str, topic: str, title: str = "", langs: list[str] | None 
                 "INSERT INTO videos (song_id, lang, stage, title, updated_at) VALUES (?,?,?,?,?)",
                 (song_id, lg, "planned", title, now()),
             )
+    log(f"Production '{slug}' created: {topic} ({', '.join(langs)})", stage="planned",
+        song_id=song_id, path=path)
     return song_id
+
+def get_song(song_id: int, path=None) -> dict | None:
+    with connect(path) as c:
+        r = c.execute("SELECT * FROM songs WHERE id=?", (song_id,)).fetchone()
+    return dict(r) if r else None
 
 def list_songs(path=None) -> list[dict]:
     with connect(path) as c:
@@ -383,37 +457,117 @@ def list_songs(path=None) -> list[dict]:
     return [dict(r) for r in rows]
 
 def set_stage(video_id: int, stage: str, error: str = "", path=None):
+    if stage not in STAGES:
+        raise ValueError(f"Unknown stage {stage!r}")
     with connect(path) as c:
-        c.execute("UPDATE videos SET stage=?, error=?, updated_at=? WHERE id=?", (stage, error, now(), video_id))
+        c.execute("UPDATE videos SET stage=?, error=?, updated_at=? WHERE id=?",
+                  (stage, error, now(), video_id))
 
 def update_video(video_id: int, path=None, **fields):
-    allowed = {"title", "description", "tags", "job_dir", "video_path", "thumb_path", "duration_sec", "youtube_id", "publish_at", "published_at", "error", "ig_status"}
-    cols = ", ".join(f"{k}=?" for k in fields if k in allowed)
-    params = [v for k, v in fields.items() if k in allowed]
-    params.extend([now(), video_id])
+    unknown = set(fields) - VIDEO_COLUMNS
+    if unknown:
+        raise KeyError(f"Unknown video column(s): {', '.join(sorted(unknown))}")
+    if not fields:
+        return
+    if "tags" in fields and not isinstance(fields["tags"], str):
+        fields["tags"] = json.dumps(list(fields["tags"] or []), ensure_ascii=False)
+    cols = ", ".join(f"{k}=?" for k in fields)
+    params = list(fields.values()) + [now(), video_id]
     with connect(path) as c:
         c.execute(f"UPDATE videos SET {cols}, updated_at=? WHERE id=?", params)
 
 def get_video(video_id: int, path=None) -> dict | None:
     with connect(path) as c:
-        r = c.execute("SELECT * FROM videos WHERE id=?", (video_id,)).fetchone()
-    return dict(r) if r else None
+        r = c.execute("SELECT v.*, s.topic, s.slug FROM videos v JOIN songs s ON s.id = v.song_id "
+                      "WHERE v.id=?", (video_id,)).fetchone()
+    return _video(r) if r else None
 
 def list_videos(lang: str | None = None, stage: str | None = None, path=None) -> list[dict]:
     q = "SELECT v.*, s.topic, s.slug FROM videos v JOIN songs s ON s.id = v.song_id WHERE 1=1"
     args = []
     if lang: q += " AND v.lang=?"; args.append(lang)
     if stage: q += " AND v.stage=?"; args.append(stage)
+    q += " ORDER BY v.updated_at DESC, v.id DESC"
     with connect(path) as c:
         rows = c.execute(q, args).fetchall()
+    return [_video(r) for r in rows]
+
+def upcoming(limit: int = 20, path=None) -> list[dict]:
+    """Videos with a publish time still ahead of us - the release calendar."""
+    with connect(path) as c:
+        rows = c.execute(
+            "SELECT v.*, s.topic, s.slug FROM videos v JOIN songs s ON s.id = v.song_id "
+            "WHERE v.publish_at IS NOT NULL AND v.publish_at != '' AND v.stage != 'published' "
+            "ORDER BY v.publish_at ASC LIMIT ?", (int(limit),)).fetchall()
+    out = []
+    current = dt.datetime.now(dt.timezone.utc)
+    for r in rows:
+        try:
+            when = dt.datetime.fromisoformat(r["publish_at"])
+        except ValueError:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt.timezone.utc)
+        if when > current:
+            out.append(_video(r))
+    return out
+
+
+# ── stats ───────────────────────────────────────────────────────────────────
+
+def record_video_stats(video_id: int, views: int, likes: int = 0, comments: int = 0,
+                       day: str | None = None, path=None):
+    with connect(path) as c:
+        c.execute(
+            "INSERT INTO video_stats (video_id, day, views, likes, comments) VALUES (?,?,?,?,?) "
+            "ON CONFLICT(video_id, day) DO UPDATE SET views=excluded.views, "
+            "likes=excluded.likes, comments=excluded.comments",
+            (video_id, day or today(), int(views), int(likes), int(comments)))
+
+def record_channel_stats(lang: str, subscribers: int, total_views: int, video_count: int = 0,
+                         day: str | None = None, path=None):
+    with connect(path) as c:
+        c.execute(
+            "INSERT INTO channel_stats (lang, day, subscribers, total_views, video_count) "
+            "VALUES (?,?,?,?,?) ON CONFLICT(lang, day) DO UPDATE SET "
+            "subscribers=excluded.subscribers, total_views=excluded.total_views, "
+            "video_count=excluded.video_count",
+            (lang, day or today(), int(subscribers), int(total_views), int(video_count)))
+
+def channel_series(lang: str, days: int = 30, path=None) -> list[dict]:
+    with connect(path) as c:
+        rows = c.execute(
+            "SELECT day, subscribers, total_views, video_count FROM channel_stats "
+            "WHERE lang=? ORDER BY day DESC LIMIT ?", (lang, int(days))).fetchall()
+    return [dict(r) for r in reversed(rows)]
+
+def top_videos(limit: int = 10, path=None) -> list[dict]:
+    """Each video's latest daily snapshot, highest views first."""
+    with connect(path) as c:
+        rows = c.execute(
+            "SELECT v.id, v.lang, v.title, v.youtube_id, s.topic, vs.views, vs.likes, "
+            "vs.comments, vs.day FROM video_stats vs "
+            "JOIN (SELECT video_id, MAX(day) d FROM video_stats GROUP BY video_id) last "
+            "  ON last.video_id = vs.video_id AND last.d = vs.day "
+            "JOIN videos v ON v.id = vs.video_id JOIN songs s ON s.id = v.song_id "
+            "ORDER BY vs.views DESC LIMIT ?", (int(limit),)).fetchall()
     return [dict(r) for r in rows]
 
 def latest_channel_stats(path=None) -> dict[str, dict]:
     out = {}
     with connect(path) as c:
         for lg in LANGUAGES:
-            r = c.execute("SELECT * FROM channel_stats WHERE lang=? ORDER BY day DESC LIMIT 1", (lg,)).fetchone()
-            out[lg] = dict(r) if r else {"subscribers": 0, "total_views": 0, "video_count": 0}
+            rows = c.execute("SELECT * FROM channel_stats WHERE lang=? ORDER BY day DESC LIMIT 2",
+                             (lg,)).fetchall()
+            if rows:
+                cur = dict(rows[0])
+                prev = dict(rows[1]) if len(rows) > 1 else None
+                cur["subs_delta"] = cur["subscribers"] - prev["subscribers"] if prev else 0
+                cur["views_delta"] = cur["total_views"] - prev["total_views"] if prev else 0
+                out[lg] = cur
+            else:
+                out[lg] = {"subscribers": 0, "total_views": 0, "video_count": 0,
+                           "subs_delta": 0, "views_delta": 0, "day": None}
     return out
 
 def overview(path=None) -> dict:
@@ -423,29 +577,31 @@ def overview(path=None) -> dict:
             counts[r["stage"]] = r["n"]
         total_songs = c.execute("SELECT COUNT(*) n FROM songs").fetchone()["n"]
         total_videos = c.execute("SELECT COUNT(*) n FROM videos").fetchone()["n"]
-        published = c.execute("SELECT COUNT(*) n FROM videos WHERE stage='published'").fetchone()["n"]
-        blocked = c.execute("SELECT COUNT(*) n FROM videos WHERE stage IN ('failed', 'awaiting_approval')").fetchone()["n"]
-        chans = latest_channel_stats(path)
-        return {
-            "songs": total_songs,
-            "videos": total_videos,
-            "published": published,
-            "needs_you": blocked,
-            "subscribers": sum(c["subscribers"] for c in chans.values()),
-            "total_views": sum(c["total_views"] for c in chans.values()),
-            "by_stage": counts,
-            "channels": chans,
-            "stage_order": STAGES,
-            "stage_label": STAGE_LABEL,
-        }
+    chans = latest_channel_stats(path)
+    return {
+        "songs": total_songs,
+        "videos": total_videos,
+        "published": counts.get("published", 0),
+        "needs_you": sum(counts.get(s, 0) for s in ("failed", "awaiting_approval", "song_pending")),
+        "subscribers": sum(ch["subscribers"] for ch in chans.values()),
+        "total_views": sum(ch["total_views"] for ch in chans.values()),
+        "by_stage": counts,
+        "channels": chans,
+        "stage_order": STAGES,
+        "stage_label": STAGE_LABEL,
+    }
+
+
+# ── health ──────────────────────────────────────────────────────────────────
 
 def log_health(service: str, status: str, latency_ms: int = 0, error: str = "", path=None):
     with connect(path) as c:
-        c.execute("INSERT INTO health_checks (ts, service, status, latency_ms, error) VALUES (?,?,?,?,?)", (now(), service, status, latency_ms, error))
+        c.execute("INSERT INTO health_checks (ts, service, status, latency_ms, error) VALUES (?,?,?,?,?)",
+                  (now(), service, status, latency_ms, error))
 
-def get_health_status(path=None) -> list[dict]:
+def get_health_status(limit: int = 50, path=None) -> list[dict]:
     with connect(path) as c:
-        rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT 50").fetchall()
+        rows = c.execute("SELECT * FROM health_checks ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
     return [dict(r) for r in rows]
 
 def ack_health_check(check_id: int, acked_by: str, path=None) -> dict | None:
@@ -471,9 +627,15 @@ def ack_all_health_failures(acked_by: str, path=None) -> int:
         return cur.rowcount or 0
 
 
-def create_job(job_type: str, video_id: int | None = None, message: str = "", path=None) -> int:
+# ── jobs (server-side render / upload) ─────────────────────────────────────
+
+def create_job(job_type: str, video_id: int | None = None, message: str = "",
+               created_by: str = "", path=None) -> int:
     with connect(path) as c:
-        res = c.execute("INSERT INTO jobs (type, video_id, status, progress, message, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", (job_type, video_id, "pending", 0, message, now(), now()))
+        res = c.execute(
+            "INSERT INTO jobs (type, video_id, status, progress, message, created_at, updated_at, created_by) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (job_type, video_id, "pending", 0, message, now(), now(), created_by))
         return res.lastrowid
 
 def get_job(job_id: int, path=None) -> dict | None:
@@ -481,14 +643,31 @@ def get_job(job_id: int, path=None) -> dict | None:
         row = c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return dict(row) if row else None
 
-def update_job(job_id: int, status: str = None, progress: int = None, message: str = None, result: str = None, path=None):
+def list_jobs(video_id: int | None = None, limit: int = 20, path=None) -> list[dict]:
+    q, args = "SELECT * FROM jobs", []
+    if video_id is not None:
+        q += " WHERE video_id = ?"; args.append(video_id)
+    q += " ORDER BY id DESC LIMIT ?"; args.append(int(limit))
+    with connect(path) as c:
+        return [dict(r) for r in c.execute(q, args).fetchall()]
+
+def active_job_for(video_id: int, path=None) -> dict | None:
+    with connect(path) as c:
+        row = c.execute("SELECT * FROM jobs WHERE video_id = ? AND status IN ('pending', 'running') "
+                        "ORDER BY id DESC LIMIT 1", (video_id,)).fetchone()
+    return dict(row) if row else None
+
+def update_job(job_id: int, status: str = None, progress: int = None, message: str = None,
+               result: str = None, path=None, **extra):
     fields = {"updated_at": now()}
     if status: fields["status"] = status
     if progress is not None: fields["progress"] = progress
     if message: fields["message"] = message
     if result: fields["result"] = result
-    set_clause = ", ".join([f"{k} = ?" for k in fields.keys()])
-    values = list(fields.values())
-    values.append(job_id)
+    for k in ("log_path", "pid"):
+        if k in extra:
+            fields[k] = extra[k]
+    set_clause = ", ".join(f"{k} = ?" for k in fields)
+    values = list(fields.values()) + [job_id]
     with connect(path) as c:
         c.execute(f"UPDATE jobs SET {set_clause} WHERE id = ?", values)

@@ -15,11 +15,13 @@ Design choices, and the reason for each:
   * Sessions are SERVER-SIDE rows. Logout must be able to kill a session, and a
     stateless JWT cannot be revoked. Only a SHA-256 hash of the token is stored,
     so a stolen database does not hand over live sessions.
-  * Cookie is HttpOnly + SameSite=Strict, and Secure whenever APP_ENV=prod.
+  * Cookie is HttpOnly + SameSite=Lax, and Secure whenever APP_ENV=prod.
   * CSRF uses a double-submit token: a readable cookie plus an ``X-CSRF-Token``
     header that must match, required on every state-changing request.
-  * TOTP (Google Authenticator) is implemented from stdlib hmac - optional,
-    enabled per user.
+  * TOTP (Google Authenticator) is optional, enabled per user from the
+    dashboard. There is no email OTP: this server has no mail sender, so a code
+    "sent to your email" would never arrive and nobody could sign in.
+  * Auth log rows are HMAC-signed with AUTH_LOG_SECRET (required in prod).
   * Failed logins are counted and the account locks temporarily. Login answers
     are deliberately identical for "no such user" and "wrong password".
 
@@ -71,8 +73,10 @@ OTP_WINDOW = dt.timedelta(minutes=5)
 RESET_WINDOW = dt.timedelta(hours=1)
 
 
-# Secret key for log integrity - in production, this MUST come from an env var
-LOG_SIGNING_SECRET = os.getenv("AUTH_LOG_SECRET", "change-me-in-production-12345")
+# Secret key for log integrity. check_prod_config() refuses to start in prod
+# without a real one.
+_DEV_LOG_SECRET = "dev-only-auth-log-secret"
+LOG_SIGNING_SECRET = os.getenv("AUTH_LOG_SECRET") or _DEV_LOG_SECRET
 
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 
@@ -136,47 +140,17 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 """
 
 def sign_log(ts: str, email: str, event: str, ip: str, reason: str = "") -> str:
-    """Generates a HMAC-SHA256 signature for a log entry."""
-    payload = f"{ts}|{email}|{event}|{ip}|{reason}"
-    return hmac.new(
-        LOG_SIGNING_SECRET.encode(),
-        payload.encode(),
-        hashlib.sha256
-    ).hexdigest()
-
-def log_event(email: str, event: str, ip: str, reason: str = "", metadata: dict = None, path=None):
-    ts = db.now()
-    sig = sign_log(ts, email, event, ip, reason)
-    with db.connect(path) as cx:
-        cx.execute(
-            "INSERT INTO auth_logs (ts, email, event, ip, reason, signature, metadata) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (ts, email, event, ip, reason, sig, json.dumps(metadata or {}))
-        )
-    # Automated alerts for critical events
-    if event in ("lockout", "tampering", "revocation"):
-        _trigger_security_alert(email, event, reason, ip)
-
-def _trigger_security_alert(email: str, event: str, reason: str, ip: str):
-    """Automated security alerts (email/webhook/telegram)."""
-    msg = f"🚨 SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
-    print(msg) 
-    
-    # We use the health_monitor to send the actual alerts
-    from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
+    """HMAC-SHA256 over the fields that matter, so an edited row is detectable."""
+    payload = f"{ts}|{email}|{event}|{ip}|{reason or ''}"
+    return hmac.new(LOG_SIGNING_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def verify_log_integrity(log_row: dict) -> bool:
-    expected = sign_log(
-        log_row["ts"], 
-        log_row["email"], 
-        log_row["event"], 
-        log_row["ip"], 
-        log_row.get("reason", "")
-    )
-    return hmac.compare_digest(log_row["signature"] or "", expected)
-
+def check_prod_config():
+    """Fail fast on a prod box that is missing the secrets auth depends on."""
+    if not is_prod():
+        return
+    if LOG_SIGNING_SECRET == _DEV_LOG_SECRET or len(LOG_SIGNING_SECRET) < 32:
+        raise RuntimeError("APP_ENV=prod needs AUTH_LOG_SECRET (32+ random chars) in toto.env")
 
 
 def init(path=None):
@@ -435,60 +409,28 @@ class LoginError(Exception):
         self.retry_after = retry_after
 
 
-def log_auth(event: str, email: str = "", user_id: int | None = None, 
+def log_auth(event: str, email: str = "", user_id: int | None = None,
              ip: str = "", reason: str = "", metadata: dict = None, path=None):
     ts = db.now()
-    # Simple tamper-evident signature (in a real app, use a secret key)
-    msg = f"{ts}|{event}|{email}|{ip}|{reason}"
-    signature = hashlib.sha256(msg.encode()).hexdigest()
-    
+    signature = sign_log(ts, email, event, ip, reason)
     with db.connect(path) as cx:
         cx.execute(
             "INSERT INTO auth_logs (ts, email, event, ip, reason, signature, metadata) VALUES (?,?,?,?,?,?,?)",
             (ts, email, event, ip, reason, signature, json.dumps(metadata) if metadata else None)
         )
-    
-    # Trigger alerts for suspicious events
-    if event in ("login_fail", "locked", "otp_rate_limit", "reset_rate_limit"):
-        _trigger_security_alert_v2(event, email, ip, reason, path=path)
+    # one wrong password is not news; a locked account or a flood of codes is
+    if event in ("locked", "otp_rate_limit", "reset_rate_limit"):
+        _security_alert(event, email, ip, reason, path=path)
 
-def _trigger_security_alert_v2(event: str, email: str, ip: str, reason: str, path=None):
-    """Automated security alerts (email/webhook/telegram)."""
+
+def _security_alert(event: str, email: str, ip: str, reason: str, path=None):
     msg = f"SECURITY ALERT: {event} for {email} from {ip}. Reason: {reason}"
     print(f"ALERT: {msg}")
-    
-    from app import health_monitor
-    health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
-
-    
-    # Payload for webhooks
-    payload = {
-        "event": event,
-        "email": email,
-        "ip": ip,
-        "reason": reason,
-        "timestamp": _iso(_now())
-    }
-
-    # Example: Webhook alert if configured in env
-    webhook_url = os.getenv("SECURITY_WEBHOOK_URL")
-    if webhook_url:
-        try:
-            import requests
-            requests.post(webhook_url, json=payload, timeout=5)
-        except Exception as e:
-            print(f"Failed to send security webhook: {e}")
-    
-    # Example: Telegram alert if configured
-    tg_token = os.getenv("TELEGRAM_TOKEN")
-    tg_chat = os.getenv("TELEGRAM_CHAT_ID")
-    if tg_token and tg_chat:
-        try:
-            import requests
-            requests.post(f"https://api.telegram.org/bot{tg_token}/sendMessage", 
-                          json={"chat_id": tg_chat, "text": msg}, timeout=5)
-        except Exception as e:
-            print(f"Failed to send security telegram: {e}")
+    try:
+        from app import health_monitor
+        health_monitor.send_alert({"ok": False, "errors": [msg]}, path=path)
+    except Exception as e:  # alerting must never break a login request
+        print(f"alert delivery failed: {e}")
 
 
 def verify_log_integrity(path=None) -> list[int]:
@@ -496,14 +438,17 @@ def verify_log_integrity(path=None) -> list[int]:
     tampered = []
     with db.connect(path) as cx:
         rows = cx.execute("SELECT id, ts, event, email, ip, reason, signature FROM auth_logs").fetchall()
-        for r in rows:
-            row = dict(r)
-            msg = f"{row['ts']}|{row['event']}|{row['email']}|{row['ip']}|{row['reason']}"
-            expected = hashlib.sha256(msg.encode()).hexdigest()
-            if not hmac.compare_digest(row["signature"] or "", expected):
-                tampered.append(row["id"])
+    for r in rows:
+        row = dict(r)
+        expected = sign_log(row["ts"], row["email"], row["event"], row["ip"], row["reason"])
+        if not hmac.compare_digest(row["signature"] or "", expected):
+            tampered.append(row["id"])
     return tampered
 
+
+def log_row_valid(row: dict) -> bool:
+    expected = sign_log(row["ts"], row["email"], row["event"], row["ip"], row.get("reason"))
+    return hmac.compare_digest(row.get("signature") or "", expected)
 
 
 def purge_old_logs(days: int = 90, path=None) -> int:
@@ -538,10 +483,27 @@ def generate_totp_setup(email: str, path=None) -> tuple[str, str, list[str]]:
     return secret, qr_b64, backup_codes
 
 def enroll_mfa(user_id: int, secret: str, backup_codes: list[str], path=None):
-    """Save MFA settings to user."""
+    """Save MFA settings to user. Backup codes are stored hashed, single use."""
+    hashed = ",".join(_hash_token(c.strip().upper()) for c in backup_codes)
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET totp_secret = ?, backup_codes = ? WHERE id = ?",
-                   (secret, ",".join(backup_codes), user_id))
+                   (secret, hashed, user_id))
+
+
+def disable_mfa(user_id: int, path=None):
+    with db.connect(path) as cx:
+        cx.execute("UPDATE users SET totp_secret = '', backup_codes = NULL WHERE id = ?", (user_id,))
+
+
+def _use_backup_code(user: dict, code: str, path=None) -> bool:
+    stored = [h for h in (user.get("backup_codes") or "").split(",") if h]
+    h = _hash_token((code or "").strip().upper())
+    if h not in stored:
+        return False
+    stored.remove(h)
+    with db.connect(path) as cx:
+        cx.execute("UPDATE users SET backup_codes = ? WHERE id = ?", (",".join(stored), user["id"]))
+    return True
 
 
 def send_otp(email: str, ip: str = "", path=None) -> str:
@@ -570,33 +532,8 @@ def send_otp(email: str, ip: str = "", path=None) -> str:
             "requested_at=excluded.requested_at, request_count=?",
             (email, code, expires, _iso(now), count, count)
         )
-    _deliver_otp(email, code)
     log_auth("otp_sent", email=email, ip=ip, reason=f"Login OTP generated (request {count})", path=path)
     return code
-
-
-def _deliver_otp(email: str, code: str):
-    """Email the login code. Without SMTP configured, print it to the server log
-    so whoever runs the server can still sign in."""
-    smtp_host = os.getenv("SMTP_HOST")
-    if not smtp_host:
-        print(f"[auth] SMTP_HOST not set - login code for {email}: {code}", flush=True)
-        return
-    try:
-        import smtplib
-        from email.mime.text import MIMEText
-        msg = MIMEText(f"Your Toto & Mimi sign-in code is {code}. It expires in 10 minutes.")
-        msg["Subject"] = "Your Toto & Mimi sign-in code"
-        msg["From"] = os.getenv("SMTP_FROM", "no-reply@totomimi.com")
-        msg["To"] = email
-        with smtplib.SMTP(smtp_host, int(os.getenv("SMTP_PORT", "587"))) as server:
-            smtp_user, smtp_pass = os.getenv("SMTP_USER"), os.getenv("SMTP_PASS")
-            if smtp_user and smtp_pass:
-                server.starttls()
-                server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-    except Exception as e:
-        print(f"[auth] Failed to email login code to {email}: {e}")
 
 
 def verify_otp(email: str, code: str, delete: bool = True, ip: str = "", path=None) -> bool:
@@ -690,32 +627,23 @@ def login(email: str, password: str, totp_code: str = "", otp_code: str = "",
                  reason="Invalid password", path=path)
         raise LoginError("invalid", "Email or password is incorrect")
 
-    # MFA Check
+    # Second factor: authenticator app (or a single-use backup code), if enrolled.
+    code = (totp_code or otp_code or "").strip()
     if user.get("totp_secret"):
-        if not totp_code:
+        if not code:
             raise LoginError("2fa_required", "Authenticator code required")
-        if not totp_valid(user["totp_secret"], totp_code):
+        if not (totp_valid(user["totp_secret"], code) or _use_backup_code(user, code, path)):
             _register_failure(user, ip, path)
-            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
+            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip,
                      reason="Invalid 2FA code", path=path)
             raise LoginError("2fa_invalid", "That code is not valid")
-    else:
-        if not otp_code:
-            send_otp(user["email"], ip=ip, path=path)
-            raise LoginError("otp_required", "A verification code has been sent to your email")
-        if not verify_otp(user["email"], otp_code, ip=ip, path=path):
-            _register_failure(user, ip, path)
-            log_auth("login_fail", email=user['email'], user_id=user['id'], ip=ip, 
-                     reason="Invalid OTP", path=path)
-            raise LoginError("otp_invalid", "That verification code is not valid")
-
-
 
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, "
                    "last_login_at = ? WHERE id = ?", (db.now(), user["id"]))
     
-    token, csrf, expires = create_session(user["id"], ip, user_agent, remember_me, mfa_verified=True, path=path)
+    token, csrf, expires = create_session(user["id"], ip, user_agent, remember_me,
+                                          mfa_verified=bool(user.get("totp_secret")), path=path)
     log_auth("login_ok", email=user['email'], user_id=user['id'], ip=ip, path=path)
     return get_user_by_id(user["id"], path), token, csrf, expires
 
@@ -729,10 +657,9 @@ def _register_failure(user: dict, ip: str, path=None):
     with db.connect(path) as cx:
         cx.execute("UPDATE users SET failed_attempts = ?, locked_until = ? "
                    "WHERE id = ?", (attempts, locked, user["id"]))
-    from app.db import log_health
-    log_health("auth", "fail" if locked else "warn", 
-               error=f"login failed ({user['email']}) attempt {attempts} from {ip}"
-               + (" - ACCOUNT LOCKED" if locked else ""), path=path)
+    if locked:
+        log_auth("locked", email=user["email"], user_id=user["id"], ip=ip,
+                 reason=f"{attempts} failed attempts", path=path)
 
 
 # ── cookies ─────────────────────────────────────────────────────────────────
@@ -741,12 +668,10 @@ def set_auth_cookies(response: Response, token: str, csrf: str, expires: dt.date
     secure = is_prod()
     max_age = int((expires - _now()).total_seconds())
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=secure,
-                        samesite="strict", max_age=max_age,
-                        path="/")
+                        samesite="lax", max_age=max_age, path="/")
     # readable on purpose: the browser echoes it back in the X-CSRF-Token header
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=secure,
-                        samesite="strict", max_age=max_age,
-                        path="/")
+                        samesite="lax", max_age=max_age, path="/")
 
 
 
@@ -762,27 +687,22 @@ def get_auth_logs(limit: int = 100, path=None) -> list[dict]:
         ).fetchall()
     return [dict(r) for r in rows]
 
-def revoke_session_by_token(token: str, revoked_by_id: Optional[int] = None, path=None):
-    """Revoke a specific session and audit the event."""
-    session = session_for(token, path)
-    if not session: return
-    
+def list_all_sessions(path=None) -> list[dict]:
+    """Every session of every user, newest first - for the admin Sessions tab."""
     with db.connect(path) as cx:
-        cx.execute("UPDATE sessions SET revoked_at = ?, revoked_by_id = ? WHERE id = ?",
-                   (_iso(_now()), revoked_by_id, session["id"]))
-    
-    user = get_user_by_id(session["user_id"], path)
-    if user:
-        log_auth("session_revoked", email=user["email"], user_id=user["id"],
-                 ip="", reason=f"Session {session['id']} revoked by {revoked_by_id}", path=path)
-
-def list_user_sessions(user_id: int, path=None) -> list[dict]:
-    """List all active (non-revoked, non-expired) sessions for a user."""
-    with db.connect(path) as cx:
-        rows = cx.execute("SELECT id, created_at, last_seen_at, expires_at, ip, user_agent, revoked_at, mfa_verified "
-                          "FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?", 
-                          (user_id, _iso(_now()))).fetchall()
+        rows = cx.execute(
+            "SELECT s.id, s.user_id, u.email, s.created_at, s.last_seen_at, s.expires_at, s.ip, "
+            "s.user_agent, s.revoked_at, s.revoked_by_id, s.mfa_verified, r.email AS revoked_by_email "
+            "FROM sessions s JOIN users u ON u.id = s.user_id "
+            "LEFT JOIN users r ON r.id = s.revoked_by_id "
+            "ORDER BY s.id DESC LIMIT 100").fetchall()
     return [dict(r) for r in rows]
+
+
+def get_session(session_id: int, path=None) -> dict | None:
+    with db.connect(path) as cx:
+        row = cx.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    return dict(row) if row else None
 
 
 # ── FastAPI dependencies ────────────────────────────────────────────────────

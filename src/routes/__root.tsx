@@ -9,55 +9,10 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import * as Sentry from "@sentry/react";
-import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { useQuery } from "@tanstack/react-query";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-
-const API_HOST =
-  typeof window !== "undefined"
-    ? window.location.protocol === "https:"
-      ? `https://${window.location.hostname}`
-      : `http://${window.location.hostname}:8000`
-    : "http://localhost:8000";
-
-function HealthAlerter() {
-  const { data: logs } = useQuery({
-    queryKey: ["health-alerts"],
-    queryFn: async () => {
-      try {
-        const res = await fetch(`${API_HOST}/api/health/status`);
-        if (!res.ok) return [];
-        return await res.json();
-      } catch (e) {
-        return [];
-      }
-    },
-    refetchInterval: 30000, // Check every 30s
-  });
-
-  useEffect(() => {
-    if (!logs || !Array.isArray(logs) || logs.length === 0) return;
-
-    // Only alert on unacknowledged failures from the last 40 seconds
-    const now = new Date().getTime();
-    const failures = logs.filter(
-      (l: any) => l.status !== "ok" && !l.acked_at && now - new Date(l.ts).getTime() < 40000,
-    );
-
-    failures.forEach((failure: any) => {
-      toast.error(`System Alert: ${failure.service.toUpperCase()} is FAIL`, {
-        description: failure.error || "Service is currently unreachable.",
-        duration: 10000,
-        id: `health-${failure.id}`,
-      });
-    });
-  }, [logs]);
-
-  return null;
-}
 
 function NotFoundComponent() {
   return (
@@ -199,7 +154,6 @@ function RootComponent() {
   return (
     <Sentry.ErrorBoundary fallback={<p>An error occurred</p>}>
       <QueryClientProvider client={queryClient}>
-        <HealthAlerter />
         <Outlet />
         <Toaster position="top-right" richColors closeButton />
       </QueryClientProvider>

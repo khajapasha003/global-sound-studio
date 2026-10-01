@@ -1,9 +1,10 @@
 import os
 import json
 import csv
+import io
 from datetime import datetime
 from pathlib import Path
-from . import db, auth
+from app import db, auth
 
 def generate_mla_validation_report(job_id: int, format="csv"):
     job = db.get_job(job_id)

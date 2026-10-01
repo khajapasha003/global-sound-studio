@@ -1,0 +1,18 @@
+# /etc/systemd/system/toto-web.service - the website + dashboard (Node build of src/)
+[Unit]
+Description=Toto & Mimi website (TanStack Start, Node)
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/srv/toto/app
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=PUBLIC_DOMAIN=totomimi.com
+ExecStart=/usr/bin/node .output/server/index.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

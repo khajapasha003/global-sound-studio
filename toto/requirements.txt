@@ -1,5 +1,6 @@
 # ── Core AI & API clients ──────────────────────────────────────────────────
-anthropic>=0.28.0          # Claude LLM (lyrics, scene plan generation)
+google-genai>=1.30.0       # Gemini: lyrics plan, scene images, Lyria songs (pipeline/gemini.py)
+anthropic>=0.28.0          # Claude LLM - optional alternative for the lyrics plan
 python-dotenv>=1.0.0       # .env secret loading (config.py)
 requests>=2.31.0           # HTTP calls to Leonardo / Kling APIs
 
@@ -27,8 +28,7 @@ google-auth-oauthlib>=1.2.0         # OAuth2 flow for YT token refresh
 # ── Control dashboard (app/) ───────────────────────────────────────────────
 fastapi>=0.115.0           # local dashboard backend (app/server.py)
 uvicorn[standard]>=0.32.0  # ASGI server that runs the dashboard
-
-# ── Dashboard auth (app/auth.py, app/middleware.py) ────────────────────────
-python-jose[cryptography]>=3.3.0   # verifies Supabase JWTs
-pyotp>=2.9.0                       # authenticator-app (TOTP) codes
-qrcode[pil]>=7.4                   # QR code for MFA enrollment
+python-multipart>=0.0.9    # song WAV + YouTube token uploads from the dashboard
+pyotp>=2.9.0               # authenticator-app 2FA (app/auth.py)
+qrcode[pil]>=7.4           # 2FA enrolment QR code
+httpx>=0.27.0              # FastAPI TestClient used by tests/

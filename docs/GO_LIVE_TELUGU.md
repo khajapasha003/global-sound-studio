@@ -1,0 +1,251 @@
+# Toto & Mimi — Live చేయడానికి మీరు చేయాల్సిన పనులు (Step by Step)
+
+Code పని అంతా పూర్తైంది (వివరాలు `docs/CURRENT_STATUS.md` లో ఉన్నాయి).
+ఇక్కడ ఉన్నవి **మీరు మాత్రమే చేయగల పనులు**: accounts, keys, server, domain.
+క్రమంలో ఒక్కొక్కటి చేయండి. Commands ఇంగ్లీష్ లోనే ఉన్నాయి, అవి copy చేసి paste చేయండి.
+
+Live అయ్యాక ఇలా పని చేస్తుంది:
+
+```
+totomimi.com ─▶ AWS Lightsail server (Ubuntu 24.04, Mumbai, 4 GB)
+                 nginx (HTTPS)
+                   ├── /api/*  → Python backend (port 8000): login, database, video render, YouTube upload
+                   └── మిగతావి → Website + Dashboard (port 3000)
+```
+
+---
+
+## Step 0 — ముందు భద్రత (10 నిమిషాలు, తప్పనిసరి)
+
+1. **Supabase secret key మార్చండి.** పాత `toto/deploy/toto.env.example` file లో ఒక
+   `SUPABASE_SERVICE_ROLE_KEY=sb_secret_...` key git లో commit అయ్యింది. File నుండి తీసేశాను, కానీ
+   git history లో ఇంకా ఉంది. ఈ key తో database మొత్తం చదవొచ్చు, మార్చొచ్చు.
+   Lovable → Project → Cloud → Supabase settings → API keys లో ఆ secret key ని **revoke / rotate** చేయండి.
+2. **పాత API keys అన్నీ మార్చండి.** Chat లో గానీ screenshot లో గానీ ఎప్పుడైనా కనిపించిన keys
+   (Anthropic, Leonardo, Kling, Telegram). ఇకపై Leonardo/Kling వాడకపోతే ఆ keys delete చేస్తే చాలు.
+
+---
+
+## Step 1 — API keys సిద్ధం చేసుకోండి (ఒక notepad లో రాసి పెట్టుకోండి)
+
+**తక్కువ ఖర్చు setup (default):** Leonardo, Kling అవసరం లేదు. Suno కూడా అవసరం లేకుండా చేయొచ్చు (కింద చూడండి).
+
+| Key | ఎక్కడ తీసుకోవాలి | దేనికి |
+|---|---|---|
+| `GEMINI_API_KEY` | **aistudio.google.com → Get API key** (మీ Google account తో) | Lyrics + scene plan, scene images |
+| `TELEGRAM_BOT_TOKEN` | Telegram లో **@BotFather** → `/newbot` | Alerts, password reset codes, render preview |
+| `TELEGRAM_CHAT_ID` | మీ bot కి "hi" పంపి, **@userinfobot** కి message చేస్తే మీ id వస్తుంది | పై messages మీకే రావడానికి |
+
+**ముఖ్యమైన విషయం:** మీ **Google AI Pro (Gemini app) subscription API calls కి pay చేయదు.**
+App subscription వేరు, API key వేరు. API key కి సొంతంగా **free daily quota** ఉంటుంది.
+అది సరిపోకపోతే AI Studio లో ఆ key project కి billing on చేయాలి. AI Pro తో వచ్చే నెలకు $10 Google Cloud credits ని
+Google Developer Program portal లో activate చేసుకోవచ్చు. ఆ credits ఈ billing కి వాడుకోవచ్చు.
+
+### ఏ step కి ఏ tool, ఎంత ఖర్చు (ఒక 11-scene video కి, సుమారు)
+
+| Step | Default (తక్కువ ఖర్చు) | ఖర్చు | Paid option (toto.env లో మార్చొచ్చు) |
+|---|---|---|---|
+| Lyrics + plan | Gemini (`gemini-flash-latest`) | Free quota లో ₹0 | Claude (`LLM_PROVIDER=claude`) |
+| Scene images | Gemini image (`gemini-3.1-flash-image`), character sheet reference తో | Free quota లోపల ₹0; దాటితే ~$0.04/image, అంటే ~$0.45 (~₹40)/video | Leonardo (`IMAGE_PROVIDER=leonardo`) |
+| Animated clips | **Ken Burns** (server లోనే zoom/pan, ffmpeg) | **₹0, ఎప్పటికీ** | Kling (`VIDEO_PROVIDER=kling`), నిజమైన character motion, ఖరీదు ఎక్కువ |
+| Song | మీరు Suno లో చేసి upload (manual) | Suno Pro $10/నెల | **Lyria 3.5** (`SONG_PROVIDER=lyria`), ~$0.08 (~₹7)/song, automatic |
+
+**Song గురించి నిజాయితీగా:**
+- **Suno free plan songs ని monetized YouTube లో వాడకూడదు.** Free plan కి commercial license లేదు, తర్వాత upgrade చేసినా పాత free songs commercial కావు. Monetize చేయాలంటే Suno Pro ($10/నెల) కావాలి.
+- **Lyria (Google) తెలుగు ని officially support చేయదు.** English, Hindi, ఇంకొన్ని భాషలు మాత్రమే support అవుతాయి. తెలుగు పాడితే accent తో వస్తుంది.
+- **కాబట్టి:** తెలుగు videos కి Suno Pro మంచిది. ఒకసారి `SONG_PROVIDER=lyria` పెట్టి ఒక test song వినండి; నచ్చితే Lyria తో Suno ఖర్చు కూడా పోతుంది. English/Hindi videos కి Lyria బాగా సరిపోతుంది.
+
+ప్రతి account లో **spending limit / budget alert** పెట్టండి.
+
+---
+
+## Step 2 — YouTube permission (మీ PC లో, ఒక్కసారే)
+
+Server కి browser లేదు, అందుకే YouTube login మీ PC లో చేసి ఒక token file తయారు చేస్తాం.
+
+1. console.cloud.google.com → కొత్త project → **YouTube Data API v3** enable చేయండి.
+2. **OAuth consent screen** → External → app name "Toto Mimi" → మీ Gmail ని test user గా add చేయండి.
+   తర్వాత **"Publish app" (In production)** నొక్కండి. Testing mode లో ఉంటే token 7 రోజుల్లో expire అవుతుంది.
+   (Google "unverified app" warning చూపిస్తుంది. మీ సొంత channel కి వాడుతున్నారు కాబట్టి "Advanced → Continue" నొక్కితే చాలు.)
+3. Credentials → Create credentials → **OAuth client ID** → Application type **Desktop app**
+   → JSON download చేసి `client_secret.json` అని పేరు పెట్టండి.
+4. మీ PC లో (Python ఉండాలి), repo folder లో:
+   ```
+   pip install google-auth-oauthlib
+   python toto/scripts/youtube_authorise.py te client_secret.json
+   ```
+   Browser open అవుతుంది → **Toto & Mimi Telugu channel ఉన్న Google account** తో login → Allow.
+   `token_te.json` file తయారవుతుంది. దీన్ని Step 7 లో dashboard లో upload చేస్తారు.
+   ఈ file ఒక password లాంటిది: ఎవరికీ పంపకండి, git లో పెట్టకండి.
+
+---
+
+## Step 3 — AWS Lightsail server create చేయండి
+
+1. lightsail.aws.amazon.com → **Create instance**
+   - Region: **Mumbai (ap-south-1)**
+   - Platform: Linux/Unix → Blueprint: **OS Only → Ubuntu 24.04 LTS**
+   - Plan: **4 GB RAM / 2 vCPU / 80 GB SSD** (videos server లోనే render అవుతాయి కాబట్టి; నెలకు సుమారు $24, screen లో price చూసి confirm చేయండి)
+   - Name: `totomimi`
+2. Instance → **Networking** tab:
+   - **Create static IP** → ఈ instance కి attach చేయండి. ఈ IP ని రాసి పెట్టుకోండి (ఉదా: `13.233.x.x`).
+   - IPv4 Firewall: **SSH 22, HTTP 80, HTTPS 443** మాత్రమే ఉండాలి. HTTPS లేకపోతే "Add rule → HTTPS" చేయండి.
+3. AWS Billing → **Budgets** → monthly budget alert పెట్టండి (ఉదా: $40).
+
+---
+
+## Step 4 — GoDaddy DNS
+
+GoDaddy → My Products → totomimi.com → **DNS**:
+
+| Type | Name | Value | TTL |
+|---|---|---|---|
+| A | `@` | మీ Lightsail static IP | 600 |
+| CNAME | `www` | `@` | 600 |
+
+- పాత `A @` records ("Parked" లేదా వేరే IP) ఉంటే **delete** చేయండి. ఒక్కటే A record ఉండాలి.
+- Domain **Forwarding** on లో ఉంటే off చేయండి.
+- 10–30 నిమిషాలు wait చేయండి. Check: మీ PC లో `ping totomimi.com` మీ IP చూపించాలి.
+
+---
+
+## Step 5 — Code ని server కి తీసుకెళ్ళండి
+
+ముందు ఈ branch (`ccr-dd4c21a8-hjm63a`) ని GitHub లో **main లోకి merge** చేయండి (Pull Request → Merge).
+
+Lightsail → instance → **Connect using SSH** (browser terminal). ఈ commands ఒక్కొక్కటి paste చేయండి:
+
+```bash
+# 1) Read-only GitHub access కోసం ఒక key
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
+cat ~/.ssh/id_ed25519.pub
+```
+
+చివరి command చూపించిన line copy చేసి GitHub → repo `global-sound-studio` → **Settings → Deploy keys → Add deploy key**
+లో paste చేయండి (Title: lightsail, "Allow write access" **tick చేయకండి**).
+
+```bash
+# 2) Code download
+sudo mkdir -p /srv/toto && sudo chown ubuntu:ubuntu /srv/toto
+ssh-keyscan github.com >> ~/.ssh/known_hosts
+git clone git@github.com:khajapasha003/global-sound-studio.git /srv/toto/app
+```
+
+---
+
+## Step 6 — ఒక్క command తో install
+
+```bash
+cd /srv/toto/app
+sudo bash toto/deploy/full_deploy.sh
+```
+
+మొదటిసారి 10–15 నిమిషాలు పడుతుంది. ఇది ఇవన్నీ చేస్తుంది: Node 22, Python, ffmpeg, nginx, website build,
+backend, swap memory, services (reboot అయినా మళ్ళీ start అవుతాయి), nightly database backup.
+
+చివర్లో "Created /srv/toto/toto.env" అని చెప్తుంది. ఇప్పుడు keys పెట్టండి:
+
+```bash
+nano /srv/toto/toto.env
+```
+
+Step 1 లో తీసుకున్న keys `=` తర్వాత paste చేయండి. `AUTH_LOG_SECRET` ఇప్పటికే fill అయి ఉంటుంది, దాన్ని మార్చకండి.
+Save: `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+HTTPS certificate కోసం మీ email తో మళ్ళీ run చేయండి (Step 4 DNS పని చేస్తేనే certificate వస్తుంది):
+
+```bash
+sudo CERT_EMAIL=you@gmail.com bash toto/deploy/full_deploy.sh
+```
+
+మీ admin login create చేయండి (password 12+ characters, రెండుసార్లు అడుగుతుంది):
+
+```bash
+cd /srv/toto/app/toto
+sudo -u ubuntu env TOTO_DB=/srv/toto/data/totomimi.db /srv/toto/venv/bin/python -m app.auth create-admin you@gmail.com
+```
+
+Check:
+
+```bash
+bash /srv/toto/app/toto/deploy/smoke.sh https://totomimi.com
+```
+
+అన్నీ `PASS` రావాలి.
+
+---
+
+## Step 7 — Dashboard లో setup (browser లో)
+
+1. **https://totomimi.com/auth** → మీ email + password తో login.
+2. **Security & 2FA** → "Turn on 2FA" → Google Authenticator తో QR scan → code enter.
+   Backup codes ఒక చోట రాసి పెట్టుకోండి.
+3. **Admin Settings** → "Lightsail static IP" లో మీ IP పెట్టి Save చేయండి (DNS check కోసం).
+4. **YouTube & Sync** → Telugu → **Upload token** → Step 2 లో చేసిన `token_te.json` select చేయండి.
+5. **Setup Checklist** tab → అన్నీ green ✓ అయ్యాయో చూడండి. Red ఉన్నదానికి పక్కనే ఏం చేయాలో రాసి ఉంటుంది.
+6. **System Health** → "Run Smoke Test" → అన్నీ OK రావాలి.
+
+---
+
+## Step 8 — Autopilot on చేయండి (ఇక రోజూ Telegram మాత్రమే)
+
+Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా dashboard → **Autopilot** → Start). అంతే.
+
+### Autopilot ఏం చేస్తుంది (ప్రతి నిమిషం check చేస్తుంది)
+1. **Topic:** Channel theme ప్రకారం Gemini కొత్త పాట idea ఇస్తుంది. పాత topics repeat కావు. Gemini key లేకపోయినా built-in 30 topics list నుండి తీసుకుంటుంది.
+2. **Lyrics + scene plan** రాస్తుంది.
+3. **Song:**
+   - `SONG_PROVIDER=manual` అయితే, Telegram కి lyrics + style పంపుతుంది. మీరు Suno లో song చేసి, ఆ lyrics message కి **reply గా MP3 పంపండి** (20 MB లోపు; WAV వద్దు).
+   - `SONG_PROVIDER=lyria` అయితే song కూడా automatic గా తయారవుతుంది.
+4. **Render:** Images (Gemini) → clips (server లో, free) → video → thumbnail → 3 shorts.
+5. **Telegram review:** Thumbnail, 480p preview video, మూడు buttons వస్తాయి:
+   - **✅ Approve:** Next free slot తీసుకుని YouTube కి వెంటనే upload చేస్తుంది. ఆ time కి live అవుతుంది.
+   - **🔁 Redo visuals:** అదే song తో కొత్త images, clips render చేస్తుంది.
+   - **❌ Reject:** వదిలేసి, కొత్త topic మొదలుపెడుతుంది.
+6. **Upload:** "AI content" disclosure (Altered content), "Made for kids" automatic గా set అవుతాయి. Studio లో చేయాల్సింది ఏమీ లేదు. Upload అయ్యాక Telegram లో YouTube link వస్తుంది.
+7. **ప్రతి రోజు:** Subscribers, views, 30-second retention YouTube Analytics నుండి automatic గా వస్తాయి. 35% దాటితే Telegram లో "Stage 1 unlocked" message వస్తుంది.
+
+### Telegram commands
+| Command | ఏం చేస్తుంది |
+|---|---|
+| `/status` | ఇప్పుడు ఏం జరుగుతోంది, ఎన్ని videos pipeline లో ఉన్నాయి |
+| `/slots` | తర్వాతి publish times |
+| `/pause` / `/resume` | కొత్త videos ఆపడం / మళ్ళీ మొదలుపెట్టడం (approve చేసినవి upload అవుతూనే ఉంటాయి) |
+| `/topic Bathukamma flowers song` | మీ idea ని queue లో పెడుతుంది (తర్వాతి video అదే అవుతుంది) |
+
+### ఖర్చు control (default, dashboard → Autopilot లో మార్చుకోవచ్చు)
+- **Publish slots:** Mon, Wed, Fri సాయంత్రం 6:00 IST (వారానికి 3 videos).
+- **రోజుకు గరిష్టం 1 కొత్త render.**
+- **Pipeline లో గరిష్టం 3 videos** (review లో ఉన్నవి, schedule అయినవి కలిపి). మీరు approve చేయకపోతే ఇంకా కొత్తవి తయారు చేయదు, కాబట్టి డబ్బు వృథా కాదు.
+- **Fail అయితే:** Telegram లో **🔁 Retry** button వస్తుంది. మీరు నొక్కే వరకు మళ్ళీ try చేయదు.
+
+### మీ రోజువారీ పని
+Telegram లో వచ్చిన preview చూసి **Approve / Redo / Reject** నొక్కడం. Manual song mode లో అయితే Suno MP3 reply గా పంపడం కూడా. ఇంకేమీ లేదు.
+
+---
+
+## తర్వాత code update వచ్చినప్పుడు
+
+```bash
+cd /srv/toto/app && git pull && sudo bash toto/deploy/full_deploy.sh
+```
+
+Render జరుగుతుంటే update ఆపదు (render వేరే process లో నడుస్తుంది).
+
+## ఏదైనా పని చేయకపోతే
+
+| సమస్య | Command / చోటు |
+|---|---|
+| Backend logs | `journalctl -u toto -n 100 --no-pager` |
+| Website logs | `journalctl -u toto-web -n 100 --no-pager` |
+| Restart | `sudo systemctl restart toto toto-web` |
+| Render fail | Dashboard → Video Pipeline → card → job log |
+| Password మర్చిపోయారు | Login page → "Forgot your password?" → Telegram లో code వస్తుంది |
+| Telegram లేకపోతే password reset | `cd /srv/toto/app/toto && sudo -u ubuntu env TOTO_DB=/srv/toto/data/totomimi.db /srv/toto/venv/bin/python -m app.auth passwd <email>` |
+| Backups | `/srv/toto/backups/` (ప్రతి రాత్రి 2:30, 14 రోజులు ఉంటాయి) |
+
+## Lovable గురించి
+
+- Lovable editor లో website preview బాగానే పని చేస్తుంది, కానీ **dashboard అక్కడ పని చేయదు** (backend Lightsail లోనే ఉంది). ఇది సహజమే.
+- Lovable లో totomimi.com ని connect **చేయకండి**. Domain Lightsail కే point అవ్వాలి.
+- Website signup / newsletter ఇంకా Lovable Cloud Supabase నే వాడుతున్నాయి. Admin dashboard login దానికి సంబంధం లేదు.

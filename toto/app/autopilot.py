@@ -1,0 +1,345 @@
+"""
+app/autopilot.py
+────────────────
+Keeps the channel fed without anyone opening the dashboard. Every minute:
+
+  1. an approved video with a publish slot  -> upload it to YouTube
+  2. a video that is ready or was interrupted -> render it
+  3. fewer than BUFFER videos in the pipeline -> pick a new topic, render it
+
+The only human step is Telegram: approve / redo / reject each finished video
+(and send the Suno MP3 when SONG_PROVIDER=manual). Approved videos take the
+next free publish slot.
+
+Spend guards: at most `max_per_day` renders started by the autopilot per day,
+never more than `buffer` videos in flight, one job at a time, and a failed
+step is not retried until you press Retry in Telegram.
+
+Settings live in the config table (dashboard Admin Settings, or /pause and
+/resume in Telegram). Autopilot starts PAUSED: send /resume when ready.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+
+from app import db, jobs
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+DEFAULTS = {
+    "enabled": "0",
+    "slots": "Mon 18:00, Wed 18:00, Fri 18:00",
+    "buffer": "3",
+    "max_per_day": "1",
+    "lang": "te",
+    "theme": ("bilingual Telugu-English learning songs for 3-5 year olds: colours, numbers, "
+              "alphabet, animals, fruits, vegetables, body parts, good habits, festivals, "
+              "family, vehicles, shapes, weather"),
+}
+
+# Used when no Gemini key is available for fresh ideas. Evergreen, one per video.
+TOPIC_BANK = [
+    "colours of the rainbow", "counting mangoes 1 to 10", "wild animals and their sounds",
+    "fruits in the market basket", "brushing teeth every morning", "shapes all around us",
+    "days of the week", "vehicles that go vroom", "rainy day fun", "parts of my body",
+    "farm animals on the village farm", "vegetables that make us strong", "washing hands",
+    "my family members", "big and small opposites", "birds in the sky", "Sankranti kites",
+    "Diwali lights", "sea creatures under the water", "helping at home", "the moon and stars",
+    "sharing toys with friends", "traffic lights red yellow green", "sounds of musical instruments",
+    "insects in the garden", "seasons of the year", "saying thank you and please",
+    "numbers 11 to 20", "flowers in the garden", "bedtime routine",
+]
+
+
+# ── settings ────────────────────────────────────────────────────────────────
+
+def setting(key: str) -> str:
+    return db.get_config(f"autopilot_{key}", "") or DEFAULTS[key]
+
+
+def set_setting(key: str, value: str):
+    if key not in DEFAULTS:
+        raise KeyError(key)
+    if key == "slots":
+        parse_slots(value)                       # validate before saving
+    if key in ("buffer", "max_per_day") and not (value.isdigit() and 0 < int(value) <= 20):
+        raise ValueError(f"{key} must be a number from 1 to 20")
+    db.set_config(f"autopilot_{key}", value.strip())
+
+
+def settings() -> dict:
+    return {k: setting(k) for k in DEFAULTS}
+
+
+# ── publish slots ───────────────────────────────────────────────────────────
+
+def parse_slots(text: str) -> list[tuple[int, int, int]]:
+    """'Mon 18:00, Fri 07:30' -> [(0, 18, 0), (4, 7, 30)] (weekday, hour, minute)."""
+    out = []
+    for part in re.split(r"[,;\n]+", text):
+        part = part.strip().lower()
+        if not part:
+            continue
+        m = re.fullmatch(r"([a-z]{3})[a-z]*\s+(\d{1,2}):(\d{2})", part)
+        if not m or m.group(1) not in DAYS or int(m.group(2)) > 23 or int(m.group(3)) > 59:
+            raise ValueError(f"Bad slot {part!r}; use e.g. 'Mon 18:00, Fri 18:00'")
+        out.append((DAYS.index(m.group(1)), int(m.group(2)), int(m.group(3))))
+    if not out:
+        raise ValueError("At least one publish slot is needed")
+    return sorted(set(out))
+
+
+def _taken() -> set[str]:
+    with db.connect() as c:
+        rows = c.execute("SELECT publish_at FROM videos WHERE publish_at IS NOT NULL AND publish_at != '' "
+                         "AND stage IN ('approved', 'scheduled', 'published')").fetchall()
+    out = set()
+    for r in rows:
+        try:
+            out.add(dt.datetime.fromisoformat(r["publish_at"]).astimezone(IST).replace(second=0, microsecond=0).isoformat())
+        except ValueError:
+            pass
+    return out
+
+
+def free_slots(n: int = 1, now: dt.datetime | None = None) -> list[dt.datetime]:
+    """The next n slots (IST) that no approved/scheduled video already holds.
+    The first 2 hours are skipped so the upload has time to finish."""
+    now = (now or dt.datetime.now(IST)).astimezone(IST)
+    earliest = now + dt.timedelta(hours=2)
+    slots, taken, out = parse_slots(setting("slots")), _taken(), []
+    day = earliest.replace(hour=0, minute=0, second=0, microsecond=0)
+    for _ in range(400):                         # > a year of days
+        for wd, h, m in slots:
+            if day.weekday() != wd:
+                continue
+            t = day.replace(hour=h, minute=m)
+            if t > earliest and t.isoformat() not in taken:
+                out.append(t)
+                if len(out) == n:
+                    return out
+        day += dt.timedelta(days=1)
+    return out
+
+
+def next_free_slot(now: dt.datetime | None = None) -> dt.datetime:
+    return free_slots(1, now)[0]
+
+
+# ── topics ──────────────────────────────────────────────────────────────────
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40]
+
+
+def queue_topic(topic: str, source: str = "autopilot") -> int:
+    lang = setting("lang")
+    base = _slug(topic) or "song"
+    slug, n = base, 2
+    existing = {s["slug"] for s in db.list_songs()}
+    while slug in existing:
+        slug, n = f"{base}-{n}", n + 1
+    song_id = db.create_song(slug, topic, "", [lang])
+    db.audit(source, "topic_queued", f"{slug}: {topic}")
+    return next(v["id"] for v in db.list_videos(lang=lang) if v["song_id"] == song_id)
+
+
+def _used_topics() -> set[str]:
+    return {s["topic"].strip().lower() for s in db.list_songs()}
+
+
+def pick_topic() -> str:
+    """A fresh idea from Gemini when a key is present, else the next unused bank topic."""
+    used = _used_topics()
+    try:
+        import config
+        if config.GEMINI_API_KEY:
+            from pipeline import gemini
+            raw = gemini.plan_json(
+                "You plan a kids YouTube channel. Reply with JSON only.",
+                f"Channel theme: {setting('theme')}.\nAlready made (do not repeat or near-repeat): "
+                f"{sorted(used)[:200]}.\nSuggest 5 new song topics, each under 8 words, concrete "
+                'and teachable. JSON: {"topics": ["...", "..."]}')
+            for t in json.loads(raw).get("topics", []):
+                if isinstance(t, str) and 3 <= len(t) <= 80 and t.strip().lower() not in used:
+                    return t.strip()
+    except Exception as e:
+        db.log(f"Autopilot: topic idea call failed ({e}); using the topic bank", level="warn",
+               stage="autopilot")
+    for t in TOPIC_BANK:
+        if t.lower() not in used:
+            return t
+    return f"{TOPIC_BANK[len(used) % len(TOPIC_BANK)]} part {len(used) // len(TOPIC_BANK) + 1}"
+
+
+# ── operator actions from Telegram ──────────────────────────────────────────
+
+def redo_visuals(video_id: int):
+    """Keep the plan and song, throw away images/clips/final so they render again."""
+    import shutil
+    from pipeline import runner
+    v = db.get_video(video_id)
+    job = runner.job_dir_for(v)
+    for d in ("images", "clips", "work"):
+        shutil.rmtree(job / d, ignore_errors=True)
+    for f in list(job.glob("final*.mp4")) + list(job.glob("short_*.mp4")) + \
+            [job / "thumbnail.jpg", job / "preview_480p.mp4"]:
+        f.unlink(missing_ok=True)
+    with db.connect() as c:
+        c.execute("DELETE FROM shorts WHERE video_id=?", (video_id,))
+    db.update_video(video_id, video_path="", thumb_path="", error="")
+    db.set_stage(video_id, "song_ready")
+    allow_retry(video_id)
+
+
+def allow_retry(video_id: int):
+    """Clear the 'do not retry' guard; a failed render goes back to the queue."""
+    db.set_config(f"autopilot_retry_ok_{video_id}", db.now())
+    v = db.get_video(video_id)
+    if v and v["stage"] == "failed":
+        from pipeline import runner
+        has_song = runner.song_file(runner.job_dir_for(v)) is not None
+        db.set_stage(video_id, "song_ready" if has_song else "planned", error="")
+
+
+# ── the tick ────────────────────────────────────────────────────────────────
+
+RENDER_READY = ("planned", "song_ready")
+RENDER_MID = ("timed", "images_done", "clips_done", "assembled")
+IN_FLIGHT = ("planned", "song_pending", "song_ready") + RENDER_MID + ("awaiting_approval", "approved")
+
+
+def _last_job(video_id: int, kind: str) -> dict | None:
+    with db.connect() as c:
+        r = c.execute("SELECT * FROM jobs WHERE video_id=? AND type=? ORDER BY id DESC LIMIT 1",
+                      (video_id, kind)).fetchone()
+    return dict(r) if r else None
+
+
+def _blocked(video_id: int, kind: str) -> bool:
+    """A failed/needs-input job stays blocked until Retry (or a newer manual action)."""
+    j = _last_job(video_id, kind)
+    # a render that stopped for the song is unblocked by the song arriving
+    # (stage song_ready); an upload that needs the YouTube token stays blocked
+    blocking = ("failed", "cancelled") if kind == "render" else ("failed", "needs_input", "cancelled")
+    if not j or j["status"] not in blocking:
+        return False
+    ok_after = db.get_config(f"autopilot_retry_ok_{video_id}", "")
+    return not ok_after or ok_after < j["updated_at"]
+
+
+def renders_today() -> int:
+    start = dt.datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    with db.connect() as c:
+        return c.execute("SELECT COUNT(*) n FROM jobs WHERE type='render' AND created_by='autopilot' "
+                         "AND created_at >= ?", (start.astimezone(dt.timezone.utc).isoformat(),)
+                         ).fetchone()["n"]
+
+
+def in_flight(lang: str) -> int:
+    now = dt.datetime.now(dt.timezone.utc)
+    n = 0
+    for v in db.list_videos(lang=lang):
+        if v["stage"] in IN_FLIGHT:
+            n += 1
+        elif v["stage"] == "scheduled" and v.get("publish_at"):
+            try:
+                if dt.datetime.fromisoformat(v["publish_at"]) > now:
+                    n += 1
+            except ValueError:
+                pass
+    return n
+
+
+def tick(now: dt.datetime | None = None) -> str:
+    """One scheduling decision. Returns what it did (for logs and tests)."""
+    if setting("enabled") != "1":
+        return "paused"
+    if jobs.busy():
+        return "busy"
+    lang = setting("lang")
+    now_ist = (now or dt.datetime.now(IST)).astimezone(IST)
+
+    # 1. uploads first: approved work should never wait behind new renders
+    for v in db.list_videos(stage="approved"):
+        if _blocked(v["id"], "publish"):
+            continue
+        when = dt.datetime.fromisoformat(v["publish_at"]) if v.get("publish_at") else None
+        if when is None or when <= now_ist + dt.timedelta(minutes=30):
+            slot = next_free_slot(now_ist)
+            db.update_video(v["id"], publish_at=slot.isoformat())
+        jobs.start("publish", v["id"], "autopilot")
+        return f"publish {v['id']}"
+
+    under_cap = renders_today() < int(setting("max_per_day"))
+
+    # 2. finish what is already started (song arrived, or render was interrupted)
+    candidates = [v for v in db.list_videos(lang=lang) if v["stage"] in RENDER_READY + RENDER_MID]
+    for v in sorted(candidates, key=lambda x: x["id"]):
+        if _blocked(v["id"], "render"):
+            continue
+        last = _last_job(v["id"], "render")
+        resuming = v["stage"] in RENDER_MID or (v["stage"] == "song_ready" and last is not None)
+        if not resuming and not under_cap:
+            continue
+        jobs.start("render", v["id"], "autopilot")
+        return f"render {v['id']}"
+
+    # 3. keep the pipeline full
+    if not under_cap:
+        return "daily cap reached"
+    if in_flight(lang) >= int(setting("buffer")):
+        return "buffer full"
+    topic = pick_topic()
+    vid = queue_topic(topic)
+    jobs.start("render", vid, "autopilot")
+    return f"new {vid}: {topic}"
+
+
+def daily_maintenance(now: dt.datetime | None = None):
+    """Once a day: subscriber/view stats, retention of published videos, publish promotion."""
+    today = (now or dt.datetime.now(IST)).astimezone(IST).date().isoformat()
+    if db.get_config("autopilot_last_daily", "") == today:
+        return
+    db.set_config("autopilot_last_daily", today)
+    from app import youtube_stats
+    try:
+        youtube_stats.mark_published()
+        youtube_stats.sync_all()
+        youtube_stats.sync_all_retention()
+    except Exception as e:
+        db.log(f"Daily YouTube sync failed: {e}", level="warn", stage="autopilot")
+
+
+def status_text() -> str:
+    s = settings()
+    lang = s["lang"]
+    by = {}
+    for v in db.list_videos(lang=lang):
+        by[v["stage"]] = by.get(v["stage"], 0) + 1
+    busy = jobs.busy()
+    slots = ", ".join(t.strftime("%a %d %b %H:%M") for t in free_slots(3))
+    lines = [
+        f"Autopilot: {'▶️ running' if s['enabled'] == '1' else '⏸ paused'}",
+        f"Job now: {busy['type'] + ' #' + str(busy['video_id']) if busy else 'idle'}",
+        f"In flight: {in_flight(lang)}/{s['buffer']} · renders today {renders_today()}/{s['max_per_day']}",
+        "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
+        f"Next free slots (IST): {slots}",
+    ]
+    return "\n".join(lines)
+
+
+async def run_forever():
+    import asyncio
+    while True:
+        try:
+            did = await asyncio.to_thread(tick)
+            if did not in ("paused", "busy", "buffer full", "daily cap reached"):
+                db.log(f"Autopilot: {did}", stage="autopilot")
+            await asyncio.to_thread(daily_maintenance)
+        except Exception as e:
+            db.log(f"Autopilot tick failed: {type(e).__name__}: {e}", level="error", stage="autopilot")
+        await asyncio.sleep(60)

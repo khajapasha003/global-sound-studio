@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api, ApiError } from "@/lib/api";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Loader2, Lock, Mail, ArrowLeft, ShieldCheck } from "lucide-react";
 
@@ -26,23 +26,14 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-type Mode = "signin" | "forgot" | "otp" | "reset";
-
-// Same rule as the dashboard: over HTTPS the backend is proxied on this host;
-// locally it runs on port 8000. A plain-http URL from an https page is blocked.
-// A function, not a constant, because `window` doesn't exist during SSR.
-function authApiBase() {
-  return window.location.protocol === "https:"
-    ? `https://${window.location.hostname}/api/auth`
-    : `http://${window.location.hostname}:8000/api/auth`;
-}
+type Mode = "signin" | "code" | "forgot" | "reset";
 
 function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [otpCode, setOtpCode] = useState("");
+  const [code, setCode] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
 
@@ -50,10 +41,18 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const goNext = () => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    // only same-site paths; never an absolute URL from the query string
+    window.location.href =
+      next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) router.navigate({ to: "/dashboard" });
-    });
+    // already signed in -> straight to the dashboard
+    api("/api/auth/me", { redirectOn401: false })
+      .then(goNext)
+      .catch(() => {});
   }, [router]);
 
   const signIn = async (e: React.FormEvent) => {
@@ -61,46 +60,26 @@ function AuthPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
-
     try {
-      const response = await fetch(`${authApiBase()}/login`, {
+      await api("/api/auth/login", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          otp_code: mode === "otp" ? otpCode : "",
-          remember_me: rememberMe,
-        }),
+        redirectOn401: false,
+        json: { email, password, totp_code: mode === "code" ? code : "", remember_me: rememberMe },
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setLoading(false);
-        setError(data.message);
-        if (data.error === "otp_required") {
-          setMode("otp");
-          setNotice("A verification code was sent to your email.");
-        }
-        return;
-      }
-
-      router.navigate({ to: "/dashboard" });
-    } catch (err: any) {
+      goNext();
+    } catch (err) {
       setLoading(false);
-      setError("Unable to connect to the authentication server.");
+      if (err instanceof ApiError) {
+        if (err.code === "2fa_required") {
+          setMode("code");
+          setNotice("Enter the 6-digit code from your authenticator app (or a backup code).");
+          return;
+        }
+        setError(err.message);
+      } else {
+        setError("Unable to reach the server. Check your connection.");
+      }
     }
-  };
-
-  const signInGoogle = async () => {
-    setError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth` },
-    });
-    if (error) setError(error.message);
   };
 
   const forgotPassword = async (e: React.FormEvent) => {
@@ -108,55 +87,43 @@ function AuthPage() {
     setLoading(true);
     setError(null);
     setNotice(null);
-
     try {
-      const response = await fetch(`${authApiBase()}/forgot-password`, {
+      const data = await api<{ message: string }>("/api/auth/forgot-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        redirectOn401: false,
+        json: { email },
       });
-      const data = await response.json();
+      setMode("reset");
+      setPassword("");
+      setNotice(data.message);
+    } catch (err: any) {
+      setError(err?.message || "Failed to request a reset code.");
+    } finally {
       setLoading(false);
-      if (data.debug_token) {
-        setResetToken(data.debug_token);
-        setMode("reset");
-        setNotice("Recovery token generated successfully.");
-      } else {
-        setNotice(data.message);
-      }
-    } catch (err) {
-      setLoading(false);
-      setError("Failed to request password reset.");
     }
   };
 
   const resetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
     if (password.length < 12) {
       setError("Password must be at least 12 characters.");
-      setLoading(false);
       return;
     }
-
+    setLoading(true);
     try {
-      const response = await fetch(`${authApiBase()}/reset-password`, {
+      await api("/api/auth/reset-password", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, token: resetToken, password }),
+        redirectOn401: false,
+        json: { email, token: resetToken, password },
       });
-      const data = await response.json();
-      setLoading(false);
-      if (!response.ok) {
-        setError(data.message);
-        return;
-      }
       setMode("signin");
+      setPassword("");
       setNotice("Password reset successful. Please sign in.");
-    } catch (err) {
+    } catch (err: any) {
+      setError(err?.message || "Failed to reset password.");
+    } finally {
       setLoading(false);
-      setError("Failed to reset password.");
     }
   };
 
@@ -174,14 +141,14 @@ function AuthPage() {
         </div>
 
         <div className="bg-white rounded-[2rem] shadow-xl border border-border p-8">
-          {mode === "signin" || mode === "otp" ? (
+          {mode === "signin" || mode === "code" ? (
             <>
               <h1 className="text-2xl font-black mb-1">
-                {mode === "otp" ? "Verification" : "Welcome back"}
+                {mode === "code" ? "Two-step verification" : "Welcome back"}
               </h1>
               <p className="text-sm text-muted-foreground mb-6">
-                {mode === "otp"
-                  ? "Enter the 6-digit code sent to your email."
+                {mode === "code"
+                  ? "Open your authenticator app and enter the current code."
                   : "Sign in with your admin account to continue."}
               </p>
 
@@ -224,13 +191,13 @@ function AuthPage() {
                   </>
                 )}
 
-                {mode === "otp" && (
+                {mode === "code" && (
                   <Field
                     icon={<ShieldCheck size={18} />}
-                    label="Verification Code"
+                    label="Authenticator code"
                     type="text"
-                    value={otpCode}
-                    onChange={setOtpCode}
+                    value={code}
+                    onChange={setCode}
                     placeholder="000000"
                     autoComplete="one-time-code"
                   />
@@ -245,42 +212,28 @@ function AuthPage() {
                   className="w-full flex items-center justify-center gap-2 bg-primary text-white font-bold py-3 rounded-xl shadow-md shadow-primary/20 hover:opacity-90 transition disabled:opacity-60"
                 >
                   {loading && <Loader2 size={18} className="animate-spin" />}
-                  {mode === "otp" ? "Verify Code" : "Sign in"}
+                  {mode === "code" ? "Verify Code" : "Sign in"}
                 </button>
               </form>
 
               {mode === "signin" && (
-                <>
-                  <div className="flex items-center gap-3 my-6">
-                    <div className="h-px flex-grow bg-border" />
-                    <span className="text-xs text-muted-foreground font-semibold">OR</span>
-                    <div className="h-px flex-grow bg-border" />
-                  </div>
-
-                  <button
-                    onClick={signInGoogle}
-                    className="w-full border border-border font-bold py-3 rounded-xl hover:bg-muted transition"
-                  >
-                    Continue with Google
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setMode("forgot");
-                      setError(null);
-                      setNotice(null);
-                    }}
-                    className="w-full text-sm font-semibold text-primary mt-6 hover:underline"
-                  >
-                    Forgot your password?
-                  </button>
-                </>
+                <button
+                  onClick={() => {
+                    setMode("forgot");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="w-full text-sm font-semibold text-primary mt-6 hover:underline"
+                >
+                  Forgot your password?
+                </button>
               )}
 
-              {mode === "otp" && (
+              {mode === "code" && (
                 <button
                   onClick={() => {
                     setMode("signin");
+                    setCode("");
                     setError(null);
                     setNotice(null);
                   }}
@@ -294,7 +247,7 @@ function AuthPage() {
             <>
               <h1 className="text-2xl font-black mb-1">Forgot password</h1>
               <p className="text-sm text-muted-foreground mb-6">
-                Enter your email to receive a recovery token.
+                A reset code is sent to the admin Telegram chat.
               </p>
 
               <form onSubmit={forgotPassword} className="space-y-4">
@@ -317,7 +270,7 @@ function AuthPage() {
                   className="w-full flex items-center justify-center gap-2 bg-primary text-white font-bold py-3 rounded-xl shadow-md shadow-primary/20 hover:opacity-90 transition disabled:opacity-60"
                 >
                   {loading && <Loader2 size={18} className="animate-spin" />}
-                  Send Recovery Token
+                  Send Reset Code
                 </button>
               </form>
 
@@ -332,17 +285,17 @@ function AuthPage() {
             <>
               <h1 className="text-2xl font-black mb-1">Set New Password</h1>
               <p className="text-sm text-muted-foreground mb-6">
-                Recovery token verified. Choose a strong new password.
+                Paste the code from Telegram and choose a new password (12+ characters).
               </p>
 
               <form onSubmit={resetPassword} className="space-y-4">
                 <Field
                   icon={<ShieldCheck size={18} />}
-                  label="Recovery Token"
+                  label="Reset code"
                   type="text"
                   value={resetToken}
                   onChange={setResetToken}
-                  placeholder="Paste token here"
+                  placeholder="Paste code here"
                 />
                 <Field
                   icon={<Lock size={18} />}
@@ -351,6 +304,7 @@ function AuthPage() {
                   value={password}
                   onChange={setPassword}
                   placeholder="••••••••"
+                  autoComplete="new-password"
                 />
 
                 {error && <Alert tone="error">{error}</Alert>}
@@ -365,6 +319,13 @@ function AuthPage() {
                   Reset Password
                 </button>
               </form>
+
+              <button
+                onClick={() => setMode("signin")}
+                className="w-full text-sm font-semibold text-muted-foreground mt-6 hover:text-foreground"
+              >
+                Back to sign in
+              </button>
             </>
           )}
         </div>

@@ -29,11 +29,12 @@ Nothing here is a bug. These are superseded assumptions and deferred work.
 
 ---
 
-## TD-002 — Dashboard has no authentication and binds to 127.0.0.1
+## TD-002 — Dashboard has no authentication — RESOLVED (2026-10-01)
 
-`app/server.py` binds localhost on purpose: the process can read API keys and
-trigger paid calls. Any public/VPS deployment must put real auth in front of it
-first. Tracked as work item A in `docs/upgrade_plan.md`.
+Every `/api` route now requires a session (`app/auth.py`: scrypt passwords,
+server-side sessions, CSRF, lockout, optional TOTP). `tests/test_12_authz.py`
+walks the route table so a new unprotected route fails the suite. The API still
+binds 127.0.0.1; nginx is the only public entry.
 
 ---
 
@@ -45,7 +46,13 @@ steps.
 
 ---
 
-## TD-004 — Secrets live in a `.env` file on disk
+## TD-004 — Secrets live in a `.env` file on disk — RESOLVED for the server (2026-10-01)
+
+Server: `/srv/toto/toto.env`, chmod 600, loaded by systemd `EnvironmentFile`.
+Still open: the Supabase service-role key that was committed in
+`toto/deploy/toto.env.example` (git history) must be rotated.
+
+Original note:
 
 Acceptable for a single-operator local run. On a VPS this becomes a file-permission
 and backup problem. Move to environment injection via systemd `EnvironmentFile`

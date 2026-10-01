@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app import auth, db, health_monitor
+import datetime as dt
 import time
 
 router = APIRouter(prefix="/api/health", tags=["health"])

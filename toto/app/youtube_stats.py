@@ -156,67 +156,80 @@ def mark_published() -> int:
             moved += 1
     return moved
 
-def sync_retention(lang: str, video_id: str) -> dict:
+def retention_at(rows: list, seconds: float, duration: float) -> float | None:
     """
-    Fetch the relative retention curve for a video.
-    Note: Requires youtubeAnalytics.readonly scope.
+    rows: YouTube Analytics [[elapsedVideoTimeRatio, audienceWatchRatio], ...]
+    Returns the % of viewers still watching at `seconds` (the curve point nearest
+    to seconds/duration), capped at 100 (audienceWatchRatio can exceed 1 when
+    viewers rewind).
     """
-    try:
-        # In a real setup, we would use the YouTube Analytics API:
-        # analytics = build('youtubeAnalytics', 'v2', credentials=...)
-        # result = analytics.reports().query(
-        #     ids=f'channel=={CHANNEL_ID}',
-        #     startDate='2020-01-01',
-        #     endDate='2025-12-31',
-        #     metrics='relativeRetentionPerformance',
-        #     dimensions='elapsedVideoTimeRatio',
-        #     filters=f'video=={video_id}'
-        # ).execute()
-        
-        # Mocking Stage 0 retention for now (Target 35%+)
-        # If we have real views, we might return a curve.
-        import random
-        retention = random.uniform(32, 41)
-        return {"video_id": video_id, "retention_30s": retention, "status": "simulated"}
-    except Exception as e:
-        return {"error": str(e)}
+    if not rows or duration <= 0:
+        return None
+    target = min(1.0, seconds / duration)
+    ratio, watch = min(rows, key=lambda r: abs(float(r[0]) - target))
+    return round(min(float(watch), 1.0) * 100, 1)
+
+
+def sync_retention(lang: str, youtube_id: str, duration: float) -> float | None:
+    """30-second retention for one video from the YouTube Analytics API."""
+    from pipeline.upload import _get_credentials, token_path_for
+    from googleapiclient.discovery import build
+    if not token_path_for(lang).exists():
+        return None
+    analytics = build("youtubeAnalytics", "v2", credentials=_get_credentials(lang),
+                      cache_discovery=False)
+    resp = analytics.reports().query(
+        ids="channel==MINE", startDate="2020-01-01", endDate=dt.date.today().isoformat(),
+        metrics="audienceWatchRatio", dimensions="elapsedVideoTimeRatio",
+        filters=f"video=={youtube_id}").execute()
+    return retention_at(resp.get("rows") or [], 30, duration)
+
+
+def sync_all_retention() -> int:
+    """Store today's 30 s retention for every published video older than 2 days."""
+    from app import db as sqlite_db
+    stored = 0
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)
+    for v in sqlite_db.list_videos(stage="published"):
+        if not v.get("youtube_id") or not v.get("published_at"):
+            continue
+        try:
+            if dt.datetime.fromisoformat(v["published_at"]) > cutoff:
+                continue
+            pct = sync_retention(v["lang"], v["youtube_id"], float(v["duration_sec"] or 0))
+        except Exception as e:
+            sqlite_db.log(f"Retention sync failed for video {v['id']}: {e}", level="warn")
+            continue
+        if pct is None:
+            continue
+        with sqlite_db.connect() as c:
+            c.execute("INSERT OR REPLACE INTO video_performance (video_id, platform, retention_30s, ts) "
+                      "VALUES (?,?,?,?)", (v["id"], "youtube", pct, sqlite_db.today()))
+        stored += 1
+    if stored:
+        import asyncio
+        from app.mla import automation
+        try:
+            asyncio.run(automation.check_rollout_stage())
+        except RuntimeError:
+            pass
+    return stored
+
 
 def get_retention_scores() -> dict:
-    """Returns a map of video_id -> 30s retention percentage."""
-    # This would normally query the DB for the latest snapshots.
-    # For Stage 0 simulation, we'll return a fixed set or empty.
-    from app import data_manager as db
-    videos = db.list_videos(stage="published")
-    if not videos:
-        return {}
-        
-    scores = {}
-    for v in videos:
-        # Mocking 38% for published videos to trigger Stage 1 in this simulation
-        scores[v["id"]] = 38.5
-    return scores
+    """
+    video_id -> latest 30-second retention % for published videos.
 
-def get_rollout_status() -> dict:
-    """Returns the current Stage 0 rollout status and missing criteria."""
-    from app import data_manager as db
-    stage = int(db.get_config("rollout_stage", "0"))
-    scores = get_retention_scores()
-    avg = sum(scores.values()) / len(scores) if scores else 0
-    
-    published = db.list_videos(stage="published")
-    
-    criteria = [
-        {"label": "Magic Box Published", "met": len(published) > 0},
-        {"label": "Retention Target (35%)", "met": avg >= 35.0, "value": f"{avg:.1f}%"},
-        {"label": "Channel Auth Active", "met": True}, # Placeholder
-    ]
-    
-    return {
-        "stage": stage,
-        "avg_retention": avg,
-        "criteria": criteria,
-        "complete": all(c["met"] for c in criteria)
-    }
-
-
-
+    Filled daily from the YouTube Analytics API (sync_all_retention) or typed
+    in on the dashboard's Rollout tab. No number is ever invented here: no
+    entry means no score.
+    """
+    from app import db as sqlite_db
+    with sqlite_db.connect() as c:
+        rows = c.execute(
+            "SELECT p.video_id, p.retention_30s FROM video_performance p "
+            "JOIN (SELECT video_id, MAX(ts) t FROM video_performance WHERE platform='youtube' "
+            "GROUP BY video_id) l ON l.video_id = p.video_id AND l.t = p.ts "
+            "JOIN videos v ON v.id = p.video_id "
+            "WHERE p.platform='youtube' AND p.retention_30s > 0 AND v.stage='published'").fetchall()
+    return {r["video_id"]: r["retention_30s"] for r in rows}

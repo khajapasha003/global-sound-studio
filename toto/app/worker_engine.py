@@ -59,8 +59,6 @@ class WorkerEngine:
                 (db.now(), f"worker_{node_id}", "ok", f"Throughput: {node_id} active")
             )
             
-            # Update milestone
-            conn.execute("UPDATE milestones SET status = 'completed', updated_at = ? WHERE task = 'Multi-Worker VPS Orchestration'", (db.now(),))
 
     async def run_thumbnail_optimization(self):
         """Phase 11: AI Thumbnail A/B testing."""
@@ -197,18 +195,10 @@ class WorkerEngine:
 
     async def run_traffic_agent(self):
         """Monitors revenue & conversion metrics."""
-        with db.connect() as conn:
-            today_date = db.today()
-            res = conn.execute("SELECT * FROM monetization_metrics WHERE date = ?", (today_date,)).fetchone()
-            if not res:
-                prev = conn.execute("SELECT * FROM monetization_metrics ORDER BY date DESC LIMIT 1").fetchone()
-                rev = (prev['revenue_usd'] * 1.05) if prev else 10.0
-                leads = int((prev['leads'] * 1.02) if prev else 5)
-                
-                conn.execute(
-                    "INSERT INTO monetization_metrics (date, platform, revenue_usd, leads, conversions) VALUES (?,?,?,?,?)",
-                    (today_date, "all", rev, leads, int(leads * 0.1))
-                )
+        # Revenue comes from real sources only (Stripe webhooks, YouTube
+        # Analytics). This agent used to invent a +5%/day figure; it no longer
+        # writes anything.
+        return
 
     async def optimize_video_metadata(self, video_id):
         """Autonomous metadata tuning based on performance and language."""
