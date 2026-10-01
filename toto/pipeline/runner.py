@@ -68,7 +68,7 @@ def _load(job: Path) -> dict:
 
 
 def plan(video_id: int, progress: Progress, scenes: int = 11) -> tuple[dict, Path, dict]:
-    """Step 1: lyrics + scene plan. Costs one Claude call, only the first time."""
+    """Step 1: lyrics + scene plan. Costs one AI call (Gemini or Claude), only the first time."""
     v = db.get_video(video_id)
     if v is None:
         raise LookupError(f"video {video_id} not found")

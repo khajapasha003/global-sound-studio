@@ -37,17 +37,21 @@ export const Route = createFileRoute("/parents")({
   component: Parents,
 });
 
+const PARENT_HEADLINES = [
+  "Safety & Educational Resources for Parents",
+  "Empowering Parents with Safe, Fun Learning",
+  "Your Child's Safety is Our #1 Priority",
+  "The Ultimate Bilingual Learning Hub for Kids",
+];
+
 function Parents() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [headline] = useState(() => {
-    const headlines = [
-      "Safety & Educational Resources for Parents",
-      "Empowering Parents with Safe, Fun Learning",
-      "Your Child's Safety is Our #1 Priority",
-      "The Ultimate Bilingual Learning Hub for Kids",
-    ];
-    return headlines[Math.floor(Math.random() * headlines.length)];
-  });
+  // Server and first client render must match (hydration), so start with the
+  // first headline and pick the A/B variant only after mounting.
+  const [headline, setHeadline] = useState(PARENT_HEADLINES[0]);
+  useEffect(() => {
+    setHeadline(PARENT_HEADLINES[Math.floor(Math.random() * PARENT_HEADLINES.length)]);
+  }, []);
   const checkout = useServerFn(createCheckoutSession);
 
   const handleBuy = async (plan: { name: string; price: number }) => {

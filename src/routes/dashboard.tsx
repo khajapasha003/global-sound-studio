@@ -108,7 +108,9 @@ function Dashboard() {
     <div className="flex min-h-screen bg-muted/30">
       <HealthAlerter />
       {/* Sidebar */}
-      <aside className="w-64 bg-white border-r flex flex-col">
+      {/* Sticky, own scroll: picking a tab near the bottom must not leave the page
+          scrolled past the top of the content. */}
+      <aside className="w-64 shrink-0 bg-white border-r flex flex-col sticky top-0 h-screen">
         <div className="p-6">
           <BrandLogo className="w-16 h-16 mb-3" />
           <h1 className="text-2xl font-black text-primary">Control Center</h1>
@@ -121,7 +123,10 @@ function Dashboard() {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  window.scrollTo({ top: 0 });
+                }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${
                   current === tab.id
                     ? "bg-primary text-white shadow-md shadow-primary/20"
@@ -1228,7 +1233,7 @@ function VideoDetail({
   const canRender =
     isAdmin && !running && !["approved", "scheduled", "published"].includes(v.stage);
   const nextStep = !v.lyrics
-    ? "Press Render: the server writes the lyrics and Suno style (one Claude call)."
+    ? "Press 'Write lyrics': the server writes the lyrics and Suno style (one AI call — Gemini by default)."
     : !v.has_song
       ? "Copy the lyrics and style into Suno (suno.com → Custom), download the WAV and upload it below."
       : [

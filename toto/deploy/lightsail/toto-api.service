@@ -5,15 +5,18 @@ After=network.target
 [Service]
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/srv/toto/app
+WorkingDirectory=/srv/toto/app/toto
 # The backend imports both `app.*` (from toto/) and `toto.app.*` (from the repo root).
 Environment="PYTHONPATH=/srv/toto/app/toto:/srv/toto/app"
-# Show print() output (e.g. login codes) in journalctl immediately.
+# Show print() output in journalctl immediately.
 Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=/etc/toto.env
-ExecStart=/srv/toto/venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --proxy-headers
+ExecStart=/srv/toto/venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=always
 RestartSec=3
+# Render jobs run as their own processes; restarting the API (deploys) must not
+# kill a render that is halfway through.
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

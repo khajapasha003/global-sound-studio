@@ -64,29 +64,31 @@ git rev-parse --short HEAD
 step "4/9 Secrets files"
 if [ ! -f /etc/toto.env ]; then
   sudo install -m 600 -o ubuntu -g ubuntu /dev/null /etc/toto.env
-  cat > /etc/toto.env <<EOF
-APP_ENV=prod
-ALLOWED_ORIGINS=https://$DOMAIN,https://www.$DOMAIN
-# From Supabase: Project Settings -> API -> JWT secret (lets Google sign-ins reach the backend)
-SUPABASE_JWT_SECRET=
-# Email for login codes. Leave SMTP_HOST empty to print codes in: journalctl -u toto-api
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASS=
-SMTP_FROM=no-reply@$DOMAIN
-AUTH_LOG_SECRET=$(openssl rand -hex 32)
-# Content pipeline keys
-ANTHROPIC_API_KEY=
-LEONARDO_API_KEY=
-KLING_ACCESS_KEY=
-KLING_SECRET_KEY=
-YOUTUBE_API_KEY=
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-EOF
+  echo "APP_ENV=prod" > /etc/toto.env
   echo "Created /etc/toto.env"
 fi
+# Add any setting the app reads that the file doesn't have yet (never overwrites).
+add_env() { grep -q "^$1=" /etc/toto.env || echo "$1=$2" >> /etc/toto.env; }
+add_env APP_ENV prod
+add_env AUTH_LOG_SECRET "$(openssl rand -hex 32)"
+# Telegram: daily approvals, alerts and password-reset codes
+add_env TELEGRAM_BOT_TOKEN ""
+add_env TELEGRAM_CHAT_ID ""
+# AI providers (Gemini is the low-cost default)
+add_env GEMINI_API_KEY ""
+add_env ANTHROPIC_API_KEY ""
+add_env SUNO_API_KEY ""
+add_env LEONARDO_API_KEY ""
+add_env KLING_ACCESS_KEY ""
+add_env KLING_SECRET_KEY ""
+# YouTube stats
+add_env YOUTUBE_API_KEY ""
+# Optional email alerts
+add_env SMTP_HOST ""
+add_env SMTP_PORT 587
+add_env SMTP_USER ""
+add_env SMTP_PASS ""
+add_env ALERT_EMAIL_TO ""
 if [ ! -f /etc/toto-web.env ]; then
   sudo install -m 600 -o ubuntu -g ubuntu /dev/null /etc/toto-web.env
   cat > /etc/toto-web.env <<EOF
@@ -162,6 +164,7 @@ Done. Open https://$DOMAIN (or http://$DOMAIN if HTTPS was skipped).
 
 First time only — create your dashboard login:
   cd $APP_DIR/toto && PYTHONPATH=$APP_DIR/toto:$APP_DIR $VENV/bin/python -m app.auth create-admin you@example.com
-Then fill in /etc/toto.env and /etc/toto-web.env (sudo nano ...) and run:
-  sudo systemctl restart toto-api toto-web
+Then fill in the keys in /etc/toto.env (sudo nano /etc/toto.env) and run:
+  sudo systemctl restart toto-api
+The dashboard's "Setup Checklist" tab shows which keys are still missing.
 EOF
