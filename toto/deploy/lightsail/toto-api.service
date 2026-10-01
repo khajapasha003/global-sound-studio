@@ -8,6 +8,8 @@ Group=ubuntu
 WorkingDirectory=/srv/toto/app
 # The backend imports both `app.*` (from toto/) and `toto.app.*` (from the repo root).
 Environment="PYTHONPATH=/srv/toto/app/toto:/srv/toto/app"
+# Show print() output (e.g. login codes) in journalctl immediately.
+Environment="PYTHONUNBUFFERED=1"
 EnvironmentFile=/etc/toto.env
 ExecStart=/srv/toto/venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --proxy-headers
 Restart=always

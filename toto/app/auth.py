@@ -580,7 +580,7 @@ def _deliver_otp(email: str, code: str):
     so whoever runs the server can still sign in."""
     smtp_host = os.getenv("SMTP_HOST")
     if not smtp_host:
-        print(f"[auth] SMTP_HOST not set - login code for {email}: {code}")
+        print(f"[auth] SMTP_HOST not set - login code for {email}: {code}", flush=True)
         return
     try:
         import smtplib
