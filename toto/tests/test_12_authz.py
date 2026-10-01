@@ -19,6 +19,7 @@ from test_11_auth import _client, GOOD, EMAIL  # noqa: E402
 
 VIEWER = "viewer@totomimi.com"
 PUBLIC_ALLOWED = {"/api/auth/login", "/api/auth/me", "/api/health/live",
+                  "/api/auth/forgot-password", "/api/auth/reset-password",
                   "/api/docs", "/api/openapi.json", "/api/docs/oauth2-redirect"}
 
 

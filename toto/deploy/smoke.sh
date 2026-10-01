@@ -25,7 +25,7 @@ echo | openssl s_client -connect "${BASE#https://}:443" -servername "${BASE#http
   | openssl x509 -noout -dates -subject || { echo "[ FAIL ] certificate unreadable"; FAIL=1; }
 
 echo "--- S11 only 22/80/443 should answer ---"
-for p in 8000 5432 3306; do
+for p in 8000 3000 5432 3306; do
   if timeout 3 bash -c "</dev/tcp/${BASE#https://}/$p" 2>/dev/null; then
     echo "[ FAIL ] port $p is reachable from the internet"; FAIL=1
   else echo "[ PASS ] port $p closed"; fi

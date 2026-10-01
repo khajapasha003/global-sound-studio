@@ -27,3 +27,7 @@ google-auth-oauthlib>=1.2.0         # OAuth2 flow for YT token refresh
 # ── Control dashboard (app/) ───────────────────────────────────────────────
 fastapi>=0.115.0           # local dashboard backend (app/server.py)
 uvicorn[standard]>=0.32.0  # ASGI server that runs the dashboard
+python-multipart>=0.0.9    # song WAV + YouTube token uploads from the dashboard
+pyotp>=2.9.0               # authenticator-app 2FA (app/auth.py)
+qrcode[pil]>=7.4           # 2FA enrolment QR code
+httpx>=0.27.0              # FastAPI TestClient used by tests/

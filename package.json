@@ -7,6 +7,7 @@
     "dev": "vite dev",
     "build": "tsc --noEmit && vite build",
     "build:dev": "vite build --mode development",
+    "build:server": "NITRO_PRESET=node-server vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."

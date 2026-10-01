@@ -156,67 +156,20 @@ def mark_published() -> int:
             moved += 1
     return moved
 
-def sync_retention(lang: str, video_id: str) -> dict:
-    """
-    Fetch the relative retention curve for a video.
-    Note: Requires youtubeAnalytics.readonly scope.
-    """
-    try:
-        # In a real setup, we would use the YouTube Analytics API:
-        # analytics = build('youtubeAnalytics', 'v2', credentials=...)
-        # result = analytics.reports().query(
-        #     ids=f'channel=={CHANNEL_ID}',
-        #     startDate='2020-01-01',
-        #     endDate='2025-12-31',
-        #     metrics='relativeRetentionPerformance',
-        #     dimensions='elapsedVideoTimeRatio',
-        #     filters=f'video=={video_id}'
-        # ).execute()
-        
-        # Mocking Stage 0 retention for now (Target 35%+)
-        # If we have real views, we might return a curve.
-        import random
-        retention = random.uniform(32, 41)
-        return {"video_id": video_id, "retention_30s": retention, "status": "simulated"}
-    except Exception as e:
-        return {"error": str(e)}
-
 def get_retention_scores() -> dict:
-    """Returns a map of video_id -> 30s retention percentage."""
-    # This would normally query the DB for the latest snapshots.
-    # For Stage 0 simulation, we'll return a fixed set or empty.
-    from app import data_manager as db
-    videos = db.list_videos(stage="published")
-    if not videos:
-        return {}
-        
-    scores = {}
-    for v in videos:
-        # Mocking 38% for published videos to trigger Stage 1 in this simulation
-        scores[v["id"]] = 38.5
-    return scores
+    """
+    video_id -> latest 30-second retention % for published videos.
 
-def get_rollout_status() -> dict:
-    """Returns the current Stage 0 rollout status and missing criteria."""
-    from app import data_manager as db
-    stage = int(db.get_config("rollout_stage", "0"))
-    scores = get_retention_scores()
-    avg = sum(scores.values()) / len(scores) if scores else 0
-    
-    published = db.list_videos(stage="published")
-    
-    criteria = [
-        {"label": "Magic Box Published", "met": len(published) > 0},
-        {"label": "Retention Target (35%)", "met": avg >= 35.0, "value": f"{avg:.1f}%"},
-        {"label": "Channel Auth Active", "met": True}, # Placeholder
-    ]
-    
-    return {
-        "stage": stage,
-        "avg_retention": avg,
-        "criteria": criteria,
-        "complete": all(c["met"] for c in criteria)
-    }
-
-
-
+    The YouTube Data API does not expose audience retention, so these numbers
+    are entered from YouTube Studio on the dashboard (MLA Rollout tab). No
+    number is ever invented here: no entry means no score.
+    """
+    from app import db as sqlite_db
+    with sqlite_db.connect() as c:
+        rows = c.execute(
+            "SELECT p.video_id, p.retention_30s FROM video_performance p "
+            "JOIN (SELECT video_id, MAX(ts) t FROM video_performance WHERE platform='youtube' "
+            "GROUP BY video_id) l ON l.video_id = p.video_id AND l.t = p.ts "
+            "JOIN videos v ON v.id = p.video_id "
+            "WHERE p.platform='youtube' AND p.retention_30s > 0 AND v.stage='published'").fetchall()
+    return {r["video_id"]: r["retention_30s"] for r in rows}

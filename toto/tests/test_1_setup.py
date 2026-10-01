@@ -10,6 +10,7 @@ from _harness import ROOT, ok, bad, warn, skip, mask, is_placeholder
 
 import importlib
 import os
+from pathlib import Path
 
 REQUIRED_KEYS = {
     "ANTHROPIC_API_KEY":  "Claude - lyrics + scene plan (step 1)",
@@ -37,20 +38,29 @@ PACKAGES = [
 ]
 
 
+def _env_path():
+    """Server: /srv/toto/toto.env (systemd loads it). Local PC: toto/.env."""
+    if os.getenv("TOTO_ENV_FILE"):
+        return Path(os.environ["TOTO_ENV_FILE"])
+    server = Path("/srv/toto/toto.env")
+    return server if server.exists() else ROOT / ".env"
+
+
 def check_env_file():
-    env = ROOT / ".env"
+    env = _env_path()
     if not env.exists():
         return bad(
             "1.1  .env file",
-            ".env does not exist - every API key is missing",
-            "Run:  copy .env.example .env    then paste your real keys into it",
+            f"{env} does not exist - every API key is missing",
+            "Server: sudo bash toto/deploy/full_deploy.sh creates /srv/toto/toto.env. "
+            "PC: copy .env.example .env and paste your keys",
         )
     return ok("1.1  .env file", f"found at {env}")
 
 
 def check_required_keys():
     from dotenv import load_dotenv
-    load_dotenv(ROOT / ".env")
+    load_dotenv(_env_path())
     missing, placeholder, good = [], [], []
     for key, purpose in REQUIRED_KEYS.items():
         v = os.getenv(key)
@@ -120,6 +130,11 @@ def check_youtube_oauth():
     from pipeline.upload import token_path_for
 
     cs = ROOT / "client_secret.json"
+    # On the server the token files (made on a PC, uploaded in the dashboard)
+    # carry their own client id/secret, so client_secret.json is optional there.
+    if not cs.exists() and any(token_path_for(lg).exists() for lg in LANGUAGES):
+        done = [cfg["name"] for lg, cfg in LANGUAGES.items() if token_path_for(lg).exists()]
+        return ok("1.6  YouTube OAuth", f"authorised by uploaded token: {', '.join(done)}")
     if not cs.exists():
         return bad(
             "1.6  YouTube client_secret.json",

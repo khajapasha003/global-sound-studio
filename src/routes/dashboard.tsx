@@ -1,16 +1,17 @@
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { api, mediaUrl, type User } from "@/lib/api";
+import { toast } from "sonner";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getDnsStatus, getDnsAlertConfig, updateDnsAlertConfig, getVpsHealth } from "@/lib/dns.functions";
-import { 
-  LayoutDashboard, 
-  Video, 
-  Calendar as CalendarIcon, 
-  Music, 
-  PlusCircle, 
-  Settings, 
+import { getDnsStatus } from "@/lib/dns.functions";
+import {
+  LayoutDashboard,
+  Video,
+  Calendar as CalendarIcon,
+  Music,
+  PlusCircle,
+  Settings,
   LogOut,
   ChevronRight,
   Clock,
@@ -33,97 +34,85 @@ import {
   History,
   Sparkles,
   Terminal,
-  FileText
+  FileText,
 } from "lucide-react";
 
-
-const API_HOST = typeof window !== 'undefined'
-  ? (window.location.protocol === 'https:' ? `https://${window.location.hostname}` : `http://${window.location.hostname}:8000`)
-  : 'http://localhost:8000';
-
-
-
-
-
 export const Route = createFileRoute("/dashboard")({
-  beforeLoad: async ({ location }) => {
-    // In this project, we primarily use the FastAPI backend for admin auth
-    // We check if we have a session cookie or if Supabase is logged in
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    // For now, if we have neither, we might redirect, but let's be careful 
-    // about the FastAPI session which isn't easily visible to client-side JS (HttpOnly)
-    // So we'll let the component handle the secondary check or just skip the guard if needed
-    // if (!session) { ... }
-  },
-
+  head: () => ({
+    meta: [
+      { title: "Control Center | Toto & Mimi" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
   component: Dashboard,
 });
 
 function Dashboard() {
   const [activeTab, setActiveTab] = useState("overview");
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setUser(user);
-    });
-    // We don't force redirect here to allow FastAPI sessions to work
+    // 401 -> api() sends the browser to /auth
+    api<{ user: User }>("/api/auth/me")
+      .then((d) => setUser(d.user))
+      .catch(() => {});
   }, []);
 
-
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    window.location.href = "/auth";
+    try {
+      await api("/api/auth/logout", { method: "POST", redirectOn401: false });
+    } finally {
+      window.location.href = "/auth";
+    }
   };
-
 
   const allTabs = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "pipeline", label: "Video Pipeline", icon: Video },
+    { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
     { id: "production", label: "Production Status", icon: Music },
-    { id: "command-center", label: "Command Center", icon: Terminal, adminOnly: true },
-    { id: "roadmap", label: "Phase Roadmap", icon: FileText, adminOnly: true },
+    { id: "calendar", label: "Calendar", icon: CalendarIcon },
+    { id: "mla", label: "Rollout & Retention", icon: BarChart3 },
+    { id: "integrations", label: "YouTube & Sync", icon: Youtube },
+    { id: "roadmap", label: "Roadmap", icon: FileText },
+    { id: "revenue", label: "Revenue", icon: Zap, adminOnly: true },
+    { id: "command-center", label: "Agent Tasks", icon: Terminal, adminOnly: true },
     { id: "premium-hub", label: "Premium Hub", icon: Sparkles, adminOnly: true },
-    { id: "mla", label: "MLA Rollout", icon: BarChart3 },
-    { id: "revenue", label: "Revenue Moto", icon: Zap, adminOnly: true },
-
-    { id: "integrations", label: "Integrations", icon: Youtube },
-    { id: "onboarding", label: "Admin Onboarding", icon: Zap, adminOnly: true },
-    { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
-    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
+    { id: "onboarding", label: "Setup Checklist", icon: Zap, adminOnly: true },
     { id: "health", label: "System Health", icon: Activity, adminOnly: true },
     { id: "alerts", label: "Alerts", icon: AlertCircle, adminOnly: true },
-    { id: "dns-status", label: "DNS Status", icon: Cloud, adminOnly: true },
-    { id: "audit-v2", label: "Security Audit", icon: ShieldCheck, adminOnly: true },
-    { id: "calendar", label: "Calendar", icon: CalendarIcon },
-    { id: "new-song", label: "New Song", icon: PlusCircle, adminOnly: true },
+    { id: "dns-status", label: "DNS & SSL", icon: Cloud, adminOnly: true },
+    { id: "audit", label: "Audit Log", icon: ShieldCheck, adminOnly: true },
+    { id: "auth-logs", label: "Auth Logs", icon: LockKeyhole, adminOnly: true },
     { id: "settings", label: "Admin Settings", icon: Settings, adminOnly: true },
-    { id: "mfa", label: "Security & MFA", icon: ShieldCheck },
     { id: "users", label: "User Management", icon: Users, adminOnly: true },
     { id: "sessions", label: "Active Sessions", icon: ShieldCheck, adminOnly: true },
-
-
+    { id: "mfa", label: "Security & 2FA", icon: ShieldCheck },
   ];
 
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center font-black text-muted-foreground animate-pulse">
+        Checking your session...
+      </div>
+    );
+  }
 
-
-  const userRole = (user?.user_metadata?.role as string) || "admin";
-  const tabs = allTabs.filter(t => !t.adminOnly || userRole === "admin");
-
-
+  const isAdmin = user.role === "admin";
+  const tabs = allTabs.filter((t) => !t.adminOnly || isAdmin);
+  const current = tabs.some((t) => t.id === activeTab) ? activeTab : "overview";
 
   return (
     <div className="flex min-h-screen bg-muted/30">
-      {/* OnboardingWizard removed from global level as it has its own tab */}
+      <HealthAlerter />
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
-          <h1 className="text-2xl font-black text-primary">Control Center <span className="text-[10px] bg-primary/10 px-2 py-0.5 rounded-full ml-1">Phase 8</span></h1>
+          <h1 className="text-2xl font-black text-primary">Control Center</h1>
           <p className="text-xs text-muted-foreground mt-1 font-medium">Toto & Mimi Admin</p>
         </div>
 
-        <nav className="flex-grow px-4 space-y-1">
+        <nav className="flex-grow px-4 space-y-1 overflow-y-auto">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -131,8 +120,8 @@ function Dashboard() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${
-                  activeTab === tab.id 
-                    ? "bg-primary text-white shadow-md shadow-primary/20" 
+                  current === tab.id
+                    ? "bg-primary text-white shadow-md shadow-primary/20"
                     : "text-muted-foreground hover:bg-muted"
                 }`}
               >
@@ -146,13 +135,14 @@ function Dashboard() {
         <div className="p-4 border-t">
           <div className="flex items-center gap-3 mb-4 px-2">
             <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-white font-bold">
-              {user?.email?.[0].toUpperCase()}
+              {user.email.charAt(0).toUpperCase()}
             </div>
             <div className="overflow-hidden">
-              <p className="text-xs font-bold truncate">{user?.email}</p>
+              <p className="text-xs font-bold truncate">{user.email}</p>
+              <p className="text-[10px] font-bold uppercase text-muted-foreground">{user.role}</p>
             </div>
           </div>
-          <button 
+          <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-destructive hover:bg-destructive/10 transition-all"
           >
@@ -163,72 +153,71 @@ function Dashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-grow p-8">
-        {activeTab === "overview" && <OverviewTab />}
-        {activeTab === "pipeline" && <PipelineTab />}
-        {activeTab === "production" && <ProductionPipelineTab />}
-        {activeTab === "mla" && <MLARolloutTab />}
-        {activeTab === "integrations" && <IntegrationsTab />}
-        
-        {/* Role-based access control for admin tabs */}
-        {userRole === "admin" ? (
+      <main className="flex-grow p-8 min-w-0">
+        {current === "overview" && <OverviewTab />}
+        {current === "pipeline" && <PipelineTab isAdmin={isAdmin} />}
+        {current === "production" && <ProductionPipelineTab />}
+        {current === "calendar" && <CalendarTab />}
+        {current === "mla" && <MLARolloutTab isAdmin={isAdmin} />}
+        {current === "integrations" && <IntegrationsTab isAdmin={isAdmin} />}
+        {current === "roadmap" && <RoadmapTab isAdmin={isAdmin} />}
+        {current === "mfa" && <MFASetupTab user={user} />}
+
+        {/* Admin tabs: the server enforces the role too; this only hides them */}
+        {isAdmin && (
           <>
-            {activeTab === "audit" && <AuditLogTab />}
-            {activeTab === "auth-logs" && <AuthLogsTab />}
-            {activeTab === "health" && <HealthTab />}
-            {activeTab === "command-center" && <CommandCenterTab />}
-            {activeTab === "roadmap" && <RoadmapTab />}
-            {activeTab === "premium-hub" && <PremiumHubTab />}
-            {activeTab === "revenue" && <RevenueMotoTab activeTab={activeTab} />}
-
-            {activeTab === "alerts" && <AlertsTab />}
-            {activeTab === "dns-status" && <DNSStatusTab />}
-            {activeTab === "audit-v2" && <AuditLogV2Tab />}
-            {activeTab === "onboarding" && <OnboardingWizard />}
-            {activeTab === "new-song" && <NewSongTab />}
-            {activeTab === "settings" && <SettingsTab />}
-            {activeTab === "users" && <UsersTab />}
-            {activeTab === "sessions" && <SessionsTab />}
+            {current === "new-song" && <NewSongTab onCreated={() => setActiveTab("pipeline")} />}
+            {current === "revenue" && <RevenueMotoTab activeTab={current} />}
+            {current === "command-center" && <CommandCenterTab />}
+            {current === "premium-hub" && <PremiumHubTab />}
+            {current === "onboarding" && <OnboardingWizard />}
+            {current === "health" && <HealthTab />}
+            {current === "alerts" && <AlertsTab />}
+            {current === "dns-status" && <DNSStatusTab />}
+            {current === "audit" && <AuditLogTab />}
+            {current === "auth-logs" && <AuthLogsTab />}
+            {current === "settings" && <SettingsTab />}
+            {current === "users" && <UsersTab />}
+            {current === "sessions" && <SessionsTab />}
           </>
-        ) : (
-          ["audit", "auth-logs", "health", "alerts", "onboarding", "new-song", "settings", "users", "sessions"].includes(activeTab) && (
-            <div className="flex flex-col items-center justify-center min-h-[400px] bg-white rounded-[2rem] border border-destructive/20 shadow-sm p-12 text-center">
-              <LockKeyhole size={64} className="text-destructive mb-6 opacity-20" />
-              <h3 className="text-2xl font-black text-destructive">Access Denied</h3>
-              <p className="text-muted-foreground font-bold max-w-md mt-2">
-                This section is restricted to administrators only. Please contact your system administrator for access.
-              </p>
-            </div>
-          )
         )}
-
-        {activeTab === "calendar" && <div className="text-center py-20 font-bold text-muted-foreground">Calendar syncing with YouTube schedule...</div>}
-        {activeTab === "mfa" && <MFASetupTab />}
-        {activeTab === "premium-hub" && <PremiumHubTab />}
-
-
-
-
-
-
       </main>
     </div>
   );
 }
 
+// Toasts for fresh, unacknowledged health failures while the dashboard is open.
+function HealthAlerter() {
+  const { data: logs } = useQuery({
+    queryKey: ["health-alerter"],
+    queryFn: () => api("/api/health/status?status=fail", { redirectOn401: false }).catch(() => []),
+    refetchInterval: 30000,
+  });
+  useEffect(() => {
+    if (!Array.isArray(logs)) return;
+    const now = Date.now();
+    logs
+      .filter((l: any) => !l.acked_at && now - new Date(l.ts).getTime() < 40000)
+      .forEach((f: any) =>
+        toast.error(`System Alert: ${String(f.service).toUpperCase()} failed`, {
+          description: f.error || "Service is currently unreachable.",
+          duration: 10000,
+          id: `health-${f.id}`,
+        }),
+      );
+  }, [logs]);
+  return null;
+}
+
 function PremiumHubTab() {
   const { data: pricing } = useQuery({
-    queryKey: ['revenue-pricing'],
-    queryFn: () => fetch(`${API_HOST}/api/revenue/pricing`, {
-      headers: { 'Authorization': 'Bearer debug' }
-    }).then(res => res.json())
+    queryKey: ["revenue-pricing"],
+    queryFn: () => api<any[]>("/api/revenue/pricing"),
   });
 
   const { data: tests } = useQuery({
-    queryKey: ['thumbnail-tests'],
-    queryFn: () => fetch(`${API_HOST}/api/thumbnails/tests`, {
-      headers: { 'Authorization': 'Bearer debug' }
-    }).then(res => res.json())
+    queryKey: ["thumbnail-tests"],
+    queryFn: () => api<any[]>("/api/thumbnails/tests"),
   });
 
   return (
@@ -251,18 +240,31 @@ function PremiumHubTab() {
           </div>
           <div className="space-y-4">
             {pricing?.map((p: any) => (
-              <div key={p.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+              <div
+                key={p.id}
+                className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50"
+              >
                 <div>
-                  <p className="text-xs font-black uppercase text-muted-foreground">{p.product_slug}</p>
+                  <p className="text-xs font-black uppercase text-muted-foreground">
+                    {p.product_slug}
+                  </p>
                   <p className="text-lg font-black text-foreground">${p.current_price}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] font-bold text-muted-foreground">Base: ${p.base_price}</p>
-                  <p className="text-[10px] font-bold text-green-600">+{Math.round(((p.current_price - p.base_price) / p.base_price) * 100)}% Surge</p>
+                  <p className="text-[10px] font-bold text-muted-foreground">
+                    Base: ${p.base_price}
+                  </p>
+                  <p className="text-[10px] font-bold text-green-600">
+                    +{Math.round(((p.current_price - p.base_price) / p.base_price) * 100)}% Surge
+                  </p>
                 </div>
               </div>
             ))}
-            {!pricing?.length && <p className="text-sm font-bold text-muted-foreground italic">No products optimized yet.</p>}
+            {!pricing?.length && (
+              <p className="text-sm font-bold text-muted-foreground italic">
+                No products optimized yet.
+              </p>
+            )}
           </div>
         </div>
 
@@ -276,27 +278,38 @@ function PremiumHubTab() {
           </div>
           <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
             {tests?.map((t: any) => (
-              <div key={t.id} className="flex items-center gap-4 p-4 bg-muted/30 rounded-2xl border border-border/50 relative overflow-hidden">
+              <div
+                key={t.id}
+                className="flex items-center gap-4 p-4 bg-muted/30 rounded-2xl border border-border/50 relative overflow-hidden"
+              >
                 {t.is_winner === 1 && (
-                  <div className="absolute top-0 right-0 bg-green-500 text-white text-[8px] font-black px-2 py-1 rounded-bl-lg">WINNER</div>
+                  <div className="absolute top-0 right-0 bg-green-500 text-white text-[8px] font-black px-2 py-1 rounded-bl-lg">
+                    WINNER
+                  </div>
                 )}
                 <div className="w-16 h-12 bg-gray-200 rounded-lg flex-shrink-0 flex items-center justify-center text-[10px] font-black">
                   IMG {t.variant_name}
                 </div>
                 <div className="flex-grow">
-                  <p className="text-[10px] font-black uppercase text-muted-foreground truncate max-w-[150px]">{t.video_title}</p>
+                  <p className="text-[10px] font-black uppercase text-muted-foreground truncate max-w-[150px]">
+                    {t.video_title}
+                  </p>
                   <div className="flex items-center gap-4 mt-1">
                     <span className="text-sm font-black">CTR: {(t.ctr * 100).toFixed(1)}%</span>
-                    <span className="text-[10px] font-bold text-muted-foreground">{t.impressions} Views</span>
+                    <span className="text-[10px] font-bold text-muted-foreground">
+                      {t.impressions} Views
+                    </span>
                   </div>
                 </div>
               </div>
             ))}
-            {!tests?.length && <p className="text-sm font-bold text-muted-foreground italic">No A/B tests active.</p>}
+            {!tests?.length && (
+              <p className="text-sm font-bold text-muted-foreground italic">No A/B tests active.</p>
+            )}
           </div>
         </div>
       </div>
-      
+
       {/* Membership Hub Preview */}
       <div className="bg-gradient-to-br from-primary/5 to-accent/5 p-8 rounded-[2.5rem] border border-primary/20">
         <div className="flex flex-col md:flex-row items-center gap-8">
@@ -306,8 +319,8 @@ function PremiumHubTab() {
           <div className="flex-grow text-center md:text-left">
             <h3 className="text-2xl font-black mb-2">Parent Premium Hub</h3>
             <p className="text-sm font-medium text-muted-foreground max-w-xl">
-              Membership logic initialized. Subscribers now have access to exclusive ad-free high-res downloads and 
-              priority song requests in the ecosystem.
+              Membership logic initialized. Subscribers now have access to exclusive ad-free
+              high-res downloads and priority song requests in the ecosystem.
             </p>
           </div>
           <button className="px-8 py-4 bg-primary text-white rounded-2xl font-black shadow-lg shadow-primary/20 hover:scale-105 transition-all">
@@ -321,74 +334,91 @@ function PremiumHubTab() {
 
 function Stage0Status() {
   const { data, isLoading } = useQuery({
-    queryKey: ['rollout-status'],
-    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
+    queryKey: ["rollout-status"],
+    queryFn: () => api<any>("/api/rollout/status"),
   });
 
-  if (isLoading) return <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50 animate-pulse h-64" />;
+  if (isLoading)
+    return (
+      <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50 animate-pulse h-64" />
+    );
 
   return (
     <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
       <div className="flex justify-between items-start mb-6">
         <div>
           <h3 className="text-xl font-black">Stage 0 Retention (Target: 35%)</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Average 30s Retention</p>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">
+            Average 30s retention, from YouTube Studio
+          </p>
         </div>
-        <div className={`px-4 py-2 rounded-2xl font-black text-sm ${data?.complete ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
-          {data?.complete ? 'Criteria Met' : 'In Progress'}
+        <div
+          className={`px-4 py-2 rounded-2xl font-black text-sm ${data?.complete ? "bg-green-100 text-green-600" : "bg-orange-100 text-orange-600"}`}
+        >
+          {data?.complete ? "Gate passed" : data?.measured ? "Measuring" : "Not measured yet"}
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-        <div className="text-center md:text-left">
-          <p className="text-6xl font-black text-primary">{data?.avg_retention?.toFixed(1) || 0}%</p>
+        <div>
+          <p className="text-6xl font-black text-primary">
+            {data?.measured ? `${data.avg_retention.toFixed(1)}%` : "—"}
+          </p>
           <div className="w-full h-3 bg-muted rounded-full mt-4 overflow-hidden">
-            <div 
-              className="h-full bg-primary transition-all duration-1000" 
-              style={{ width: `${Math.min(100, (data?.avg_retention / 35) * 100)}%` }}
+            <div
+              className="h-full bg-primary transition-all duration-1000"
+              style={{ width: `${Math.min(100, ((data?.avg_retention || 0) / 35) * 100)}%` }}
             />
           </div>
         </div>
-
         <div className="space-y-3">
           {data?.criteria?.map((c: any) => (
-            <div key={c.label} className="flex items-center justify-between p-3 bg-muted/30 rounded-2xl border border-border/50">
+            <div
+              key={c.label}
+              className="flex items-center justify-between p-3 bg-muted/30 rounded-2xl border border-border/50 gap-2"
+            >
               <div className="flex items-center gap-3">
-                <div className={`w-2 h-2 rounded-full ${c.met ? 'bg-green-500' : 'bg-orange-500'}`} />
+                <div
+                  className={`w-2 h-2 rounded-full ${c.met ? "bg-green-500" : "bg-orange-500"}`}
+                />
                 <span className="text-xs font-bold">{c.label}</span>
               </div>
-              {c.value && <span className="text-[10px] font-black bg-white px-2 py-1 rounded-lg border border-border">{c.value}</span>}
-              {c.met ? <CheckCircle2 size={16} className="text-green-500" /> : <AlertCircle size={16} className="text-orange-500" />}
+              {c.value && (
+                <span className="text-[10px] font-black bg-white px-2 py-1 rounded-lg border border-border">
+                  {c.value}
+                </span>
+              )}
+              {c.met ? (
+                <CheckCircle2 size={16} className="text-green-500" />
+              ) : (
+                <AlertCircle size={16} className="text-orange-500" />
+              )}
             </div>
           ))}
         </div>
       </div>
-      
-      {data?.complete && (
-        <div className="mt-6 p-4 bg-green-50 rounded-2xl border border-green-200 flex items-center gap-3">
-          <Zap size={20} className="text-green-600" />
-          <p className="text-xs font-bold text-green-700">All Stage 0 criteria met! The system is ready to advance to Stage 1 MLA.</p>
-        </div>
-      )}
     </div>
   );
 }
 
 function UsersTab() {
-  const [roles, setRoles] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    data: users = [],
+    isLoading,
+    refetch,
+  } = useQuery({ queryKey: ["users"], queryFn: () => api<any[]>("/api/users") });
+  const [form, setForm] = useState({ email: "", password: "", role: "viewer" });
 
-  useEffect(() => {
-    fetchRoles();
-  }, []);
-
-  const fetchRoles = async () => {
-    const { data } = await supabase
-      .from("user_roles")
-      .select("*, user:user_id(email)")
-      .order("created_at", { ascending: false });
-    setRoles(data || []);
-    setLoading(false);
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/api/users", { method: "POST", json: form });
+      toast.success("User created");
+      setForm({ email: "", password: "", role: "viewer" });
+      refetch();
+    } catch (err: any) {
+      toast.error(err.message);
+    }
   };
 
   return (
@@ -398,40 +428,80 @@ function UsersTab() {
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Role</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Assigned</th>
+              {["User", "Role", "2FA", "Last login", "Created"].map((h) => (
+                <th
+                  key={h}
+                  className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {roles.map((r: any) => (
-              <tr key={r.id} className="hover:bg-muted/30 transition-colors">
-                <td className="px-6 py-4 font-bold">{(r.user as any)?.email || r.user_id}</td>
+            {users.map((u: any) => (
+              <tr key={u.id}>
+                <td className="px-6 py-4 font-bold">{u.email}</td>
                 <td className="px-6 py-4">
-                  <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${
-                    r.role === 'admin' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
-                  }`}>
-                    {r.role}
+                  <span
+                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${u.role === "admin" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}
+                  >
+                    {u.role}
                   </span>
                 </td>
+                <td className="px-6 py-4 text-xs font-bold">{u.totp_enabled ? "on" : "off"}</td>
                 <td className="px-6 py-4 text-xs text-muted-foreground">
-                  {r.created_at ? new Date(r.created_at).toLocaleDateString() : 'N/A'}
+                  {u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "never"}
+                </td>
+                <td className="px-6 py-4 text-xs text-muted-foreground">
+                  {new Date(u.created_at).toLocaleDateString()}
                 </td>
               </tr>
             ))}
-            {!loading && roles.length === 0 && (
+            {!isLoading && users.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-6 py-10 text-center font-bold text-muted-foreground">No roles assigned yet.</td>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  No users.
+                </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
-      <div className="p-6 bg-accent/5 rounded-2xl border border-accent/20">
-        <p className="text-sm font-medium text-accent">
-          Admins can manage other users by assigning roles here. Use the Supabase dashboard to invite new users first.
-        </p>
-      </div>
+      <form
+        onSubmit={create}
+        className="bg-white p-8 rounded-[2rem] border border-border shadow-sm flex flex-wrap gap-3 items-end"
+      >
+        <input
+          required
+          type="email"
+          placeholder="email"
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          className="px-4 py-3 rounded-xl bg-muted border-none font-bold text-sm"
+        />
+        <input
+          required
+          type="password"
+          minLength={12}
+          placeholder="password (12+)"
+          value={form.password}
+          autoComplete="new-password"
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          className="px-4 py-3 rounded-xl bg-muted border-none font-bold text-sm"
+        />
+        <select
+          value={form.role}
+          onChange={(e) => setForm({ ...form, role: e.target.value })}
+          className="px-4 py-3 rounded-xl bg-muted border-none font-bold text-sm"
+        >
+          <option value="viewer">viewer (read-only)</option>
+          <option value="admin">admin</option>
+        </select>
+        <button className="bg-primary text-white px-6 py-3 rounded-xl font-black text-sm">
+          Add user
+        </button>
+      </form>
     </div>
   );
 }
@@ -443,9 +513,8 @@ function AuthLogsTab() {
 
   const fetchLogs = () => {
     setLoading(true);
-    fetch(`${API_HOST}/api/auth/logs`)
-      .then(res => res.json())
-      .then(data => {
+    api("/api/auth/logs")
+      .then((data) => {
         setLogs(Array.isArray(data) ? data : []);
         setLoading(false);
       })
@@ -457,29 +526,29 @@ function AuthLogsTab() {
   }, []);
 
   const handleExport = () => {
-    window.open(`${API_HOST}/api/auth/logs/export`, '_blank');
+    window.open("/api/auth/logs/export", "_blank");
   };
 
-  const filteredLogs = logs.filter(log => 
-    (log.email || "").toLowerCase().includes(filter.toLowerCase()) ||
-    (log.event || "").toLowerCase().includes(filter.toLowerCase()) ||
-    (log.reason || "").toLowerCase().includes(filter.toLowerCase())
+  const filteredLogs = logs.filter(
+    (log) =>
+      (log.email || "").toLowerCase().includes(filter.toLowerCase()) ||
+      (log.event || "").toLowerCase().includes(filter.toLowerCase()) ||
+      (log.reason || "").toLowerCase().includes(filter.toLowerCase()),
   );
-
 
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <h2 className="text-3xl font-black">Authentication Logs</h2>
         <div className="flex gap-4">
-          <input 
-            type="text" 
-            placeholder="Filter logs..." 
+          <input
+            type="text"
+            placeholder="Filter logs..."
             className="px-4 py-2 border rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          <button 
+          <button
             onClick={handleExport}
             className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-sm hover:shadow-md transition-all"
           >
@@ -492,11 +561,21 @@ function AuthLogsTab() {
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User/Email</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Event</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">IP Address</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Audit / Detail</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Time
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                User/Email
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Event
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                IP Address
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Audit / Detail
+              </th>
             </tr>
           </thead>
 
@@ -508,10 +587,15 @@ function AuthLogsTab() {
                 </td>
                 <td className="px-6 py-4 font-bold">{log.email || "Unknown"}</td>
                 <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    log.event.includes('ok') || log.event === 'login' ? 'bg-green-100 text-green-700' : 
-                    log.event.includes('fail') || log.event === 'locked' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
-                  }`}>
+                  <span
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                      log.event.includes("ok") || log.event === "login"
+                        ? "bg-green-100 text-green-700"
+                        : log.event.includes("fail") || log.event === "locked"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-blue-100 text-blue-700"
+                    }`}
+                  >
                     {log.event}
                   </span>
                 </td>
@@ -523,7 +607,9 @@ function AuthLogsTab() {
                     ) : (
                       <AlertCircle size={16} className="text-red-500" />
                     )}
-                    <span className="text-[10px] font-medium max-w-[150px] truncate">{log.reason}</span>
+                    <span className="text-[10px] font-medium max-w-[150px] truncate">
+                      {log.reason}
+                    </span>
                   </div>
                 </td>
               </tr>
@@ -531,7 +617,9 @@ function AuthLogsTab() {
 
             {!loading && logs.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No auth logs found.</td>
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  No auth logs found.
+                </td>
               </tr>
             )}
           </tbody>
@@ -540,16 +628,17 @@ function AuthLogsTab() {
       <div className="bg-white p-6 rounded-3xl border border-border shadow-sm space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.integrity === false) ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}`}>
+            <div
+              className={`p-3 rounded-2xl ${logs.length > 0 && logs.some((l: any) => l.integrity === false) ? "bg-red-100 text-red-600" : "bg-green-100 text-green-600"}`}
+            >
               <ShieldCheck size={24} />
             </div>
             <div>
               <h4 className="font-black">Integrity Status</h4>
               <p className="text-xs font-bold text-muted-foreground">
-                {logs.length > 0 && logs.some((l: any) => l.integrity === false) 
-                  ? "TAMPERING DETECTED: Some logs have invalid signatures!" 
+                {logs.length > 0 && logs.some((l: any) => l.integrity === false)
+                  ? "TAMPERING DETECTED: Some logs have invalid signatures!"
                   : "All logs verified with cryptographic signatures."}
-
               </p>
             </div>
           </div>
@@ -558,7 +647,7 @@ function AuthLogsTab() {
             <p className="text-xs font-bold text-muted-foreground uppercase">90 Days (Standard)</p>
           </div>
         </div>
-        
+
         <div className="pt-6 border-t border-border flex justify-between items-center">
           <div>
             <h4 className="font-black text-sm">Retention Management</h4>
@@ -567,23 +656,31 @@ function AuthLogsTab() {
             </p>
           </div>
           <div className="flex gap-4">
-            <button 
+            <button
               onClick={async () => {
-                if(!confirm("Are you sure you want to verify all log signatures? This may take a moment.")) return;
-                const res = await fetch(`${API_HOST}/api/auth/logs/verify`, { method: "POST" });
-                const data = await res.json();
-                alert(data.ok ? "Integrity check passed! No tampering detected." : `Integrity check FAILED! ${data.tampered_ids.length} records tampered.`);
+                if (
+                  !confirm(
+                    "Are you sure you want to verify all log signatures? This may take a moment.",
+                  )
+                )
+                  return;
+                const data = await api("/api/auth/logs/verify", { method: "POST" });
+                alert(
+                  data.ok
+                    ? "Integrity check passed! No tampering detected."
+                    : `Integrity check FAILED! ${data.tampered_ids.length} records tampered.`,
+                );
                 fetchLogs();
               }}
               className="text-xs font-black text-primary hover:underline"
             >
               Verify Integrity Now
             </button>
-            <button 
+            <button
               onClick={async () => {
-                if(!confirm("Purge all logs older than 90 days? This action cannot be undone.")) return;
-                const res = await fetch(`${API_HOST}/api/auth/logs/purge`, { method: "POST" });
-                const data = await res.json();
+                if (!confirm("Purge all logs older than 90 days? This action cannot be undone."))
+                  return;
+                const data = await api("/api/auth/logs/purge", { method: "POST" });
                 alert(`Purge complete. ${data.count} rows removed.`);
                 fetchLogs();
               }}
@@ -594,12 +691,9 @@ function AuthLogsTab() {
           </div>
         </div>
       </div>
-
     </div>
   );
 }
-
-
 
 function OverviewTab() {
   const [data, setData] = useState<any>(null);
@@ -608,9 +702,8 @@ function OverviewTab() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const res = await fetch(`${API_HOST}/api/overview`);
-        const overviewData = await res.json();
-        
+        const overviewData = await api("/api/overview");
+
         setData({
           songs: overviewData.songs || 0,
           videos: overviewData.videos || 0,
@@ -618,7 +711,7 @@ function OverviewTab() {
           needs_you: overviewData.needs_you || 0,
           by_stage: overviewData.by_stage || {},
           subscribers: overviewData.subscribers || 0,
-          total_views: overviewData.total_views || 0
+          total_views: overviewData.total_views || 0,
         });
       } catch (err) {
         console.error("Failed to fetch overview:", err);
@@ -629,26 +722,47 @@ function OverviewTab() {
     fetchData();
   }, []);
 
-
   const stats = [
     { label: "Total Songs", value: data?.songs || 0, icon: Music, color: "text-blue-500" },
-    { label: "Total Subs", value: data?.subscribers?.toLocaleString() || 0, icon: Users, color: "text-primary" },
-    { label: "Total Views", value: data?.total_views?.toLocaleString() || 0, icon: BarChart3, color: "text-accent" },
-    { label: "Needs Attention", value: data?.needs_you || 0, icon: AlertCircle, color: "text-destructive" },
+    {
+      label: "Total Subs",
+      value: data?.subscribers?.toLocaleString() || 0,
+      icon: Users,
+      color: "text-primary",
+    },
+    {
+      label: "Total Views",
+      value: data?.total_views?.toLocaleString() || 0,
+      icon: BarChart3,
+      color: "text-accent",
+    },
+    {
+      label: "Needs Attention",
+      value: data?.needs_you || 0,
+      icon: AlertCircle,
+      color: "text-destructive",
+    },
   ];
 
-  if (loading) return <div className="animate-pulse flex items-center justify-center py-20 font-black text-muted-foreground">Loading overview...</div>;
-
+  if (loading)
+    return (
+      <div className="animate-pulse flex items-center justify-center py-20 font-black text-muted-foreground">
+        Loading overview...
+      </div>
+    );
 
   return (
     <div className="space-y-8">
       <h2 className="text-3xl font-black">Dashboard Overview</h2>
-      
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="bg-white p-6 rounded-3xl shadow-sm border border-border/50">
+            <div
+              key={stat.label}
+              className="bg-white p-6 rounded-3xl shadow-sm border border-border/50"
+            >
               <div className="flex justify-between items-start mb-4">
                 <div className={`p-3 rounded-2xl bg-muted ${stat.color}`}>
                   <Icon size={24} />
@@ -671,8 +785,6 @@ function OverviewTab() {
         <RevenueQuickWidget />
       </div>
 
-
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border/50">
           <h3 className="text-xl font-black mb-6">Pipeline Funnel</h3>
@@ -682,15 +794,25 @@ function OverviewTab() {
               <span>{data?.by_stage?.planned || 0}</span>
             </div>
             <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-              <div className="h-full bg-primary" style={{ width: `${Math.min(100, ((data?.by_stage?.planned || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+              <div
+                className="h-full bg-primary"
+                style={{
+                  width: `${Math.min(100, ((data?.by_stage?.planned || 0) / (data?.videos || 1)) * 100)}%`,
+                }}
+              ></div>
             </div>
-            
+
             <div className="flex justify-between text-sm font-bold">
               <span>Production</span>
               <span>{data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)}</span>
             </div>
             <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-              <div className="h-full bg-accent" style={{ width: `${Math.min(100, ((data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)) / (data?.videos || 1)) * 100)}%` }}></div>
+              <div
+                className="h-full bg-accent"
+                style={{
+                  width: `${Math.min(100, ((data?.videos - (data?.by_stage?.planned || 0) - (data?.published || 0)) / (data?.videos || 1)) * 100)}%`,
+                }}
+              ></div>
             </div>
 
             <div className="flex justify-between text-sm font-bold">
@@ -698,300 +820,578 @@ function OverviewTab() {
               <span>{data?.published || 0}</span>
             </div>
             <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-              <div className="h-full bg-green-500" style={{ width: `${Math.min(100, ((data?.published || 0) / (data?.videos || 1)) * 100)}%` }}></div>
+              <div
+                className="h-full bg-green-500"
+                style={{
+                  width: `${Math.min(100, ((data?.published || 0) / (data?.videos || 1)) * 100)}%`,
+                }}
+              ></div>
             </div>
           </div>
         </div>
 
-
         <Stage0Status />
-
-
       </div>
     </div>
   );
 }
 
+const STAGE_LABEL: Record<string, string> = {
+  planned: "Plan",
+  song_pending: "Waiting for Suno song",
+  song_ready: "Song ready",
+  timed: "Timing map built",
+  images_done: "Images done",
+  clips_done: "Clips done",
+  assembled: "Assembled",
+  awaiting_approval: "Waiting for approval",
+  approved: "Approved",
+  scheduled: "Scheduled on YouTube",
+  published: "Live",
+  failed: "Failed",
+};
 
+const PIPELINE_COLUMNS: { id: string; label: string; stages: string[] }[] = [
+  { id: "plan", label: "Plan & Song", stages: ["planned", "song_pending", "song_ready"] },
+  { id: "render", label: "Rendering", stages: ["timed", "images_done", "clips_done", "assembled"] },
+  { id: "review", label: "Review", stages: ["awaiting_approval"] },
+  { id: "approved", label: "Approved", stages: ["approved"] },
+  { id: "scheduled", label: "Scheduled", stages: ["scheduled"] },
+  { id: "live", label: "Live", stages: ["published"] },
+  { id: "failed", label: "Failed", stages: ["failed"] },
+];
 
-function PipelineTab() {
-  const [videos, setVideos] = useState<any[]>([]);
-  const [selectedVideo, setSelectedVideo] = useState<any>(null);
-  const [qcHistory, setQcHistory] = useState<any[]>([]);
-  const [qcNote, setQcNote] = useState("");
-  const stages = ["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"];
-  const stageLabels: any = {
-    planned: "Planned",
-    images_done: "Images",
-    clips_done: "Clips",
-    awaiting_approval: "Review",
-    scheduled: "Scheduled",
-    published: "Live"
-  };
+const LANG_NAME: Record<string, string> = { te: "Telugu", en: "English", ta: "Tamil", hi: "Hindi" };
 
-  const fetchVideos = () => {
-    fetch(`${API_HOST}/api/videos`, { credentials: 'include' })
-      .then(res => res.json())
-      .then(data => {
-        if (data.detail === "Not signed in") throw new Error("401");
-        setVideos(data || []);
-      })
-      .catch(err => {
-        console.warn("FastAPI fetch failed or 401, using Supabase:", err);
-        supabase
-          .from("videos")
-          .select("*, songs(topic)")
-          .order("updated_at", { ascending: false })
-          .then(({ data }) => setVideos(data || []));
-      });
-  };
+function jobRunning(job: any) {
+  return job && (job.status === "running" || job.status === "pending");
+}
 
-  useEffect(() => {
-    if (selectedVideo) {
-      fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, { credentials: 'include' })
-        .then(res => res.json())
-        .then(data => setQcHistory(data || []))
-        .catch(() => setQcHistory([]));
-    }
-  }, [selectedVideo]);
+function PipelineTab({ isAdmin }: { isAdmin: boolean }) {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { data: videos = [], refetch } = useQuery({
+    queryKey: ["videos"],
+    queryFn: () => api<any[]>("/api/videos"),
+    // poll faster while something is rendering
+    refetchInterval: (q) =>
+      Array.isArray(q.state.data) && q.state.data.some((v: any) => jobRunning(v.job))
+        ? 4000
+        : 20000,
+  });
 
-
-  useEffect(() => {
-    fetchVideos();
-  }, []);
-
-  const handleApprove = async (id: any) => {
-    try {
-      const res = await fetch(`${API_HOST}/api/videos/${id}/approve`, { method: 'POST' });
-      if (!res.ok) throw new Error("FastAPI update failed");
-      alert("Video approved!");
-      setSelectedVideo(null);
-      fetchVideos();
-    } catch (err) {
-      console.warn("FastAPI update failed, falling back to Supabase:", err);
-      const { error } = await supabase
-        .from("videos")
-        .update({ stage: "approved" } as any)
-        .eq("id", id as any);
-      if (error) alert(error.message);
-      else {
-        alert("Video approved (Supabase)!");
-        setSelectedVideo(null);
-        fetchVideos();
-      }
-    }
-  };
-
-  const handleSubmitQC = async (status: 'approved' | 'changes_requested') => {
-    if (!selectedVideo) return;
-    try {
-      const res = await fetch(`${API_HOST}/api/pipeline/qc/${selectedVideo.id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status,
-          notes: qcNote,
-          stage: selectedVideo.stage
-        }),
-        credentials: 'include'
-      });
-      if (!res.ok) throw new Error("QC submission failed");
-      
-      if (status === 'approved' && selectedVideo.stage === 'awaiting_approval') {
-        await handleApprove(selectedVideo.id);
-      } else {
-        alert(`QC response logged: ${status}`);
-        setSelectedVideo(null);
-        setQcNote("");
-        fetchVideos();
-      }
-    } catch (err: any) {
-      alert(err.message);
-    }
-  };
-
-  
-  const [showMLAWizard, setShowMLAWizard] = useState(false);
-  
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-black">Video Pipeline</h2>
-        <button 
-          onClick={() => setShowMLAWizard(true)}
-          className="px-6 py-3 bg-accent text-white font-black rounded-2xl shadow-xl hover:scale-105 transition-all"
+        <div>
+          <h2 className="text-3xl font-black">Video Pipeline</h2>
+          <p className="text-sm font-bold text-muted-foreground mt-1">
+            Lyrics → Suno song → server render → your approval → YouTube
+          </p>
+        </div>
+        <button
+          onClick={() => refetch()}
+          className="flex items-center gap-2 px-4 py-2 bg-white border rounded-xl font-bold text-sm"
         >
-          MLA Upload Wizard
+          <RefreshCw size={16} /> Refresh
         </button>
       </div>
 
-      {showMLAWizard && (
-        <MLAWizard onClose={() => setShowMLAWizard(false)} />
+      {videos.length === 0 && (
+        <div className="py-20 text-center bg-white rounded-[2rem] border-2 border-dashed border-border">
+          <Music size={48} className="mx-auto text-muted-foreground mb-4 opacity-20" />
+          <p className="text-lg font-bold text-muted-foreground">
+            No productions yet. Start one from "New Song".
+          </p>
+        </div>
       )}
 
-
-      <div className="flex gap-6 overflow-x-auto pb-6 min-h-[600px]">
-        {["planned", "images_done", "clips_done", "awaiting_approval", "scheduled", "published"].map((stage) => {
-          const stageVideos = videos.filter(v => v.stage === stage);
+      <div className="flex gap-6 overflow-x-auto pb-6">
+        {PIPELINE_COLUMNS.map((col) => {
+          const colVideos = videos.filter((v: any) => col.stages.includes(v.stage));
+          if (col.id === "failed" && colVideos.length === 0) return null;
           return (
-            <div key={stage} className="min-w-[300px] flex flex-col gap-4">
+            <div key={col.id} className="min-w-[280px] flex flex-col gap-4">
               <div className="flex items-center justify-between px-2">
-                <h3 className="font-black uppercase tracking-wider text-sm text-muted-foreground">{stageLabels[stage]}</h3>
-                <span className="bg-muted px-2 py-1 rounded-lg text-xs font-bold">{stageVideos.length}</span>
+                <h3 className="font-black uppercase tracking-wider text-sm text-muted-foreground">
+                  {col.label}
+                </h3>
+                <span className="bg-muted px-2 py-1 rounded-lg text-xs font-bold">
+                  {colVideos.length}
+                </span>
               </div>
-              
-              <div className="flex flex-col gap-4">
-                {stageVideos.map(video => (
-                  <div 
-                    key={video.id} 
-                    onClick={() => setSelectedVideo(video)}
-                    className="bg-white p-4 rounded-2xl shadow-sm border border-border hover:shadow-md transition-shadow cursor-pointer group"
-                  >
-                    <div className="aspect-video bg-muted rounded-xl mb-4 overflow-hidden relative">
-                      <div className="absolute inset-0 flex items-center justify-center opacity-20">
-                        {video.stage === "awaiting_approval" ? <Play size={40} /> : <Video size={40} />}
-                      </div>
-                      {video.thumb_path && (
-                        <img src={video.thumb_path.startsWith('http') ? video.thumb_path : `${API_HOST}/api/media/${video.thumb_path}`} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                      )}
-
+              {colVideos.map((video: any) => (
+                <div
+                  key={video.id}
+                  onClick={() => setSelectedId(video.id)}
+                  className="bg-white p-4 rounded-2xl shadow-sm border border-border hover:shadow-md transition-shadow cursor-pointer group"
+                >
+                  <div className="aspect-video bg-muted rounded-xl mb-4 overflow-hidden relative">
+                    <div className="absolute inset-0 flex items-center justify-center opacity-20">
+                      <Video size={40} />
                     </div>
-                    <h4 className="font-bold mb-1 group-hover:text-primary transition-colors">{video.songs?.topic}</h4>
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded-md font-bold">{video.lang}</span>
-                      <span className="text-[10px] text-muted-foreground font-medium">{new Date(video.updated_at).toLocaleDateString()}</span>
-                    </div>
-                    {video.ig_status && (
-                      <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-pink-500">
-                        <Instagram size={12} />
-                        <span>IG: {video.ig_status}</span>
-                      </div>
-                    )}
-                    {video.youtube_id && (
-                      <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-red-600">
-                        <Youtube size={12} />
-                        <span>YT: {video.youtube_id}</span>
-                      </div>
+                    {video.thumb_path && (
+                      <img
+                        src={mediaUrl(video.thumb_path)}
+                        alt=""
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
                     )}
                   </div>
-                ))}
-              </div>
+                  <h4 className="font-bold mb-1 group-hover:text-primary transition-colors">
+                    {video.title || video.topic}
+                  </h4>
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded-md font-bold">
+                      {LANG_NAME[video.lang] || video.lang}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-bold">
+                      {STAGE_LABEL[video.stage] || video.stage}
+                    </span>
+                  </div>
+                  {jobRunning(video.job) && (
+                    <div className="mt-3">
+                      <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-primary transition-all"
+                          style={{ width: `${video.job.progress || 2}%` }}
+                        />
+                      </div>
+                      <p className="text-[10px] font-bold text-muted-foreground mt-1 truncate">
+                        {video.job.message}
+                      </p>
+                    </div>
+                  )}
+                  {video.youtube_id && (
+                    <div className="mt-2 flex items-center gap-1 text-[10px] font-bold text-red-600">
+                      <Youtube size={12} />
+                      <span>YT: {video.youtube_id}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
           );
         })}
       </div>
 
-      {selectedVideo && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-white rounded-[2.5rem] p-8 max-w-3xl w-full shadow-2xl relative overflow-hidden">
-            <button 
-              onClick={() => setSelectedVideo(null)}
-              className="absolute top-6 right-6 p-2 rounded-full hover:bg-muted font-bold"
-            >✕</button>
-            
-            <h3 className="text-2xl font-black mb-6">{selectedVideo.songs?.topic} ({selectedVideo.lang})</h3>
-            
-            <div className="aspect-video bg-black rounded-3xl mb-8 overflow-hidden shadow-inner">
-              {selectedVideo.video_path ? (
-                <video src={selectedVideo.video_path.startsWith('http') ? selectedVideo.video_path : `${API_HOST}/api/media/${selectedVideo.video_path}`} controls className="w-full h-full" poster={selectedVideo.thumb_path ? (selectedVideo.thumb_path.startsWith('http') ? selectedVideo.thumb_path : `${API_HOST}/api/media/${selectedVideo.thumb_path}`) : undefined} />
-
-
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
-                  <Video size={80} />
-                  <p className="mt-4 font-bold">Video not rendered yet</p>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-              <div className="space-y-4">
-                <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">QC Review Notes</h4>
-                <textarea 
-                  value={qcNote}
-                  onChange={(e) => setQcNote(e.target.value)}
-                  placeholder="Leave review notes or request specific changes here..."
-                  className="w-full h-32 px-4 py-3 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-medium text-sm resize-none"
-                />
-                <div className="flex gap-3">
-                  <button 
-                    onClick={() => handleSubmitQC('approved')}
-                    className="flex-grow bg-primary text-white py-4 rounded-2xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 size={18} /> Approve Stage
-                  </button>
-                  <button 
-                    onClick={() => handleSubmitQC('changes_requested')}
-                    className="flex-grow bg-destructive/10 text-destructive py-4 rounded-2xl font-black text-sm hover:bg-destructive/20 transition-all flex items-center justify-center gap-2"
-                  >
-                    <AlertCircle size={18} /> Request Changes
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">Review History</h4>
-                <div className="bg-muted rounded-2xl p-4 h-52 overflow-y-auto space-y-3">
-                  {qcHistory.length === 0 ? (
-                    <p className="text-xs font-bold text-muted-foreground text-center py-10">No review history for this video.</p>
-                  ) : (
-                    qcHistory.map((qc) => (
-                      <div key={qc.id} className="bg-white p-3 rounded-xl border border-border shadow-sm">
-                        <div className="flex justify-between items-start mb-1">
-                          <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${qc.status === 'approved' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {qc.status.replace('_', ' ')}
-                          </span>
-                          <span className="text-[9px] font-bold text-muted-foreground">{new Date(qc.ts).toLocaleDateString()}</span>
-                        </div>
-                        <p className="text-xs font-medium leading-relaxed">{qc.notes || "No notes provided."}</p>
-                        <div className="mt-2 text-[9px] font-black text-muted-foreground uppercase tracking-widest">
-                          Stage: {qc.stage} • By: {qc.reviewer}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-4 border-t">
-              <button 
-                onClick={() => setSelectedVideo(null)}
-                className="px-8 bg-muted py-3 rounded-2xl font-bold text-sm"
-              >
-                Close Review
-              </button>
-            </div>
-
-          </div>
-        </div>
+      {selectedId !== null && (
+        <VideoDetail
+          id={selectedId}
+          isAdmin={isAdmin}
+          onClose={() => {
+            setSelectedId(null);
+            refetch();
+          }}
+        />
       )}
     </div>
   );
 }
 
+function CopyBox({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between items-center">
+        <span className="text-[10px] font-black uppercase text-muted-foreground">{label}</span>
+        <button
+          onClick={() =>
+            navigator.clipboard.writeText(text).then(() => toast.success(`${label} copied`))
+          }
+          className="text-[10px] font-black text-primary hover:underline"
+        >
+          Copy
+        </button>
+      </div>
+      <pre className="bg-muted rounded-xl p-3 text-xs whitespace-pre-wrap max-h-48 overflow-y-auto font-medium">
+        {text}
+      </pre>
+    </div>
+  );
+}
 
-function NewSongTab() {
+function toIstInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + 5.5 * 3600 * 1000);
+  return d.toISOString().slice(0, 16);
+}
+
+function VideoDetail({
+  id,
+  isAdmin,
+  onClose,
+}: {
+  id: number;
+  isAdmin: boolean;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [qcNote, setQcNote] = useState("");
+  const [publishAt, setPublishAt] = useState("");
+
+  const { data: v, refetch } = useQuery({
+    queryKey: ["video", id],
+    queryFn: () => api<any>(`/api/videos/${id}`),
+  });
+  const latestJob = v?.jobs?.[0];
+  const { data: job } = useQuery({
+    queryKey: ["job", latestJob?.id],
+    queryFn: () => api<any>(`/api/jobs/${latestJob.id}`),
+    enabled: !!latestJob,
+    refetchInterval: (q) => (jobRunning(q.state.data) ? 3000 : false),
+  });
+  useEffect(() => {
+    if (job && !jobRunning(job)) refetch();
+  }, [job?.status]);
+  useEffect(() => {
+    if (v?.publish_at) setPublishAt(toIstInput(v.publish_at));
+  }, [v?.publish_at]);
+  const { data: qcHistory = [] } = useQuery({
+    queryKey: ["qc", id],
+    queryFn: () => api<any[]>(`/api/pipeline/qc/${id}`),
+  });
+
+  const run = async (fn: () => Promise<any>, ok?: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      if (ok) toast.success(ok);
+      await refetch();
+      qc.invalidateQueries({ queryKey: ["videos"] });
+      qc.invalidateQueries({ queryKey: ["qc", id] });
+    } catch (e: any) {
+      toast.error(e?.message || "Request failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const uploadSong = (file: File) =>
+    run(async () => {
+      const fd = new FormData();
+      fd.append("file", file);
+      await api(`/api/videos/${id}/song`, { method: "POST", body: fd });
+    }, "Song uploaded");
+
+  if (!v) return null;
+  const running = jobRunning(job);
+  const canRender =
+    isAdmin && !running && !["approved", "scheduled", "published"].includes(v.stage);
+  const nextStep = !v.lyrics
+    ? "Press Render: the server writes the lyrics and Suno style (one Claude call)."
+    : !v.has_song
+      ? "Copy the lyrics and style into Suno (suno.com → Custom), download the WAV and upload it below."
+      : [
+            "song_ready",
+            "song_pending",
+            "planned",
+            "failed",
+            "timed",
+            "images_done",
+            "clips_done",
+            "assembled",
+          ].includes(v.stage)
+        ? "Press Render to make the video on the server (images → clips → final video)."
+        : v.stage === "awaiting_approval"
+          ? "Watch the video. Approve it, or request changes."
+          : v.stage === "approved"
+            ? "Pick the publish time (IST) and upload to YouTube."
+            : v.stage === "scheduled"
+              ? "Uploaded. In YouTube Studio set 'Altered content = Yes'."
+              : "";
+
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-start justify-center p-4 z-50 overflow-y-auto">
+      <div className="bg-white rounded-[2.5rem] p-8 max-w-4xl w-full shadow-2xl relative my-8">
+        <button
+          onClick={onClose}
+          className="absolute top-6 right-6 p-2 rounded-full hover:bg-muted font-bold"
+        >
+          ✕
+        </button>
+        <h3 className="text-2xl font-black mb-1">{v.title || v.topic}</h3>
+        <p className="text-sm font-bold text-muted-foreground mb-6">
+          {LANG_NAME[v.lang] || v.lang} · {STAGE_LABEL[v.stage] || v.stage}
+          {v.publish_at && (
+            <>
+              {" "}
+              · publishes{" "}
+              {new Date(v.publish_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+            </>
+          )}
+        </p>
+
+        {nextStep && (
+          <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl mb-6 text-sm font-bold text-primary">
+            Next: {nextStep}
+          </div>
+        )}
+        {v.error && (
+          <div className="p-4 bg-red-50 border border-red-200 rounded-2xl mb-6 text-xs font-bold text-red-700 break-words">
+            {v.error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+          <div className="space-y-4">
+            {v.lyrics ? (
+              <>
+                <CopyBox label="Lyrics (paste into Suno)" text={v.lyrics} />
+                <CopyBox label="Style of music" text={v.suno_style} />
+              </>
+            ) : (
+              <p className="text-sm font-bold text-muted-foreground">No lyrics yet.</p>
+            )}
+            {isAdmin && v.lyrics && (
+              <label className="block p-4 bg-muted rounded-2xl cursor-pointer">
+                <span className="text-xs font-black uppercase text-muted-foreground">
+                  {v.has_song
+                    ? "Replace Suno song (.wav / .mp3)"
+                    : "Upload Suno song (.wav / .mp3)"}
+                </span>
+                <input
+                  type="file"
+                  accept=".wav,.mp3,audio/*"
+                  disabled={busy || running}
+                  className="block mt-2 text-xs font-bold"
+                  onChange={(e) => e.target.files?.[0] && uploadSong(e.target.files[0])}
+                />
+                {v.has_song && (
+                  <span className="text-[10px] font-black text-green-600">
+                    ✓ song on the server
+                  </span>
+                )}
+              </label>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <div className="aspect-video bg-black rounded-3xl overflow-hidden">
+              {v.video_path ? (
+                <video
+                  src={mediaUrl(v.video_path)}
+                  controls
+                  className="w-full h-full"
+                  poster={v.thumb_path ? mediaUrl(v.thumb_path) : undefined}
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center text-white opacity-40">
+                  <Video size={60} />
+                  <p className="mt-2 font-bold text-sm">Video not rendered yet</p>
+                </div>
+              )}
+            </div>
+
+            {isAdmin && (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  disabled={!canRender || busy}
+                  onClick={() =>
+                    run(() => api(`/api/videos/${id}/render`, { method: "POST" }), "Render started")
+                  }
+                  className="flex-grow bg-primary text-white py-3 rounded-2xl font-black text-sm disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  <Play size={16} /> {v.lyrics ? "Render on server" : "Write lyrics"}
+                </button>
+                {running && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      run(() => api(`/api/jobs/${job.id}/cancel`, { method: "POST" }), "Cancelled")
+                    }
+                    className="px-4 bg-destructive/10 text-destructive rounded-2xl font-black text-sm"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            )}
+
+            {job && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-[10px] font-black uppercase text-muted-foreground">
+                  <span>
+                    Job {job.id} · {job.type} · {job.status}
+                  </span>
+                  <span>{job.progress}%</span>
+                </div>
+                <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${job.status === "failed" ? "bg-destructive" : "bg-primary"}`}
+                    style={{ width: `${job.progress || 0}%` }}
+                  />
+                </div>
+                <p className="text-xs font-bold">{job.message}</p>
+                {job.log?.length > 0 && (
+                  <pre className="bg-slate-900 text-green-400 rounded-xl p-3 text-[10px] max-h-40 overflow-y-auto whitespace-pre-wrap">
+                    {job.log.slice(-25).join("\n")}
+                  </pre>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {isAdmin && v.stage === "awaiting_approval" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 p-6 bg-muted/40 rounded-3xl">
+            <div className="space-y-3">
+              <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">
+                Review
+              </h4>
+              <textarea
+                value={qcNote}
+                onChange={(e) => setQcNote(e.target.value)}
+                placeholder="Notes (what to change)..."
+                className="w-full h-24 px-4 py-3 rounded-2xl bg-white border-none text-sm resize-none"
+              />
+              <div className="flex gap-3">
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await api(`/api/pipeline/qc/${id}`, {
+                        method: "POST",
+                        json: { status: "approved", notes: qcNote, stage: v.stage },
+                      });
+                      await api(`/api/videos/${id}/approve`, { method: "POST" });
+                      setQcNote("");
+                    }, "Approved")
+                  }
+                  className="flex-grow bg-primary text-white py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 size={16} /> Approve
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await api(`/api/pipeline/qc/${id}`, {
+                        method: "POST",
+                        json: { status: "changes_requested", notes: qcNote, stage: v.stage },
+                      });
+                      setQcNote("");
+                    }, "Changes requested")
+                  }
+                  className="flex-grow bg-destructive/10 text-destructive py-3 rounded-2xl font-black text-sm"
+                >
+                  Request changes
+                </button>
+              </div>
+            </div>
+            <QcHistory items={qcHistory} />
+          </div>
+        )}
+
+        {isAdmin && v.stage === "approved" && (
+          <div className="p-6 bg-green-50 border border-green-200 rounded-3xl mb-8 space-y-4">
+            <h4 className="font-black uppercase text-xs tracking-wider text-green-800">
+              Publish to YouTube
+            </h4>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1">
+                <span className="text-[10px] font-black uppercase text-muted-foreground block">
+                  Publish time (IST)
+                </span>
+                <input
+                  type="datetime-local"
+                  value={publishAt}
+                  onChange={(e) => setPublishAt(e.target.value)}
+                  className="px-4 py-3 rounded-xl bg-white border font-bold text-sm"
+                />
+              </label>
+              <button
+                disabled={busy || !publishAt || running}
+                onClick={() =>
+                  run(async () => {
+                    await api(`/api/videos/${id}/schedule`, {
+                      method: "POST",
+                      json: { publish_at: publishAt.replace("T", " ") },
+                    });
+                    await api(`/api/videos/${id}/publish`, { method: "POST" });
+                  }, "Upload started")
+                }
+                className="bg-red-600 text-white px-6 py-3 rounded-2xl font-black text-sm flex items-center gap-2 disabled:opacity-40"
+              >
+                <Youtube size={16} /> Schedule & upload
+              </button>
+            </div>
+            <p className="text-[10px] font-bold text-green-800">
+              The video and its 3 shorts are uploaded as private and go live at this time.
+              Afterwards set "Altered content = Yes" in YouTube Studio.
+            </p>
+          </div>
+        )}
+
+        {v.stage !== "awaiting_approval" && qcHistory.length > 0 && <QcHistory items={qcHistory} />}
+
+        <div className="flex justify-end pt-4 border-t mt-6">
+          <button onClick={onClose} className="px-8 bg-muted py-3 rounded-2xl font-bold text-sm">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QcHistory({ items }: { items: any[] }) {
+  return (
+    <div className="space-y-3">
+      <h4 className="font-black uppercase text-xs tracking-wider text-muted-foreground">
+        Review History
+      </h4>
+      <div className="bg-muted rounded-2xl p-4 max-h-52 overflow-y-auto space-y-3">
+        {items.length === 0 ? (
+          <p className="text-xs font-bold text-muted-foreground text-center py-6">
+            No reviews yet.
+          </p>
+        ) : (
+          items.map((qc) => (
+            <div key={qc.id} className="bg-white p-3 rounded-xl border border-border">
+              <div className="flex justify-between items-start mb-1">
+                <span
+                  className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${qc.status === "approved" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                >
+                  {qc.status.replace("_", " ")}
+                </span>
+                <span className="text-[9px] font-bold text-muted-foreground">
+                  {new Date(qc.ts).toLocaleString()}
+                </span>
+              </div>
+              <p className="text-xs font-medium">{qc.notes || "No notes."}</p>
+              <div className="mt-1 text-[9px] font-black text-muted-foreground uppercase">
+                Stage: {qc.stage} · By: {qc.reviewer}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NewSongTab({ onCreated }: { onCreated: () => void }) {
   const [topic, setTopic] = useState("");
   const [slug, setSlug] = useState("");
-  const [langs, setLangs] = useState(["en", "te", "hi", "ta"]);
+  // Stage 0-1 is Telugu only (README section 6); other languages come with stage 2
+  const [langs, setLangs] = useState(["te"]);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (langs.length === 0) {
+      toast.error("Pick at least one language");
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetch(`${API_HOST}/api/songs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, slug, langs })
-      });
-      if (!res.ok) throw new Error("Failed to initialize production");
-      alert("Production initialized!");
+      await api("/api/songs", { method: "POST", json: { topic, slug, langs } });
+      toast.success("Production created. Open it in Video Pipeline and press 'Write lyrics'.");
       setTopic("");
       setSlug("");
+      onCreated();
     } catch (err: any) {
-      alert(err.message);
+      toast.error(err.message);
     } finally {
       setLoading(false);
     }
@@ -1000,29 +1400,29 @@ function NewSongTab() {
   return (
     <div className="max-w-2xl mx-auto space-y-8">
       <h2 className="text-3xl font-black">Start New Production</h2>
-      
+
       <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-border">
         <form className="space-y-6" onSubmit={handleSubmit}>
           <div className="space-y-2">
             <label className="text-sm font-bold ml-1">Song Topic</label>
-            <input 
-              type="text" 
+            <input
+              type="text"
               required
+              minLength={3}
               value={topic}
-              onChange={e => setTopic(e.target.value)}
+              onChange={(e) => setTopic(e.target.value)}
               placeholder="e.g. Learning colors with fruits"
               className="w-full px-5 py-4 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-medium"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold ml-1">Internal Slug</label>
-            <input 
-              type="text" 
-              required
+            <label className="text-sm font-bold ml-1">Internal name (optional)</label>
+            <input
+              type="text"
               value={slug}
-              onChange={e => setSlug(e.target.value)}
-              placeholder="e.g. colors-fruits-01"
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="made from the topic if left empty"
               className="w-full px-5 py-4 rounded-2xl bg-muted border-none focus:ring-2 focus:ring-primary font-mono text-sm"
             />
           </div>
@@ -1031,35 +1431,41 @@ function NewSongTab() {
             <label className="text-sm font-bold ml-1 block">Languages</label>
             <div className="grid grid-cols-2 gap-4">
               {[
-                { id: "en", label: "English" },
                 { id: "te", label: "Telugu" },
+                { id: "en", label: "English" },
                 { id: "hi", label: "Hindi" },
-                { id: "ta", label: "Tamil" }
-              ].map(lang => (
-                <label key={lang.id} className="flex items-center gap-3 p-4 bg-muted rounded-2xl cursor-pointer hover:bg-muted/80 transition-colors">
-                  <input 
-                    type="checkbox" 
+                { id: "ta", label: "Tamil" },
+              ].map((lang) => (
+                <label
+                  key={lang.id}
+                  className="flex items-center gap-3 p-4 bg-muted rounded-2xl cursor-pointer hover:bg-muted/80 transition-colors"
+                >
+                  <input
+                    type="checkbox"
                     checked={langs.includes(lang.id)}
-                    onChange={e => {
-                      if (e.target.checked) setLangs([...langs, lang.id]);
-                      else setLangs(langs.filter(l => l !== lang.id));
-                    }}
-                    className="w-5 h-5 rounded-md text-primary focus:ring-primary border-none bg-white" 
+                    onChange={(e) =>
+                      setLangs(
+                        e.target.checked ? [...langs, lang.id] : langs.filter((l) => l !== lang.id),
+                      )
+                    }
+                    className="w-5 h-5 rounded-md text-primary focus:ring-primary border-none bg-white"
                   />
                   <span className="font-bold">{lang.label}</span>
                 </label>
               ))}
             </div>
+            <p className="text-[11px] font-bold text-muted-foreground ml-1">
+              Each language is a separate render (and separate API cost). Stay on Telugu until the
+              retention gate is passed.
+            </p>
           </div>
 
-          <div className="pt-4">
-            <button 
-              disabled={loading}
-              className="w-full bg-primary text-white text-lg font-black py-5 rounded-2xl shadow-xl hover:scale-[1.02] transition-all disabled:opacity-50"
-            >
-              {loading ? "Initializing..." : "Initialize Production"}
-            </button>
-          </div>
+          <button
+            disabled={loading}
+            className="w-full bg-primary text-white text-lg font-black py-5 rounded-2xl shadow-xl hover:scale-[1.02] transition-all disabled:opacity-50"
+          >
+            {loading ? "Creating..." : "Create Production"}
+          </button>
         </form>
       </div>
     </div>
@@ -1068,63 +1474,76 @@ function NewSongTab() {
 
 function ProductionPipelineTab() {
   const { data: pipeline, isLoading } = useQuery({
-    queryKey: ['production-pipeline'],
-    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json())
+    queryKey: ["production-pipeline"],
+    queryFn: () => api<any[]>("/api/pipeline/status"),
+    refetchInterval: 10000,
   });
 
-  const getStageColor = (stage: string) => {
-    switch (stage) {
-      case 'ready': return 'bg-blue-100 text-blue-700';
-      case 'rendering': return 'bg-orange-100 text-orange-700 animate-pulse';
-      case 'auto_qc': return 'bg-cyan-100 text-cyan-700 animate-pulse';
-      case 'translating': return 'bg-purple-100 text-purple-700';
-      case 'qc': return 'bg-yellow-100 text-yellow-700';
-      case 'published': return 'bg-green-100 text-green-700';
-      default: return 'bg-muted text-muted-foreground';
-    }
-  };
+  const stageColor = (stage: string) =>
+    stage === "failed"
+      ? "bg-red-100 text-red-700"
+      : stage === "awaiting_approval"
+        ? "bg-yellow-100 text-yellow-700"
+        : ["approved", "scheduled"].includes(stage)
+          ? "bg-green-100 text-green-700"
+          : ["timed", "images_done", "clips_done", "assembled"].includes(stage)
+            ? "bg-orange-100 text-orange-700"
+            : "bg-blue-100 text-blue-700";
 
   return (
     <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-black">Production Status</h2>
-        <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
-          <Sparkles size={16} />
-          Magic Box Active
-        </div>
-      </div>
-
+      <h2 className="text-3xl font-black">Production Status</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {isLoading ? (
-          [1,2,3].map(i => <div key={i} className="bg-white h-48 rounded-[2rem] border border-border animate-pulse" />)
-        ) : (
-          pipeline?.map((item: any) => (
-            <div key={item.id} className="bg-white p-6 rounded-[2rem] border border-border shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center text-primary">
-                  <Video size={24} />
+        {isLoading
+          ? [1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="bg-white h-48 rounded-[2rem] border border-border animate-pulse"
+              />
+            ))
+          : pipeline?.map((item: any) => (
+              <div
+                key={item.id}
+                className="bg-white p-6 rounded-[2rem] border border-border shadow-sm"
+              >
+                <div className="flex justify-between items-start mb-4">
+                  <div className="w-12 h-12 bg-muted rounded-2xl flex items-center justify-center text-primary">
+                    <Video size={24} />
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${stageColor(item.stage)}`}
+                  >
+                    {STAGE_LABEL[item.stage] || item.stage}
+                  </span>
                 </div>
-                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase ${getStageColor(item.stage)}`}>
-                  {item.stage}
-                </span>
+                <h3 className="text-xl font-black mb-1">{item.title}</h3>
+                <p className="text-xs font-bold text-muted-foreground uppercase mb-4">
+                  {LANG_NAME[item.lang] || item.lang} · Updated{" "}
+                  {new Date(item.updated_at).toLocaleString()}
+                </p>
+                {item.job && jobRunning(item.job) ? (
+                  <>
+                    <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-orange-500 transition-all"
+                        style={{ width: `${item.job.progress || 2}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] font-bold text-muted-foreground mt-2 truncate">
+                      {item.job.message}
+                    </p>
+                  </>
+                ) : item.error ? (
+                  <p className="text-[10px] font-bold text-red-600 truncate" title={item.error}>
+                    {item.error}
+                  </p>
+                ) : null}
               </div>
-              <h3 className="text-xl font-black mb-1">{item.title}</h3>
-              <p className="text-xs font-bold text-muted-foreground uppercase mb-4">
-                Updated: {new Date(item.updated_at).toLocaleString()}
-              </p>
-              
-              <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                <div 
-                  className={`h-full transition-all duration-1000 ${item.stage === 'rendering' ? 'bg-orange-500 w-1/2' : 'bg-primary w-full'}`}
-                />
-              </div>
-            </div>
-          ))
-        )}
+            ))}
         {!isLoading && pipeline?.length === 0 && (
           <div className="col-span-full py-20 text-center bg-white rounded-[2rem] border-2 border-dashed border-border">
             <Music size={48} className="mx-auto text-muted-foreground mb-4 opacity-20" />
-            <p className="text-lg font-bold text-muted-foreground">No videos in production pipeline.</p>
+            <p className="text-lg font-bold text-muted-foreground">Nothing in production.</p>
           </div>
         )}
       </div>
@@ -1132,30 +1551,77 @@ function ProductionPipelineTab() {
   );
 }
 
-function AdminSettingsTab() {
-  const [secrets, setSecrets] = useState<any[]>([]);
-  
-  useEffect(() => {
-    setSecrets([
-      { name: "ANTHROPIC_API_KEY", status: "configured" },
-      { name: "LEONARDO_API_KEY", status: "configured" },
-      { name: "KLING_ACCESS_KEY", status: "configured" },
-      { name: "KLING_SECRET_KEY", status: "configured" },
-      { name: "TELEGRAM_BOT_TOKEN", status: "configured" },
-      { name: "YOUTUBE_CLIENT_SECRET", status: "missing" },
-    ]);
-  }, []);
-
+function CalendarTab() {
+  const { data: upcoming = [], isLoading } = useQuery({
+    queryKey: ["calendar"],
+    queryFn: () => api<any[]>("/api/calendar"),
+  });
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <h2 className="text-3xl font-black">Secrets Status</h2>
+    <div className="space-y-8">
+      <h2 className="text-3xl font-black">Release Calendar (IST)</h2>
+      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              {["Publish time", "Video", "Language", "Stage"].map((h) => (
+                <th
+                  key={h}
+                  className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {upcoming.map((v: any) => (
+              <tr key={v.id}>
+                <td className="px-6 py-4 font-bold text-sm">
+                  {new Date(v.publish_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                </td>
+                <td className="px-6 py-4 font-bold">{v.title || v.topic}</td>
+                <td className="px-6 py-4 text-sm">{LANG_NAME[v.lang] || v.lang}</td>
+                <td className="px-6 py-4 text-xs font-black uppercase">
+                  {STAGE_LABEL[v.stage] || v.stage}
+                </td>
+              </tr>
+            ))}
+            {!isLoading && upcoming.length === 0 && (
+              <tr>
+                <td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  Nothing scheduled yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AdminSettingsTab() {
+  const { data: secrets = [] } = useQuery({
+    queryKey: ["secrets"],
+    queryFn: () => api<any[]>("/api/admin/secrets"),
+  });
+  return (
+    <div className="max-w-2xl space-y-4">
       <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">API Keys & Secrets</h3>
-        <div className="space-y-4">
-          {secrets.map(s => (
-            <div key={s.name} className="flex items-center justify-between p-4 bg-muted rounded-2xl">
+        <h3 className="text-xl font-black mb-2">API Keys & Secrets</h3>
+        <p className="text-xs font-bold text-muted-foreground mb-6">
+          Read from /srv/toto/app/toto.env on the server. Values are never shown here.
+        </p>
+        <div className="space-y-3">
+          {secrets.map((s: any) => (
+            <div
+              key={s.name}
+              className="flex items-center justify-between p-4 bg-muted rounded-2xl"
+            >
               <span className="font-mono text-sm font-bold">{s.name}</span>
-              <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === 'configured' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+              <span
+                className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${s.status === "configured" ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"}`}
+              >
                 {s.status}
               </span>
             </div>
@@ -1166,498 +1632,267 @@ function AdminSettingsTab() {
   );
 }
 
+function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
+  const { data: sync } = useQuery({
+    queryKey: ["sync-status"],
+    queryFn: () => api<any>("/api/sync/status"),
+    refetchInterval: 5000,
+  });
+  const { data: yt } = useQuery({
+    queryKey: ["youtube-status"],
+    queryFn: () => api<any>("/api/youtube/status"),
+  });
+  const s = sync?.youtube;
+  const running = s?.status === "running";
 
-
-
-function MLAWizard({ onClose }: { onClose: () => void }) {
-  const [step, setStep] = useState(1);
-  const [tracks, setTracks] = useState<{lang: string, file: File | null}[]>([
-    { lang: 'te', file: null },
-    { lang: 'hi', file: null }
-  ]);
-  const [validation, setValidation] = useState<any>(null);
-  const [isValidating, setIsValidating] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [jobStatus, setJobStatus] = useState<any>(null);
-
-  const handleValidate = async () => {
-    setIsValidating(true);
-    // In production, this would call MLAValidator on the uploaded files
-    setTimeout(() => {
-      const filename = `mla_report_${Date.now()}.csv`;
-      setValidation({
-        valid: true,
-        drift_ms: 112,
-        bpm_match: true,
-        structure_match: true,
-        report_url: `${API_HOST}/api/mla/report/${filename}`
-      });
-      setIsValidating(false);
-    }, 2000);
-
-  };
-
-  const handleStartRun = async () => {
-    setIsProcessing(true);
+  const syncNow = async () => {
     try {
-      const res = await fetch(`${API_HOST}/api/mla/upload`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tracks: tracks.map(t => t.lang) })
-      }).then(r => r.json());
-      
-      setJobStatus({ id: res.job_id, progress: 0, status: 'started', message: 'Initializing alignment...' });
-      
-      // Poll for job status
-      const poll = setInterval(async () => {
-        const r = await fetch(`${API_HOST}/api/jobs/${res.job_id}`).then(res => res.json());
-        setJobStatus(r);
-        if (r.status === 'completed' || r.status === 'failed') {
-          clearInterval(poll);
-        }
-      }, 2000);
-    } catch (e) {
-      alert("Failed to start MLA processing");
-      setIsProcessing(false);
+      await api("/api/sync/trigger?platform=youtube", { method: "POST" });
+      qc.invalidateQueries({ queryKey: ["sync-status"] });
+    } catch (e: any) {
+      toast.error(e.message);
     }
   };
 
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xl z-[100] flex items-center justify-center p-6">
-      <div className="bg-white w-full max-w-2xl rounded-[3rem] overflow-hidden shadow-2xl animate-in fade-in zoom-in duration-300">
-        <div className="p-8 border-b border-border flex justify-between items-center">
-          <div>
-            <h3 className="text-2xl font-black">MLA Upload Wizard</h3>
-            <p className="text-sm font-bold text-muted-foreground">Step {step} of 3</p>
-          </div>
-          <button onClick={onClose} className="w-10 h-10 bg-muted rounded-full flex items-center justify-center font-bold">✕</button>
-        </div>
-
-        <div className="p-10">
-          {step === 1 && (
-            <div className="space-y-6">
-              <h4 className="text-xl font-black mb-4">1. Select Audio Tracks</h4>
-              <div className="grid grid-cols-1 gap-4">
-                {tracks.map((track, idx) => (
-                  <div key={track.lang} className="p-6 bg-muted rounded-3xl flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center font-black text-primary">
-                        {track.lang.toUpperCase()}
-                      </div>
-                      <span className="font-bold">{track.lang === 'te' ? 'Telugu' : 'Hindi'} Audio</span>
-                    </div>
-                    <input 
-                      type="file" 
-                      className="text-xs font-bold w-48" 
-                      onChange={(e) => {
-                        const file = e.target.files ? e.target.files[0] : null;
-                        const newTracks = [...tracks];
-                        const current = newTracks[idx];
-                        if (current) {
-                          newTracks[idx] = { lang: current.lang, file: file as File | null };
-                          setTracks(newTracks);
-                        }
-                      }}
-
-
-
-
-                    />
-
-                  </div>
-                ))}
-              </div>
-              <button 
-                onClick={() => setStep(2)}
-                className="w-full bg-primary text-white py-5 rounded-2xl font-black text-lg shadow-xl shadow-primary/20 mt-8"
-              >
-                Next: Validate Compatibility
-              </button>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-6">
-              <h4 className="text-xl font-black mb-4">2. Validate Tracks</h4>
-              {!validation ? (
-                <div className="text-center py-10">
-                  <p className="text-muted-foreground font-bold mb-6">MLAValidator will check BPM and chorus drift between tracks.</p>
-                  <button 
-                    disabled={isValidating}
-                    onClick={handleValidate}
-                    className="bg-accent text-white px-10 py-4 rounded-2xl font-black shadow-xl"
-                  >
-                    {isValidating ? "Validating..." : "Start Validation"}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className={`p-6 rounded-3xl border-2 ${validation.valid ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-                    <div className="flex justify-between items-center mb-4">
-                      <span className="font-black text-lg">Validation Result</span>
-                      <span className={`font-black uppercase text-xs px-3 py-1 rounded-full ${validation.valid ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`}>
-                        {validation.valid ? 'Ready' : 'Issues Found'}
-                      </span>
-                    </div>
-                    <div className="space-y-2 text-sm font-bold">
-                      <p>• Max Chorus Drift: {validation.drift_ms}ms (Threshold: 250ms)</p>
-                      <p>• BPM Consistency: OK</p>
-                      <p>• Structure Match: OK</p>
-                    </div>
-                  </div>
-                  <a href={validation.report_url} className="block text-center text-sm font-bold text-primary underline">Download Full Validation Report</a>
-                  <button 
-                    onClick={() => setStep(3)}
-                    className="w-full bg-primary text-white py-5 rounded-2xl font-black text-lg shadow-xl shadow-primary/20 mt-8"
-                  >
-                    Proceed to Processing
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="text-center py-10 space-y-6">
-              {!jobStatus ? (
-                <>
-                  <div className="w-20 h-20 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
-                    <Cloud className="text-primary" size={40} />
-                  </div>
-                  <h4 className="text-2xl font-black">Start Processing Run</h4>
-                  <p className="text-muted-foreground font-bold">This will process both language tracks and prepare for YouTube MLA upload.</p>
-                  <button 
-                    onClick={handleStartRun}
-                    className="bg-primary text-white px-12 py-5 rounded-2xl font-black text-lg shadow-xl shadow-primary/20"
-                  >
-                    Start Run
-                  </button>
-                </>
-              ) : (
-                <div className="space-y-8">
-                  <h4 className="text-2xl font-black">
-                    {jobStatus.status === 'completed' ? 'Processing Complete' : 
-                     jobStatus.status === 'failed' ? 'Processing Failed' : 'Processing in Background'}
-                  </h4>
-                  <div className="w-full h-4 bg-muted rounded-full overflow-hidden">
-                    <div 
-                      className={`h-full transition-all duration-1000 ${jobStatus.status === 'failed' ? 'bg-destructive' : 'bg-primary'}`} 
-                      style={{ width: `${jobStatus.progress || 0}%` }}
-                    />
-                  </div>
-                  <div className="p-4 bg-muted rounded-2xl text-sm font-bold">
-                    [JOB {jobStatus.id}] {jobStatus.message}
-                  </div>
-                  <p className="text-xs font-bold text-muted-foreground italic">
-                    {jobStatus.status === 'completed' ? 'Success! You can now upload the audio tracks.' :
-                     jobStatus.status === 'failed' ? 'An error occurred during processing.' :
-                     'You will receive a Telegram alert once complete.'}
-                  </p>
-
-                  <button onClick={onClose} className="w-full bg-muted py-4 rounded-2xl font-bold">Close Wizard</button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-function IntegrationsTab() {
-  const [status, setStatus] = useState<any>(null);
-  const [syncing, setSyncing] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchStatus();
-    const itv = setInterval(fetchStatus, 5000); // Poll every 5 seconds for status updates
-    return () => clearInterval(itv);
-  }, []);
-
-  const fetchStatus = async () => {
+  const uploadToken = async (lang: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
     try {
-      const res = await fetch(`${API_HOST}/api/sync/status`);
-      const data = await res.json();
-      setStatus(data);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const handleSync = async (platform: string) => {
-    setSyncing(platform);
-    try {
-      const res = await fetch(`${API_HOST}/api/sync/trigger?platform=${platform}`, {
-        method: "POST"
-      });
-      const data = await res.json();
-      if (!data.ok) alert(data.message || "Sync failed");
-      await fetchStatus();
-    } catch (e) {
-      alert("Sync failed to trigger");
-    } finally {
-      setSyncing(null);
+      await api(`/api/youtube/token/${lang}`, { method: "POST", body: fd });
+      toast.success(`${LANG_NAME[lang]} channel authorised`);
+      qc.invalidateQueries({ queryKey: ["youtube-status"] });
+    } catch (e: any) {
+      toast.error(e.message);
     }
   };
 
   return (
     <div className="space-y-8">
-      <h2 className="text-3xl font-black">Platform Integrations</h2>
+      <h2 className="text-3xl font-black">YouTube & Sync</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {[
-          { id: "youtube", label: "YouTube", icon: Youtube, color: "bg-red-50 text-red-600" },
-          { id: "instagram", label: "Instagram", icon: Instagram, color: "bg-pink-50 text-pink-600" }
-        ].map(p => {
-          const Icon = p.icon;
-          const s = status?.[p.id];
-          const isRunning = s?.status === 'running';
-          const isQueued = s?.status === 'idle' && s?.progress > 0; // In case we use progress for queue position
-          
-          return (
-            <div key={p.id} className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm">
-              <div className="flex items-center gap-4 mb-6">
-                <div className={`p-4 rounded-2xl ${p.color}`}>
-                  <Icon size={32} />
-                </div>
-                <div>
-                  <h3 className="text-xl font-black">{p.label}</h3>
-                  <div className="flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-orange-500 animate-pulse' : (s?.error ? 'bg-red-500' : 'bg-green-500')}`} />
-                    <span className="text-xs font-bold text-muted-foreground uppercase">{s?.status || 'Unknown'}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-4 mb-8">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm font-bold text-muted-foreground">Last Sync</span>
-                  <span className="text-sm font-black">{s?.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</span>
-                </div>
-                
-                {isRunning && (
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-black uppercase text-muted-foreground">
-                      <span>Progress</span>
-                      <span>{s.progress}%</span>
-                    </div>
-                    <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-primary transition-all duration-500" 
-                        style={{ width: `${s.progress}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {s?.error && (
-                  <div className="p-3 bg-destructive/10 text-destructive rounded-xl text-xs font-bold border border-destructive/20">
-                    Error: {s.error}
-                  </div>
-                )}
-              </div>
-
-              <button
-                disabled={syncing === p.id || isRunning}
-                onClick={() => handleSync(p.id)}
-                className="w-full flex items-center justify-center gap-2 bg-muted hover:bg-muted/80 disabled:opacity-50 py-4 rounded-2xl font-black transition-all"
-              >
-                {syncing === p.id || isRunning ? <RefreshCw size={20} className="animate-spin" /> : <RefreshCw size={20} />}
-                {isRunning ? 'Syncing...' : 'Sync Now'}
-              </button>
+        <div className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="p-4 rounded-2xl bg-red-50 text-red-600">
+              <Youtube size={32} />
             </div>
-          );
-        })}
+            <div>
+              <h3 className="text-xl font-black">Channel authorisation</h3>
+              <p className="text-xs font-bold text-muted-foreground">One token file per channel</p>
+            </div>
+          </div>
+          <div
+            className={`p-3 rounded-xl text-xs font-bold ${yt?.client_secret ? "bg-green-50 text-green-700" : "bg-orange-50 text-orange-700"}`}
+          >
+            client_secret.json on server:{" "}
+            {yt?.client_secret
+              ? "yes"
+              : "no (only needed to refresh tokens made elsewhere: the token file carries its own client id)"}
+          </div>
+          {Object.entries(yt?.channels || {}).map(([lang, ok]: [string, any]) => (
+            <div
+              key={lang}
+              className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl"
+            >
+              <span className="font-bold">{LANG_NAME[lang] || lang}</span>
+              <div className="flex items-center gap-3">
+                <span
+                  className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${ok ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}
+                >
+                  {ok ? "authorised" : "not authorised"}
+                </span>
+                {isAdmin && (
+                  <label className="text-[10px] font-black text-primary cursor-pointer hover:underline">
+                    Upload token
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      onChange={(e) => e.target.files?.[0] && uploadToken(lang, e.target.files[0])}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          ))}
+          <p className="text-[11px] font-bold text-muted-foreground">
+            Make the token on your PC: <code>python toto/scripts/youtube_authorise.py te client_secret.json</code>{" "}
+            (docs/GO_LIVE_TELUGU.md), then upload the file here.
+          </p>
+        </div>
+
+        <div className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="p-4 rounded-2xl bg-blue-50 text-blue-600">
+              <RefreshCw size={32} />
+            </div>
+            <div>
+              <h3 className="text-xl font-black">Stats sync</h3>
+              <span className="text-xs font-bold text-muted-foreground uppercase">
+                {s?.status || "unknown"}
+              </span>
+            </div>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-sm font-bold text-muted-foreground">Last sync</span>
+            <span className="text-sm font-black">
+              {s?.last_sync ? new Date(s.last_sync).toLocaleString() : "Never"}
+            </span>
+          </div>
+          {s?.error && (
+            <div className="p-3 bg-destructive/10 text-destructive rounded-xl text-xs font-bold">
+              Error: {s.error}
+            </div>
+          )}
+          {isAdmin && (
+            <button
+              disabled={running}
+              onClick={syncNow}
+              className="w-full flex items-center justify-center gap-2 bg-muted hover:bg-muted/80 disabled:opacity-50 py-4 rounded-2xl font-black"
+            >
+              <RefreshCw size={20} className={running ? "animate-spin" : ""} />{" "}
+              {running ? "Syncing..." : "Sync subscribers & views now"}
+            </button>
+          )}
+          <p className="text-[11px] font-bold text-muted-foreground">
+            Instagram is stage 3 (after multi-language audio). Not connected yet.
+          </p>
+        </div>
       </div>
     </div>
   );
 }
 
 function SettingsTab() {
-  const [config, setConfig] = useState<any>({ DOMAIN: '', TELEGRAM_BOT_TOKEN: '', ALERT_WEBHOOK_URL: '', ALERT_EMAIL_TO: '' });
-  const [loading, setLoading] = useState(true);
+  const [config, setConfig] = useState<any>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_HOST}/api/admin/config`)
-      .then(res => res.json())
-      .then(data => {
-        setConfig(data);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+    api("/api/admin/config")
+      .then(setConfig)
+      .catch((e) => toast.error(e.message));
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await fetch(`${API_HOST}/api/admin/config`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config)
-      });
-      alert('Config saved!');
-    } catch (e) {
-      alert('Failed to save config');
+      await api("/api/admin/config", { method: "POST", json: config });
+      toast.success("Settings saved");
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <div className="p-10 animate-pulse font-black text-primary">Loading config...</div>;
+  if (!config)
+    return <div className="p-10 animate-pulse font-black text-primary">Loading settings...</div>;
+
+  const fields: { key: string; label: string; type?: string; placeholder: string }[] = [
+    { key: "DOMAIN", label: "Primary Domain", placeholder: "totomimi.com" },
+    {
+      key: "SERVER_IP",
+      label: "Lightsail static IP (for the DNS check)",
+      placeholder: "13.200.x.x",
+    },
+    {
+      key: "TELEGRAM_BOT_TOKEN",
+      label: "Telegram Bot Token (alerts + reset codes)",
+      type: "password",
+      placeholder: "123456:ABC...",
+    },
+    { key: "TELEGRAM_CHAT_ID", label: "Telegram Chat ID", placeholder: "your chat id" },
+    {
+      key: "ALERT_WEBHOOK_URL",
+      label: "Alert Webhook URL (optional)",
+      placeholder: "https://hooks.slack.com/...",
+    },
+    {
+      key: "ALERT_EMAIL_TO",
+      label: "Alert Email (needs SMTP on the server)",
+      type: "email",
+      placeholder: "admin@example.com",
+    },
+  ];
 
   return (
     <div className="space-y-12">
       <div className="max-w-2xl">
-        <div className="flex justify-between items-center mb-12">
+        <div className="flex justify-between items-center mb-8">
           <h2 className="text-4xl font-black">Admin Settings</h2>
-          <button 
+          <button
             onClick={handleSave}
             disabled={saving}
-            className="bg-primary text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+            className="bg-primary text-white px-8 py-4 rounded-[1.5rem] font-black shadow-xl shadow-primary/20 disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
-
-        <div className="space-y-8 bg-white p-10 rounded-[2.5rem] border border-border shadow-sm">
-          <div className="space-y-2">
-            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Primary Domain</label>
-            <input 
-              type="text" 
-              value={config.DOMAIN}
-              onChange={e => setConfig({...config, DOMAIN: e.target.value})}
-              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-              placeholder="totomimi.com"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Telegram Bot Token</label>
-            <input 
-              type="password" 
-              value={config.TELEGRAM_BOT_TOKEN}
-              onChange={e => setConfig({...config, TELEGRAM_BOT_TOKEN: e.target.value})}
-              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-              placeholder="bot123:abc..."
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Webhook URL</label>
-            <input 
-              type="text" 
-              value={config.ALERT_WEBHOOK_URL}
-              onChange={e => setConfig({...config, ALERT_WEBHOOK_URL: e.target.value})}
-              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-              placeholder="https://hooks.slack.com/..."
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-black uppercase text-muted-foreground ml-1">Alert Email recipient</label>
-            <input 
-              type="email" 
-              value={config.ALERT_EMAIL_TO}
-              onChange={e => setConfig({...config, ALERT_EMAIL_TO: e.target.value})}
-              className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-              placeholder="admin@example.com"
-            />
-          </div>
+        <div className="space-y-6 bg-white p-10 rounded-[2.5rem] border border-border shadow-sm">
+          {fields.map((f) => (
+            <div key={f.key} className="space-y-2">
+              <label className="text-xs font-black uppercase text-muted-foreground ml-1">
+                {f.label}
+              </label>
+              <input
+                type={f.type || "text"}
+                value={config[f.key] || ""}
+                placeholder={f.placeholder}
+                onChange={(e) => setConfig({ ...config, [f.key]: e.target.value })}
+                className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+              />
+            </div>
+          ))}
+          <p className="text-[11px] font-bold text-muted-foreground">
+            Values in toto.env on the server take priority over these.
+          </p>
         </div>
       </div>
-
       <AdminSettingsTab />
     </div>
   );
 }
 
-
-
 function AuditLogTab() {
-  const [logs, setLogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [exporting, setExporting] = useState(false);
-  const [filters, setFilters] = useState({ user: "", action: "", timeRange: "24h" });
-
-  useEffect(() => {
-    fetchLogs();
-  }, [filters]);
-
-  const fetchLogs = async () => {
-    setLoading(true);
-    let query = supabase.from("audit_logs").select("*").order("created_at", { ascending: false });
-    
-    if (filters.user) query = query.ilike("actor_id", `%${filters.user}%`);
-    if (filters.action) query = query.eq("action", filters.action);
-    
-    // Time filter logic
-    const now = new Date();
-    if (filters.timeRange === "24h") {
-      const yesterday = new Date(now.getTime() - (24 * 60 * 60 * 1000));
-      query = query.gte("created_at", yesterday.toISOString());
-    } else if (filters.timeRange === "7d") {
-      const lastWeek = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
-      query = query.gte("created_at", lastWeek.toISOString());
-    }
-
-    const { data } = await query.limit(100);
-    setLogs(data || []);
-    setLoading(false);
-  };
-
-  const handleExport = async () => {
-    setExporting(true);
-    try {
-      const res = await fetch(`${API_HOST}/api/audit/export`);
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `audit_export_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (e) {
-      alert("Export failed");
-    } finally {
-      setExporting(false);
-    }
-  };
+  const [filters, setFilters] = useState({ user: "", since: "7d" });
+  const { data: logs = [], isLoading } = useQuery({
+    queryKey: ["audit", filters],
+    queryFn: () =>
+      api<any[]>(`/api/audit?since=${filters.since}&user=${encodeURIComponent(filters.user)}`),
+  });
 
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <h2 className="text-3xl font-black">Audit Log</h2>
-        <button 
-          onClick={handleExport}
-          disabled={exporting}
-          className="flex items-center gap-2 bg-primary text-white px-6 py-3 rounded-2xl font-black shadow-lg shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+        <button
+          onClick={() => window.open("/api/audit/export", "_blank")}
+          className="flex items-center gap-2 bg-primary text-white px-6 py-3 rounded-2xl font-black shadow-lg shadow-primary/20"
         >
-          {exporting ? <RefreshCw size={18} className="animate-spin" /> : <LogOut size={18} className="rotate-90" />}
           Export CSV
         </button>
       </div>
 
-      {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-6 rounded-3xl border border-border shadow-sm">
         <div className="space-y-1">
-          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Actor ID</label>
-          <input 
-            type="text" 
-            placeholder="Filter by user..."
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">
+            User
+          </label>
+          <input
+            type="text"
+            placeholder="Filter by email..."
             value={filters.user}
-            onChange={e => setFilters({...filters, user: e.target.value})}
+            onChange={(e) => setFilters({ ...filters, user: e.target.value })}
             className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
           />
         </div>
         <div className="space-y-1">
-          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Time Range</label>
-          <select 
-            value={filters.timeRange}
-            onChange={e => setFilters({...filters, timeRange: e.target.value})}
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">
+            Time Range
+          </label>
+          <select
+            value={filters.since}
+            onChange={(e) => setFilters({ ...filters, since: e.target.value })}
             className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
           >
             <option value="24h">Last 24 Hours</option>
@@ -1665,40 +1900,39 @@ function AuditLogTab() {
             <option value="all">All Time</option>
           </select>
         </div>
-        <div className="flex items-end">
-          <button 
-            onClick={() => setFilters({ user: "", action: "", timeRange: "24h" })}
-            className="w-full py-2 text-sm font-bold text-muted-foreground hover:text-primary transition-colors"
-          >
-            Clear Filters
-          </button>
-        </div>
       </div>
 
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Resource</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
+              {["Time", "User", "Action", "Details"].map((h) => (
+                <th
+                  key={h}
+                  className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {logs.map(log => (
+            {logs.map((log: any) => (
               <tr key={log.id} className="hover:bg-muted/30 transition-colors">
-                <td className="px-6 py-4 font-bold">{log.action.replace('_', ' ')}</td>
-                <td className="px-6 py-4 text-sm font-medium">{log.resource || '-'}</td>
-                <td className="px-6 py-4 text-xs font-bold text-muted-foreground truncate max-w-[150px]">{log.actor_id}</td>
-                <td className="px-6 py-4 text-xs text-muted-foreground">{new Date(log.created_at).toLocaleString()}</td>
+                <td className="px-6 py-4 text-xs text-muted-foreground">
+                  {new Date(log.ts).toLocaleString()}
+                </td>
+                <td className="px-6 py-4 text-xs font-bold">{log.user_email}</td>
+                <td className="px-6 py-4 font-bold">{String(log.action).replace(/_/g, " ")}</td>
+                <td className="px-6 py-4 text-sm font-medium">{log.details || "-"}</td>
               </tr>
             ))}
-            {!loading && logs.length === 0 && (
-              <tr><td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground">No logs found matching filters.</td></tr>
-            )}
-            {loading && (
-              <tr><td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground animate-pulse">Loading logs...</td></tr>
+            {!isLoading && logs.length === 0 && (
+              <tr>
+                <td colSpan={4} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  No entries for this filter.
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
@@ -1707,7 +1941,6 @@ function AuditLogTab() {
   );
 }
 
-
 function HealthTab() {
   const [running, setRunning] = useState(false);
   const [smokeResult, setSmokeResult] = useState<any>(null);
@@ -1715,11 +1948,9 @@ function HealthTab() {
   const runSmokeTest = async () => {
     setRunning(true);
     try {
-      const res = await fetch(`${API_HOST}/api/admin/smoke-test`, { method: 'POST' });
-      const data = await res.json();
-      setSmokeResult(data);
-    } catch (e) {
-      alert('Smoke test failed to trigger');
+      setSmokeResult(await api("/api/admin/smoke-test", { method: "POST" }));
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setRunning(false);
     }
@@ -1729,10 +1960,10 @@ function HealthTab() {
     <div className="space-y-12">
       <div className="flex justify-between items-center">
         <h2 className="text-4xl font-black">System Health</h2>
-        <button 
+        <button
           onClick={runSmokeTest}
           disabled={running}
-          className="flex items-center gap-2 bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+          className="flex items-center gap-2 bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 disabled:opacity-50"
         >
           {running ? <RefreshCw className="animate-spin" /> : <Play size={20} />}
           Run Smoke Test
@@ -1740,16 +1971,28 @@ function HealthTab() {
       </div>
 
       {smokeResult && (
-        <div className={`p-8 rounded-[2rem] border ${smokeResult.ok ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-          <h3 className={`text-xl font-black mb-4 ${smokeResult.ok ? 'text-green-700' : 'text-red-700'}`}>
-            {smokeResult.ok ? 'Smoke Test Passed!' : 'Smoke Test Failed'}
+        <div
+          className={`p-8 rounded-[2rem] border ${smokeResult.ok ? "bg-green-50 border-green-200" : "bg-red-50 border-red-200"}`}
+        >
+          <h3
+            className={`text-xl font-black mb-4 ${smokeResult.ok ? "text-green-700" : "text-red-700"}`}
+          >
+            {smokeResult.ok ? "Everything checks out" : "Some checks failed"}
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {Object.entries(smokeResult.services || {}).map(([name, s]: [string, any]) => (
-              <div key={name} className="flex items-center justify-between p-4 bg-white/50 rounded-xl">
-                <span className="font-bold capitalize">{name}</span>
-                <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${s.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                  {s.ok ? 'OK' : 'FAIL'}
+              <div
+                key={name}
+                className="flex items-center justify-between p-4 bg-white/60 rounded-xl gap-3"
+              >
+                <span className="font-bold">{name}</span>
+                <span className="text-[10px] font-bold text-muted-foreground truncate">
+                  {s.detail}
+                </span>
+                <span
+                  className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${s.ok ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                >
+                  {s.ok ? "OK" : "FAIL"}
                 </span>
               </div>
             ))}
@@ -1762,45 +2005,24 @@ function HealthTab() {
   );
 }
 
-
 function SessionsTab() {
+  const {
+    data: sessions = [],
+    isLoading,
+    refetch,
+  } = useQuery({
+    queryKey: ["sessions"],
+    queryFn: () => api<any[]>("/api/auth/sessions"),
+  });
 
-
-  const [sessions, setSessions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchSessions = () => {
-    setLoading(true);
-    fetch(`${API_HOST}/api/auth/sessions`)
-      .then(res => res.json())
-      .then(data => {
-        setSessions(Array.isArray(data) ? data : []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetchSessions();
-  }, []);
-
-  const handleRevoke = async (token: string) => {
+  const handleRevoke = async (sessionId: number) => {
     try {
-      const res = await fetch(`${API_HOST}/api/auth/sessions/revoke`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token })
-      });
-      if (res.ok) {
-        fetchSessions();
-      } else {
-        alert("Failed to revoke session");
-      }
-    } catch (e) {
-      alert("Error revoking session");
+      await api("/api/auth/sessions/revoke", { method: "POST", json: { session_id: sessionId } });
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
     }
   };
-
 
   return (
     <div className="space-y-8">
@@ -1809,57 +2031,59 @@ function SessionsTab() {
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">IP Address</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Last Activity</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">MFA</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action / Audit</th>
+              {["User", "IP Address", "Last Activity", "2FA", "Status", ""].map((h) => (
+                <th
+                  key={h}
+                  className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground"
+                >
+                  {h}
+                </th>
+              ))}
             </tr>
           </thead>
-
           <tbody className="divide-y divide-border">
             {sessions.map((s: any) => (
               <tr key={s.id} className="hover:bg-muted/30 transition-colors">
+                <td className="px-6 py-4 text-xs font-bold">{s.email}</td>
                 <td className="px-6 py-4 font-mono text-xs">{s.ip}</td>
                 <td className="px-6 py-4 text-xs font-bold text-muted-foreground">
                   {new Date(s.last_seen_at).toLocaleString()}
                 </td>
                 <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    s.mfa_verified ? 'bg-green-100 text-green-700' : 'bg-muted text-muted-foreground'
-                  }`}>
-                    {s.mfa_verified ? 'Verified' : 'No'}
+                  <span
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${s.mfa_verified ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}
+                  >
+                    {s.mfa_verified ? "Verified" : "No"}
                   </span>
                 </td>
                 <td className="px-6 py-4">
-                   <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    s.revoked_at ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-                  }`}>
-                    {s.revoked_at ? 'Revoked' : 'Active'}
+                  <span
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${s.revoked_at ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}
+                  >
+                    {s.revoked_at ? "Ended" : "Active"}
                   </span>
                 </td>
                 <td className="px-6 py-4 text-right">
-                  <div className="flex flex-col items-end gap-1">
-                    {!s.revoked_at ? (
-                      <button 
-                        onClick={() => handleRevoke(s.token)}
-                        className="text-xs font-black text-destructive hover:underline"
-                      >
-                        Revoke
-                      </button>
-                    ) : (
-                      <div className="text-[9px] text-muted-foreground font-bold uppercase text-right">
-                        Revoked by: {s.revoked_by_email || s.revoked_by_id || 'System'}
-                      </div>
-                    )}
-                  </div>
+                  {!s.revoked_at ? (
+                    <button
+                      onClick={() => handleRevoke(s.id)}
+                      className="text-xs font-black text-destructive hover:underline"
+                    >
+                      Revoke
+                    </button>
+                  ) : (
+                    <span className="text-[9px] text-muted-foreground font-bold uppercase">
+                      by {s.revoked_by_email || "expiry"}
+                    </span>
+                  )}
                 </td>
               </tr>
-
             ))}
-            {!loading && sessions.length === 0 && (
+            {!isLoading && sessions.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No sessions found.</td>
+                <td colSpan={6} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  No sessions found.
+                </td>
               </tr>
             )}
           </tbody>
@@ -1869,24 +2093,19 @@ function SessionsTab() {
   );
 }
 
-
-function MFASetupTab() {
+function MFASetupTab({ user }: { user: User }) {
   const [enrollData, setEnrollData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [pw, setPw] = useState({ current_password: "", new_password: "" });
 
   const startEnrollment = async () => {
     setLoading(true);
-    setError("");
     try {
-      const res = await fetch(`${API_HOST}/api/auth/mfa/setup`);
-      if (!res.ok) throw new Error("Failed to start enrollment");
-      const data = await res.json();
-      setEnrollData(data);
-    } catch (e) {
-      setError("Failed to start enrollment. Ensure you are logged in.");
+      setEnrollData(await api("/api/auth/mfa/setup"));
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setLoading(false);
     }
@@ -1894,223 +2113,300 @@ function MFASetupTab() {
 
   const verifyAndEnable = async () => {
     setLoading(true);
-    setError("");
     try {
-      const res = await fetch(`${API_HOST}/api/auth/mfa/enroll`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          code, 
-          secret: enrollData.secret,
-          backup_codes: enrollData.backup_codes 
-        })
-      });
-      if (res.ok) {
-        setSuccess(true);
-      } else {
-        const d = await res.json();
-        setError(d.detail || "Invalid code");
-      }
-    } catch (e) {
-      setError("Verification failed");
+      await api("/api/auth/mfa/enroll", { method: "POST", json: { code } });
+      setSuccess(true);
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setLoading(false);
     }
   };
 
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/api/auth/password", { method: "POST", json: pw });
+      toast.success("Password changed. Other devices were signed out.");
+      setPw({ current_password: "", new_password: "" });
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
 
   return (
     <div className="max-w-2xl space-y-8">
-      <h2 className="text-3xl font-black">Security & MFA</h2>
-      
-      {!enrollData && !success && (
+      <h2 className="text-3xl font-black">Security & 2FA</h2>
+
+      {user.totp_enabled && !success && (
+        <div className="p-6 bg-green-50 border border-green-200 rounded-[2rem] font-bold text-green-700 flex items-center gap-3">
+          <CheckCircle2 /> Two-step verification is on for {user.email}.
+        </div>
+      )}
+
+      {!user.totp_enabled && !enrollData && !success && (
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm text-center">
           <ShieldCheck size={48} className="mx-auto text-primary mb-4" />
-          <h3 className="text-xl font-black mb-2">Multi-Factor Authentication</h3>
+          <h3 className="text-xl font-black mb-2">Two-step verification</h3>
           <p className="text-sm text-muted-foreground mb-8">
-            Add an extra layer of security to your admin account. You'll need an authenticator app like Google Authenticator or Authy.
+            Strongly recommended for an admin account on a public server. You need Google
+            Authenticator or Authy on your phone.
           </p>
-          <button 
+          <button
             onClick={startEnrollment}
             disabled={loading}
-            className="bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
+            className="bg-primary text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-primary/20 disabled:opacity-50"
           >
-            {loading ? "Initializing..." : "Enable TOTP MFA"}
+            {loading ? "Starting..." : "Turn on 2FA"}
           </button>
         </div>
       )}
 
       {enrollData && !success && (
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-8">
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-6">
           <div className="text-center">
-            <h3 className="text-xl font-black mb-2">Set up Authenticator</h3>
-            <p className="text-sm text-muted-foreground">Scan this QR code with your authenticator app.</p>
+            <h3 className="text-xl font-black mb-2">Scan with your authenticator app</h3>
           </div>
-
           <div className="flex flex-col items-center gap-6 p-6 bg-muted rounded-[2rem]">
-            {enrollData.qr_code && (
-              <img src={enrollData.qr_code} alt="MFA QR Code" className="w-48 h-48 rounded-xl shadow-inner bg-white p-2" />
-            )}
-            <div className="w-full text-left">
-              <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Manual Entry Code</p>
-              <code className="bg-white px-3 py-2 rounded-lg border border-border text-xs font-mono break-all block">{enrollData.secret}</code>
+            <img
+              src={enrollData.qr_code}
+              alt="2FA QR code"
+              className="w-48 h-48 rounded-xl bg-white p-2"
+            />
+            <div className="w-full">
+              <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">
+                Or type this key
+              </p>
+              <code className="bg-white px-3 py-2 rounded-lg border border-border text-xs font-mono break-all block">
+                {enrollData.secret}
+              </code>
             </div>
           </div>
-
-
-          <div className="space-y-4">
-            <div>
-              <label className="text-xs font-black uppercase text-muted-foreground ml-1">Enter 6-digit Code</label>
-              <input 
-                type="text" 
-                maxLength={6}
-                value={code}
-                onChange={e => setCode(e.target.value)}
-                placeholder="000000"
-                className="w-full mt-2 px-6 py-4 rounded-2xl bg-muted border-none text-xl font-black text-center tracking-widest"
-              />
-            </div>
-            {error && <p className="text-xs font-bold text-destructive text-center">{error}</p>}
-            <button 
-              onClick={verifyAndEnable}
-              disabled={loading || code.length < 6}
-              className="w-full bg-primary text-white py-4 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all disabled:opacity-50"
-            >
-              {loading ? "Verifying..." : "Verify & Enable MFA"}
-            </button>
-          </div>
+          <input
+            type="text"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="000000"
+            className="w-full px-6 py-4 rounded-2xl bg-muted border-none text-xl font-black text-center tracking-widest"
+          />
+          <button
+            onClick={verifyAndEnable}
+            disabled={loading || code.length < 6}
+            className="w-full bg-primary text-white py-4 rounded-2xl font-black disabled:opacity-50"
+          >
+            {loading ? "Verifying..." : "Verify & turn on"}
+          </button>
         </div>
       )}
 
       {success && (
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm text-center">
-          <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 size={32} />
-          </div>
-          <h3 className="text-xl font-black mb-2">MFA Enabled!</h3>
-          <p className="text-sm text-muted-foreground mb-8">
-            Your account is now protected with TOTP Multi-Factor Authentication. 
-          </p>
-          
+          <h3 className="text-xl font-black mb-4">2FA is on</h3>
           {enrollData?.backup_codes && (
-            <div className="p-6 bg-orange-50 rounded-2xl border border-orange-200 text-left mb-8">
-              <h4 className="text-sm font-black text-orange-700 mb-2 uppercase flex items-center gap-2">
-                <AlertCircle size={16} /> Backup Codes
+            <div className="p-6 bg-orange-50 rounded-2xl border border-orange-200 text-left">
+              <h4 className="text-sm font-black text-orange-700 mb-2 uppercase">
+                Backup codes. Save them now, they are shown once.
               </h4>
-              <p className="text-[10px] font-bold text-orange-600 mb-4">
-                Save these codes in a secure place. They can be used to access your account if you lose your MFA device.
-              </p>
               <div className="grid grid-cols-2 gap-2">
                 {enrollData.backup_codes.map((c: string) => (
-                  <code key={c} className="bg-white px-2 py-1 rounded border border-orange-100 text-[10px] font-mono text-center">{c}</code>
+                  <code
+                    key={c}
+                    className="bg-white px-2 py-1 rounded border border-orange-100 text-xs font-mono text-center"
+                  >
+                    {c}
+                  </code>
                 ))}
               </div>
             </div>
           )}
-
-          <button 
-            onClick={() => window.location.reload()}
-            className="w-full bg-muted text-foreground py-4 rounded-2xl font-black hover:bg-muted/80 transition-all"
-          >
-            Back to Security
-          </button>
         </div>
       )}
 
-      {/* Admin Reset UI (Only for Admins) */}
-      <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm mt-8">
-        <h3 className="text-xl font-black mb-6">Emergency MFA Reset</h3>
-        <p className="text-sm text-muted-foreground mb-6">
-          If you need to reset MFA for an account (e.g. lost device). This action is logged.
-        </p>
-        <div className="space-y-4">
-          <input 
-            type="email" 
-            id="reset-mfa-email"
-            placeholder="User email..."
-            className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
-          />
-          <button 
-            onClick={async () => {
-              const emailInput = document.getElementById('reset-mfa-email') as HTMLInputElement;
-              const email = emailInput?.value;
-              if (!email || !confirm(`Are you sure you want to COMPLETELY RESET MFA for ${email}?`)) return;
-              try {
-                const res = await fetch(`${API_HOST}/api/admin/mfa-reset`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ email })
-                });
-                if (res.ok) {
-                  alert('MFA reset successful.');
-                  emailInput.value = '';
-                } else {
-                  alert('Failed to reset MFA');
-                }
-              } catch (e) { alert('Reset error'); }
-            }}
-            className="w-full border-2 border-destructive text-destructive py-4 rounded-2xl font-black hover:bg-destructive hover:text-white transition-all"
-          >
-            Reset User MFA
-          </button>
-        </div>
-      </div>
+      <form
+        onSubmit={changePassword}
+        className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-4"
+      >
+        <h3 className="text-xl font-black">Change password</h3>
+        <input
+          type="password"
+          required
+          placeholder="Current password"
+          value={pw.current_password}
+          autoComplete="current-password"
+          onChange={(e) => setPw({ ...pw, current_password: e.target.value })}
+          className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+        />
+        <input
+          type="password"
+          required
+          minLength={12}
+          placeholder="New password (12+ characters)"
+          value={pw.new_password}
+          autoComplete="new-password"
+          onChange={(e) => setPw({ ...pw, new_password: e.target.value })}
+          className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+        />
+        <button className="bg-primary text-white px-8 py-3 rounded-2xl font-black">
+          Change password
+        </button>
+      </form>
 
-
+      {user.role === "admin" && <MfaResetCard />}
     </div>
   );
 }
 
-function MLARolloutTab() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['rollout-status'],
-    queryFn: () => fetch(`${API_HOST}/api/rollout/status`).then(res => res.json())
-  });
+function MfaResetCard() {
+  const [email, setEmail] = useState("");
+  const reset = async () => {
+    if (!email || !confirm(`Turn off 2FA for ${email} and sign them out everywhere?`)) return;
+    try {
+      await api("/api/admin/mfa-reset", { method: "POST", json: { email } });
+      toast.success("2FA reset");
+      setEmail("");
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+  return (
+    <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-4">
+      <h3 className="text-xl font-black">Emergency 2FA reset (lost phone)</h3>
+      <input
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="User email..."
+        className="w-full px-6 py-4 rounded-2xl bg-muted border-none font-bold"
+      />
+      <button
+        onClick={reset}
+        className="w-full border-2 border-destructive text-destructive py-4 rounded-2xl font-black hover:bg-destructive hover:text-white transition-all"
+      >
+        Reset user 2FA
+      </button>
+    </div>
+  );
+}
 
-  if (isLoading) return <p>Loading rollout status...</p>;
+function MLARolloutTab({ isAdmin }: { isAdmin: boolean }) {
+  const qc = useQueryClient();
+  const { data: published = [] } = useQuery({
+    queryKey: ["videos", "published"],
+    queryFn: () => api<any[]>("/api/videos?stage=published"),
+  });
+  const [form, setForm] = useState({ video_id: "", retention_30s: "" });
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/api/rollout/retention", {
+        method: "POST",
+        json: { video_id: Number(form.video_id), retention_30s: Number(form.retention_30s) },
+      });
+      toast.success("Retention saved");
+      setForm({ video_id: "", retention_30s: "" });
+      qc.invalidateQueries({ queryKey: ["rollout-status"] });
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
 
   return (
     <div className="space-y-8">
-      <h2 className="text-3xl font-black">MLA Rollout Tracker</h2>
+      <h2 className="text-3xl font-black">Rollout & Retention</h2>
       <Stage0Status />
-      
+
+      {isAdmin && (
+        <form
+          onSubmit={save}
+          className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-4"
+        >
+          <h3 className="text-xl font-black">Enter retention from YouTube Studio</h3>
+          <p className="text-xs font-bold text-muted-foreground">
+            Studio → Content → the video → Analytics → Engagement → "Audience retention" at 0:30.
+            The YouTube API does not give this number, so it is entered by hand.
+          </p>
+          <div className="flex flex-wrap gap-3 items-end">
+            <select
+              required
+              value={form.video_id}
+              onChange={(e) => setForm({ ...form, video_id: e.target.value })}
+              className="px-4 py-3 rounded-xl bg-muted border-none font-bold text-sm min-w-[220px]"
+            >
+              <option value="">Published video...</option>
+              {published.map((v: any) => (
+                <option key={v.id} value={v.id}>
+                  {v.title || v.topic} ({v.lang})
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              type="number"
+              step="0.1"
+              min="0.1"
+              max="100"
+              placeholder="% at 30s"
+              value={form.retention_30s}
+              onChange={(e) => setForm({ ...form, retention_30s: e.target.value })}
+              className="px-4 py-3 rounded-xl bg-muted border-none font-bold text-sm w-32"
+            />
+            <button className="bg-primary text-white px-6 py-3 rounded-xl font-black text-sm">
+              Save
+            </button>
+          </div>
+          {published.length === 0 && (
+            <p className="text-xs font-bold text-orange-600">
+              No published videos yet. Publish Magic Box first.
+            </p>
+          )}
+        </form>
+      )}
+
       <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-        <h3 className="text-xl font-black mb-6">Rollout Strategy</h3>
-        <div className="space-y-6">
-          <div className="flex gap-4 items-start">
-            <div className="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center font-black flex-shrink-0">0</div>
-            <div>
-              <h4 className="font-black text-sm uppercase tracking-widest text-primary">Stage 0: Magic Box</h4>
-              <p className="text-xs font-bold text-muted-foreground mt-1">Single channel with 4 language tracks to verify retention performance.</p>
+        <h3 className="text-xl font-black mb-6">Stages (README section 6)</h3>
+        <div className="space-y-4 text-sm font-bold">
+          {[
+            ["0", "Render Magic Box, measure retention", "Did 35% move?"],
+            ["1", "8-10 more Telugu videos", "Does the format compound?"],
+            [
+              "2",
+              "Multi-language audio tracks on the same channel",
+              "Is non-primary watch time material?",
+            ],
+            ["3", "Instagram, parents-first content", "Only after stage 2 works"],
+            ["4", "Separate channels", "Only if stage 2 data demands it"],
+          ].map(([n, work, gate]) => (
+            <div key={n} className="flex gap-4 items-start">
+              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-black flex-shrink-0">
+                {n}
+              </div>
+              <div>
+                <p>{work}</p>
+                <p className="text-xs text-muted-foreground">Gate: {gate}</p>
+              </div>
             </div>
-          </div>
-          <div className="flex gap-4 items-start opacity-50">
-            <div className="w-10 h-10 rounded-full bg-muted text-muted-foreground flex items-center justify-center font-black flex-shrink-0">1</div>
-            <div>
-              <h4 className="font-black text-sm uppercase tracking-widest">Stage 1: Multi-Language Audio</h4>
-              <p className="text-xs font-bold text-muted-foreground mt-1">Unlock global audio tracks on the main channel once retention {">"} 35%.</p>
-            </div>
-          </div>
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
-
 function MetricsPanel() {
   const { data: metrics, isLoading } = useQuery({
-    queryKey: ['system-metrics'],
+    queryKey: ["system-metrics"],
     queryFn: async () => {
-      const res = await fetch(`${API_HOST}/api/system/metrics`, { credentials: 'include' });
-      if (!res.ok) throw new Error('Failed to fetch metrics');
-      return res.json();
+      return api("/api/system/metrics");
     },
-    refetchInterval: 60000 // Poll every 1m
+    refetchInterval: 60000, // Poll every 1m
   });
 
   if (isLoading || !metrics) {
-    return <div className="animate-pulse bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm h-64"></div>;
+    return (
+      <div className="animate-pulse bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm h-64"></div>
+    );
   }
 
   const formatUptime = (seconds: number) => {
@@ -2127,7 +2423,9 @@ function MetricsPanel() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h3 className="text-xl font-black">System Performance Metrics</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Real-time infrastructure data</p>
+          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">
+            Real-time infrastructure data
+          </p>
         </div>
         <TrendingUp size={20} className="text-primary" />
       </div>
@@ -2138,19 +2436,31 @@ function MetricsPanel() {
           <div className="p-5 bg-primary/5 rounded-2xl border border-primary/10">
             <div className="flex items-center gap-3 mb-2">
               <Clock size={16} className="text-primary" />
-              <span className="text-xs font-black uppercase tracking-tight text-primary">System Uptime</span>
+              <span className="text-xs font-black uppercase tracking-tight text-primary">
+                System Uptime
+              </span>
             </div>
             <h4 className="text-3xl font-black text-foreground">{formatUptime(metrics.uptime)}</h4>
-            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">Since last FastAPI restart</p>
+            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
+              Since last FastAPI restart
+            </p>
           </div>
 
           <div className="p-5 bg-green-50 rounded-2xl border border-green-100">
             <div className="flex items-center gap-3 mb-2">
               <RefreshCw size={16} className="text-green-600" />
-              <span className="text-xs font-black uppercase tracking-tight text-green-700">Last Deployment</span>
+              <span className="text-xs font-black uppercase tracking-tight text-green-700">
+                Last Deployment
+              </span>
             </div>
-            <h4 className="text-2xl font-black text-foreground truncate">{metrics.last_deploy !== "Never" ? new Date(metrics.last_deploy).toLocaleString() : "Never"}</h4>
-            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">Version: {metrics.current_rev}</p>
+            <h4 className="text-2xl font-black text-foreground truncate">
+              {metrics.last_deploy !== "Never"
+                ? new Date(metrics.last_deploy).toLocaleString()
+                : "Never"}
+            </h4>
+            <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
+              Version: {metrics.current_rev}
+            </p>
           </div>
         </div>
 
@@ -2166,14 +2476,14 @@ function MetricsPanel() {
               <div className="text-lg font-black">{metrics.latency_stats.avg}ms</div>
             </div>
           </div>
-          
+
           <div className="h-24 flex items-end gap-1 mb-4 px-1">
             {metrics.latency_stats.recent.map((lat: number, i: number) => {
               const height = Math.min(100, (lat / (metrics.latency_stats.max || 1)) * 100);
               return (
-                <div 
-                  key={i} 
-                  className="flex-1 bg-primary rounded-t-sm" 
+                <div
+                  key={i}
+                  className="flex-1 bg-primary rounded-t-sm"
                   style={{ height: `${height}%`, opacity: 0.3 + (i / 10) * 0.7 }}
                   title={`${lat}ms`}
                 />
@@ -2192,25 +2502,39 @@ function MetricsPanel() {
             <History size={18} className="text-blue-500" />
             <span className="text-sm font-black uppercase tracking-tight">Deploy History</span>
           </div>
-          
+
           <div className="space-y-4">
-            {metrics.deploy_history.length > 0 ? metrics.deploy_history.map((d: any, i: number) => (
-              <div key={i} className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-2 h-2 rounded-full shrink-0 ${d.status === 'success' ? 'bg-green-500' : 'bg-red-500'}`} />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-black truncate">{new Date(d.ts).toLocaleString()}</p>
-                    <p className="text-[9px] font-bold text-muted-foreground uppercase truncate">SHA: {d.rev?.slice(0, 7) || 'N/A'}</p>
+            {metrics.deploy_history.length > 0 ? (
+              metrics.deploy_history.map((d: any, i: number) => (
+                <div key={i} className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-2 h-2 rounded-full shrink-0 ${d.status === "success" ? "bg-green-500" : "bg-red-500"}`}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-black truncate">
+                        {new Date(d.ts).toLocaleString()}
+                      </p>
+                      <p className="text-[9px] font-bold text-muted-foreground uppercase truncate">
+                        SHA: {d.rev?.slice(0, 7) || "N/A"}
+                      </p>
+                    </div>
                   </div>
+                  <span
+                    className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
+                      d.status === "success"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 text-red-700"
+                    }`}
+                  >
+                    {d.status}
+                  </span>
                 </div>
-                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
-                  d.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                }`}>
-                  {d.status}
-                </span>
-              </div>
-            )) : (
-              <p className="text-xs font-bold text-muted-foreground italic">No deployment history recorded yet.</p>
+              ))
+            ) : (
+              <p className="text-xs font-bold text-muted-foreground italic">
+                No deployment history recorded yet.
+              </p>
             )}
           </div>
         </div>
@@ -2219,83 +2543,93 @@ function MetricsPanel() {
   );
 }
 
-
-
 function HealthQuickWidget() {
-  const { data: vpsHealth, isLoading: isVpsLoading } = useQuery({
-    queryKey: ['vps-health-quick'],
-    queryFn: () => getVpsHealth(),
-    refetchInterval: 30000 // Poll VPS every 30s
+  const { data: logs, isError } = useQuery({
+    queryKey: ["health-logs-quick"],
+    queryFn: () => api<any[]>("/api/health/status"),
+    refetchInterval: 30000,
   });
-
-  const { data: dnsStatus, isLoading: isDnsLoading } = useQuery({
-    queryKey: ['dns-health-quick'],
-    queryFn: () => getDnsStatus({ data: { domain: 'totomimi.com' } }),
-    refetchInterval: 180000 // Poll DNS every 3m
+  const { data: dnsStatus } = useQuery({
+    queryKey: ["dns-health-quick"],
+    queryFn: () => getDnsStatus({ data: { domain: "totomimi.com" } }),
+    refetchInterval: 180000,
   });
+  const latest = (service: string) =>
+    Array.isArray(logs) ? logs.find((l: any) => l.service === service) : undefined;
+  const repo = latest("repo");
+  const web = latest("website");
 
   const services = [
-    { 
-      id: 'vps', 
-      label: 'VPS Status', 
-      icon: Server, 
-      status: Array.isArray(vpsHealth) ? 'ok' : vpsHealth?.error ? 'fail' : 'unknown',
-      detail: Array.isArray(vpsHealth) ? `${vpsHealth.length} services up` : vpsHealth?.error || 'Checking...'
+    {
+      id: "api",
+      label: "Server API",
+      icon: Server,
+      status: isError ? "fail" : logs ? "ok" : "unknown",
+      detail: isError ? "Unreachable" : "Responding",
     },
-    { 
-      id: 'repo', 
-      label: 'Repo Sync', 
-      icon: RefreshCw, 
-      status: Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'ok' ? 'ok' : 
-              (Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'fail' ? 'fail' : 'unknown'),
-      detail: Array.isArray(vpsHealth) && vpsHealth.find(s => s.service === 'repo')?.status === 'fail' ? 'Behind origin/main' : 'Up to date'
+    {
+      id: "web",
+      label: "Website",
+      icon: Activity,
+      status: web ? web.status : "unknown",
+      detail: web?.error || (web ? "Responding" : "No check yet"),
     },
-    { 
-      id: 'dns', 
-      label: 'DNS Resolution', 
-      icon: Cloud, 
-      status: dnsStatus?.dns.status === 'Success' ? 'ok' : 'fail',
-      detail: dnsStatus?.dns.records?.[0]?.data || 'Resolving...'
+    {
+      id: "repo",
+      label: "Repo Sync",
+      icon: RefreshCw,
+      status: repo ? repo.status : "unknown",
+      detail: repo ? (repo.status === "ok" ? "Up to date" : "Behind origin/main") : "No check yet",
     },
-    { 
-      id: 'ssl', 
-      label: 'SSL Security', 
-      icon: Shield, 
-      status: dnsStatus?.ssl.valid ? 'ok' : 'fail',
-      detail: dnsStatus?.ssl.valid ? 'Active & Secure' : dnsStatus?.ssl.error || 'Invalid'
-    }
+    {
+      id: "dns",
+      label: "DNS",
+      icon: Cloud,
+      status: dnsStatus?.dns.status === "Success" && dnsStatus.dns.records.length ? "ok" : "fail",
+      detail: dnsStatus?.dns.records?.[0]?.data || "No A record",
+    },
+    {
+      id: "ssl",
+      label: "HTTPS",
+      icon: Shield,
+      status: dnsStatus?.ssl.valid ? "ok" : "fail",
+      detail: dnsStatus?.ssl.valid ? "Valid" : dnsStatus?.ssl.error || "Invalid",
+    },
   ];
-
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h3 className="text-xl font-black">Live Health Monitor</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mt-1">Automated System verification</p>
-        </div>
-        <Activity size={20} className="text-primary animate-pulse" />
+        <h3 className="text-xl font-black">Live Health</h3>
+        <Activity size={20} className="text-primary" />
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {services.map(s => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {services.map((s) => {
           const Icon = s.icon;
+          const tone =
+            s.status === "ok"
+              ? "text-green-500"
+              : s.status === "unknown"
+                ? "text-muted-foreground"
+                : "text-red-500";
           return (
             <div key={s.id} className="p-4 bg-muted/30 rounded-2xl border border-border/50">
               <div className="flex items-center gap-3 mb-2">
-                <div className={`p-2 rounded-lg bg-white ${s.status === 'ok' ? 'text-green-500' : 'text-red-500'}`}>
+                <div className={`p-2 rounded-lg bg-white ${tone}`}>
                   <Icon size={16} />
                 </div>
                 <span className="text-xs font-black uppercase tracking-tight">{s.label}</span>
               </div>
-              
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-[9px] font-black px-2 py-0.5 rounded-md uppercase whitespace-nowrap ${
-                  s.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                }`}>
+                <span
+                  className={`text-[9px] font-black px-2 py-0.5 rounded-md uppercase ${s.status === "ok" ? "bg-green-100 text-green-700" : s.status === "unknown" ? "bg-muted text-muted-foreground" : "bg-red-100 text-red-700"}`}
+                >
                   {s.status}
                 </span>
-                <span className="text-[9px] font-bold text-muted-foreground truncate" title={s.detail}>
+                <span
+                  className="text-[9px] font-bold text-muted-foreground truncate"
+                  title={s.detail}
+                >
                   {s.detail}
                 </span>
               </div>
@@ -2312,15 +2646,15 @@ function HealthTimeline({ logs }: { logs: any[] }) {
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['health-logs'] });
-    queryClient.invalidateQueries({ queryKey: ['health-logs-quick'] });
-    queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
+    queryClient.invalidateQueries({ queryKey: ["health-logs"] });
+    queryClient.invalidateQueries({ queryKey: ["health-logs-quick"] });
+    queryClient.invalidateQueries({ queryKey: ["health-alerts"] });
   };
 
   const ackOne = async (id: number) => {
     setBusyId(id);
     try {
-      await fetch(`${API_HOST}/api/health/checks/${id}/ack`, { method: 'POST', credentials: 'include' });
+      await api(`/api/health/checks/${id}/ack`, { method: "POST" });
       refresh();
     } finally {
       setBusyId(null);
@@ -2330,7 +2664,7 @@ function HealthTimeline({ logs }: { logs: any[] }) {
   const ackAll = async () => {
     setBusyId(-1);
     try {
-      await fetch(`${API_HOST}/api/health/ack-all`, { method: 'POST', credentials: 'include' });
+      await api("/api/health/ack-all", { method: "POST" });
       refresh();
     } finally {
       setBusyId(null);
@@ -2340,7 +2674,7 @@ function HealthTimeline({ logs }: { logs: any[] }) {
   if (!logs || logs.length === 0) return null;
 
   const displayLogs = logs.slice(0, 20);
-  const openFailures = logs.filter((l: any) => l.status !== 'ok' && !l.acked_at).length;
+  const openFailures = logs.filter((l: any) => l.status !== "ok" && !l.acked_at).length;
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
@@ -2352,7 +2686,7 @@ function HealthTimeline({ logs }: { logs: any[] }) {
         {openFailures > 0 && (
           <div className="flex gap-2">
             <button
-              onClick={() => window.open(`${API_HOST}/api/health/export`, '_blank')}
+              onClick={() => window.open("/api/health/export", "_blank")}
               className="px-4 py-2 rounded-xl bg-muted text-foreground text-[10px] font-black uppercase tracking-widest hover:bg-muted/80 transition-all"
             >
               Export CSV
@@ -2362,7 +2696,7 @@ function HealthTimeline({ logs }: { logs: any[] }) {
               disabled={busyId === -1}
               className="px-4 py-2 rounded-xl bg-primary text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
             >
-              {busyId === -1 ? 'Acknowledging…' : `Acknowledge all (${openFailures})`}
+              {busyId === -1 ? "Acknowledging…" : `Acknowledge all (${openFailures})`}
             </button>
           </div>
         )}
@@ -2370,23 +2704,36 @@ function HealthTimeline({ logs }: { logs: any[] }) {
 
       <div className="relative space-y-6 before:absolute before:inset-0 before:ml-5 before:-translate-x-px before:h-full before:w-0.5 before:bg-gradient-to-b before:from-muted before:via-muted before:to-transparent">
         {displayLogs.map((log, i) => {
-          const isOk = log.status === 'ok';
+          const isOk = log.status === "ok";
           const isEscalated = !!log.escalated_at;
           const acked = Boolean(log.acked_at);
           return (
-            <div key={log.id || i} className="relative flex items-center justify-between gap-4 group">
+            <div
+              key={log.id || i}
+              className="relative flex items-center justify-between gap-4 group"
+            >
               <div className="flex items-center gap-4">
-                <div className={`relative w-10 h-10 flex items-center justify-center rounded-2xl border-4 border-white shadow-sm shrink-0 transition-transform group-hover:scale-110 ${
-                  isOk ? 'bg-green-500' : acked ? 'bg-orange-400' : 'bg-red-500'
-                }`}>
-                  {isOk ? <CheckCircle2 size={16} className="text-white" /> : <AlertCircle size={16} className="text-white" />}
+                <div
+                  className={`relative w-10 h-10 flex items-center justify-center rounded-2xl border-4 border-white shadow-sm shrink-0 transition-transform group-hover:scale-110 ${
+                    isOk ? "bg-green-500" : acked ? "bg-orange-400" : "bg-red-500"
+                  }`}
+                >
+                  {isOk ? (
+                    <CheckCircle2 size={16} className="text-white" />
+                  ) : (
+                    <AlertCircle size={16} className="text-white" />
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black uppercase tracking-tight">{log.service}</span>
-                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
-                      isOk ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                    }`}>
+                    <span className="text-xs font-black uppercase tracking-tight">
+                      {log.service}
+                    </span>
+                    <span
+                      className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${
+                        isOk ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                      }`}
+                    >
                       {log.status}
                     </span>
                     {!isOk && acked && (
@@ -2396,11 +2743,13 @@ function HealthTimeline({ logs }: { logs: any[] }) {
                     )}
                   </div>
                   <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
-                    {log.error || (isOk ? `Response time: ${log.latency_ms}ms` : 'Service unavailable')}
+                    {log.error ||
+                      (isOk ? `Response time: ${log.latency_ms}ms` : "Service unavailable")}
                   </p>
                   {!isOk && acked && (
                     <p className="text-[10px] font-bold text-orange-600 mt-0.5">
-                      Acked by {log.acked_by || 'unknown'} · {new Date(log.acked_at).toLocaleString()}
+                      Acked by {log.acked_by || "unknown"} ·{" "}
+                      {new Date(log.acked_at).toLocaleString()}
                     </p>
                   )}
                 </div>
@@ -2412,12 +2761,16 @@ function HealthTimeline({ logs }: { logs: any[] }) {
                     disabled={busyId === log.id}
                     className="px-3 py-1.5 rounded-lg border border-border text-[9px] font-black uppercase tracking-widest hover:bg-muted disabled:opacity-50"
                   >
-                    {busyId === log.id ? '…' : 'Acknowledge'}
+                    {busyId === log.id ? "…" : "Acknowledge"}
                   </button>
                 )}
                 <div className="text-right">
                   <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
-                    {new Date(log.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    {new Date(log.ts).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
                   </p>
                   <p className="text-[8px] font-bold text-muted-foreground/50">
                     {new Date(log.ts).toLocaleDateString()}
@@ -2432,12 +2785,15 @@ function HealthTimeline({ logs }: { logs: any[] }) {
   );
 }
 
-
 function HealthCheckTab() {
-  const { data: logs, isLoading } = useQuery({
-    queryKey: ['health-logs'],
-    queryFn: () => fetch(`${API_HOST}/api/health/status`).then(res => res.json()),
-    refetchInterval: 5000
+  const { data: logs, isError } = useQuery({
+    queryKey: ["health-logs"],
+    queryFn: () => api<any[]>("/api/health/status"),
+    refetchInterval: 5000,
+  });
+  const { data: metrics } = useQuery({
+    queryKey: ["system-metrics"],
+    queryFn: () => api<any>("/api/system/metrics"),
   });
 
   return (
@@ -2454,33 +2810,46 @@ function HealthCheckTab() {
         <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
           <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">API Status</p>
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-green-500" />
-            <span className="text-lg font-black">Operational</span>
+            <div className={`w-2 h-2 rounded-full ${isError ? "bg-red-500" : "bg-green-500"}`} />
+            <span className="text-lg font-black">{isError ? "Unreachable" : "Operational"}</span>
           </div>
         </div>
         <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Background Sync</p>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-green-500" />
-            <span className="text-lg font-black">Healthy</span>
-          </div>
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">
+            Open failures
+          </p>
+          <span className="text-lg font-black">
+            {(logs || []).filter((l: any) => l.status !== "ok" && !l.acked_at).length}
+          </span>
         </div>
         <div className="bg-white p-6 rounded-3xl border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Latency</p>
-          <span className="text-lg font-black">24ms</span>
+          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">
+            Avg API latency
+          </p>
+          <span className="text-lg font-black">
+            {metrics ? `${metrics.latency_stats.avg}ms` : "—"}
+          </span>
         </div>
       </div>
 
-      <HealthTimeline logs={logs} />
+      <HealthTimeline logs={logs || []} />
 
       <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Latency</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Time
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Service
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Status
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Latency
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -2491,9 +2860,13 @@ function HealthCheckTab() {
                 </td>
                 <td className="px-6 py-4 font-bold uppercase text-[10px]">{log.service}</td>
                 <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    log.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                  }`}>
+                  <span
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                      log.status === "ok"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 text-red-700"
+                    }`}
+                  >
                     {log.status}
                   </span>
                 </td>
@@ -2507,28 +2880,27 @@ function HealthCheckTab() {
   );
 }
 
-
 function AlertsTab() {
   const [filter, setFilter] = useState({ service: "", status: "fail" });
   const queryClient = useQueryClient();
 
   const { data: logs, isLoading } = useQuery({
-    queryKey: ['health-alerts', filter],
+    queryKey: ["health-alerts", filter],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filter.service) params.append("service", filter.service);
       if (filter.status !== "all") params.append("status", filter.status);
-      return fetch(`${API_HOST}/api/health/status?${params.toString()}`).then(res => res.json());
+      return api<any[]>(`/api/health/status?${params.toString()}`);
     },
-    refetchInterval: 5000
+    refetchInterval: 5000,
   });
 
   const handleAck = async (id: number) => {
     try {
-      const res = await fetch(`${API_HOST}/api/health/checks/${id}/ack`, { method: "POST" });
-      if (res.ok) {
-        queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
-        queryClient.invalidateQueries({ queryKey: ['health-logs-audit'] });
+      await api(`/api/health/checks/${id}/ack`, { method: "POST" });
+      {
+        queryClient.invalidateQueries({ queryKey: ["health-alerts"] });
+        queryClient.invalidateQueries({ queryKey: ["health-logs-audit"] });
       }
     } catch (e) {
       alert("Ack failed");
@@ -2538,9 +2910,9 @@ function AlertsTab() {
   const handleAckAll = async () => {
     if (!confirm("Acknowledge ALL current failures?")) return;
     try {
-      const res = await fetch(`${API_HOST}/api/health/ack-all`, { method: "POST" });
-      if (res.ok) {
-        queryClient.invalidateQueries({ queryKey: ['health-alerts'] });
+      await api("/api/health/ack-all", { method: "POST" });
+      {
+        queryClient.invalidateQueries({ queryKey: ["health-alerts"] });
       }
     } catch (e) {
       alert("Ack all failed");
@@ -2553,7 +2925,7 @@ function AlertsTab() {
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <h2 className="text-3xl font-black">Active Alerts & Health History</h2>
-        <button 
+        <button
           onClick={handleAckAll}
           className="bg-orange-500 text-white px-6 py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-500/20 hover:scale-[1.02] transition-all"
         >
@@ -2564,20 +2936,24 @@ function AlertsTab() {
       {/* Search and Filters */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white p-6 rounded-3xl border border-border shadow-sm">
         <div className="space-y-1">
-          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Service Search</label>
-          <input 
-            type="text" 
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">
+            Service Search
+          </label>
+          <input
+            type="text"
             placeholder="e.g. nginx, db..."
             value={filter.service}
-            onChange={e => setFilter({...filter, service: e.target.value})}
+            onChange={(e) => setFilter({ ...filter, service: e.target.value })}
             className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
           />
         </div>
         <div className="space-y-1">
-          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">Status Filter</label>
-          <select 
+          <label className="text-[10px] font-black uppercase text-muted-foreground ml-1">
+            Status Filter
+          </label>
+          <select
             value={filter.status}
-            onChange={e => setFilter({...filter, status: e.target.value})}
+            onChange={(e) => setFilter({ ...filter, status: e.target.value })}
             className="w-full px-4 py-2 rounded-xl bg-muted border-none text-sm font-bold"
           >
             <option value="fail">Failures Only</option>
@@ -2586,7 +2962,7 @@ function AlertsTab() {
           </select>
         </div>
         <div className="flex items-end">
-          <button 
+          <button
             onClick={() => setFilter({ service: "", status: "fail" })}
             className="w-full py-2 text-sm font-bold text-muted-foreground hover:text-primary transition-colors"
           >
@@ -2599,129 +2975,79 @@ function AlertsTab() {
         <table className="w-full">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Time</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Service</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Status</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Details</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Time
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Service
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Status
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Details
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">
+                Action
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {alerts.map((alert: any) => (
-              <tr key={alert.id} className={`hover:bg-muted/30 transition-colors ${alert.status !== 'ok' && !alert.acked_at ? 'bg-red-50/30' : ''}`}>
+              <tr
+                key={alert.id}
+                className={`hover:bg-muted/30 transition-colors ${alert.status !== "ok" && !alert.acked_at ? "bg-red-50/30" : ""}`}
+              >
                 <td className="px-6 py-4 text-xs font-medium text-muted-foreground">
                   {new Date(alert.ts).toLocaleString()}
                 </td>
                 <td className="px-6 py-4 font-bold uppercase text-[10px]">{alert.service}</td>
                 <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
-                    alert.status === 'ok' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                  }`}>
+                  <span
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase ${
+                      alert.status === "ok"
+                        ? "bg-green-100 text-green-700"
+                        : "bg-red-100 text-red-700"
+                    }`}
+                  >
                     {alert.status}
                   </span>
                 </td>
                 <td className="px-6 py-4 text-xs font-medium">
-                  {alert.error ? <span className="text-red-600 font-bold">{alert.error}</span> : <span className="text-muted-foreground">{alert.latency_ms}ms</span>}
+                  {alert.error ? (
+                    <span className="text-red-600 font-bold">{alert.error}</span>
+                  ) : (
+                    <span className="text-muted-foreground">{alert.latency_ms}ms</span>
+                  )}
                 </td>
                 <td className="px-6 py-4">
-                  {alert.status !== 'ok' && (
-                    alert.acked_at ? (
+                  {alert.status !== "ok" &&
+                    (alert.acked_at ? (
                       <div className="flex flex-col">
-                        <span className="text-[9px] font-black text-orange-600 uppercase">Acked</span>
-                        <span className="text-[8px] font-bold text-muted-foreground">{alert.acked_by}</span>
+                        <span className="text-[9px] font-black text-orange-600 uppercase">
+                          Acked
+                        </span>
+                        <span className="text-[8px] font-bold text-muted-foreground">
+                          {alert.acked_by}
+                        </span>
                       </div>
                     ) : (
-                      <button 
+                      <button
                         onClick={() => handleAck(alert.id)}
                         className="text-[9px] font-black text-white bg-primary px-3 py-1 rounded-lg hover:scale-105 transition-all"
                       >
                         Acknowledge
                       </button>
-                    )
-                  )}
+                    ))}
                 </td>
               </tr>
             ))}
             {!isLoading && alerts.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">No records found.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-
-
-function AuditLogV2Tab() {
-  const { data: logs, isLoading } = useQuery({
-    queryKey: ['audit-logs-v2'],
-    queryFn: () => fetch(`${API_HOST}/api/audit`).then(res => res.json())
-  });
-
-  const [filter, setFilter] = useState("");
-
-  const handleExport = () => {
-    window.open(`${API_HOST}/api/auth/logs/export`, '_blank');
-  };
-
-  const filteredLogs = (logs || []).filter((log: any) => 
-    (log.message || "").toLowerCase().includes(filter.toLowerCase()) ||
-    (log.stage || "").toLowerCase().includes(filter.toLowerCase())
-  );
-
-  return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-black">Security Audit</h2>
-          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">CRYPTO-SIGNED TAMPER-EVIDENT LOGS</p>
-        </div>
-        <div className="flex gap-4">
-          <input 
-            type="text" 
-            placeholder="Search audit trail..." 
-            className="px-4 py-2 border rounded-xl font-bold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-          <button 
-            onClick={handleExport}
-            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
-          >
-            Export CSV
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-[2rem] border border-border overflow-hidden shadow-sm">
-        <table className="w-full">
-          <thead>
-            <tr className="bg-muted/50 border-b border-border">
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Timestamp</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Action</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">Category</th>
-              <th className="px-6 py-4 text-left text-xs font-black uppercase tracking-wider text-muted-foreground">User/ID</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {filteredLogs.map((log: any) => (
-              <tr key={log.id} className="hover:bg-muted/30 transition-colors">
-                <td className="px-6 py-4 text-xs font-mono text-muted-foreground">{log.ts}</td>
-                <td className="px-6 py-4 font-bold text-sm">{log.message}</td>
-                <td className="px-6 py-4">
-                  <span className="px-2 py-1 bg-muted rounded-lg text-[10px] font-black uppercase">{log.stage}</span>
-                </td>
-                <td className="px-6 py-4 text-xs font-bold text-muted-foreground">
-                  {log.user_email || 'System'}
+                <td colSpan={5} className="px-6 py-10 text-center font-bold text-muted-foreground">
+                  No records found.
                 </td>
               </tr>
-            ))}
-            {isLoading && (
-              <tr><td colSpan={4} className="px-6 py-12 text-center animate-pulse font-bold text-muted-foreground">Loading audit trail...</td></tr>
             )}
           </tbody>
         </table>
@@ -2732,324 +3058,106 @@ function AuditLogV2Tab() {
 
 const DNS_POLL_INTERVAL_MS = 180000; // auto-refresh every 3 minutes
 
-function DNSAlertSettings({ domain }: { domain: string }) {
-  const queryClient = useQueryClient();
-  const { data: config, isLoading } = useQuery({
-    queryKey: ['dns-alert-config', domain],
-    queryFn: () => getDnsAlertConfig({ data: { domain } })
-  });
-
-  const [localConfig, setLocalConfig] = useState<any>(null);
-
-  useEffect(() => {
-    if (config) setLocalConfig(config);
-  }, [config]);
-
-  const handleSave = async () => {
-    try {
-      await updateDnsAlertConfig({ data: {
-        id: localConfig.id,
-        domain: localConfig.domain,
-        email_alerts_enabled: localConfig.email_alerts_enabled,
-        email_recipients: localConfig.email_recipients,
-        webhook_alerts_enabled: localConfig.webhook_alerts_enabled,
-        webhook_urls: localConfig.webhook_urls,
-        alert_on_dns_change: localConfig.alert_on_dns_change,
-        alert_on_ssl_failure: localConfig.alert_on_ssl_failure,
-      }});
-      queryClient.invalidateQueries({ queryKey: ['dns-alert-config'] });
-      alert("Alert settings saved!");
-    } catch (e) {
-      alert("Failed to save settings");
-    }
-  };
-
-  if (isLoading || !localConfig) return <div className="animate-pulse h-64 bg-muted rounded-3xl" />;
-
-  return (
-    <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-8">
-      <div className="flex items-center gap-4">
-        <div className="p-3 rounded-2xl bg-primary/10 text-primary">
-          <Settings size={24} />
-        </div>
-        <div>
-          <h3 className="text-xl font-black">Alert Configuration</h3>
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Notification Channels & Triggers</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="space-y-6">
-          <h4 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Triggers</h4>
-          <div className="space-y-4">
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <input 
-                type="checkbox" 
-                className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
-                checked={localConfig.alert_on_dns_change}
-                onChange={e => setLocalConfig({...localConfig, alert_on_dns_change: e.target.checked})}
-              />
-              <span className="font-bold text-sm group-hover:text-primary transition-colors">Alert on DNS A-record Change</span>
-            </label>
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <input 
-                type="checkbox" 
-                className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
-                checked={localConfig.alert_on_ssl_failure}
-                onChange={e => setLocalConfig({...localConfig, alert_on_ssl_failure: e.target.checked})}
-              />
-              <span className="font-bold text-sm group-hover:text-primary transition-colors">Alert on SSL Verification Failure</span>
-            </label>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <h4 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Channels</h4>
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <label className="flex items-center gap-3 cursor-pointer group">
-                <input 
-                  type="checkbox" 
-                  className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
-                  checked={localConfig.email_alerts_enabled}
-                  onChange={e => setLocalConfig({...localConfig, email_alerts_enabled: e.target.checked})}
-                />
-                <span className="font-bold text-sm">Email Notifications</span>
-              </label>
-              {localConfig.email_alerts_enabled && (
-                <input 
-                  type="text"
-                  placeholder="Comma separated emails..."
-                  className="w-full px-4 py-2 rounded-xl bg-muted border-none text-xs font-bold"
-                  value={localConfig.email_recipients.join(', ')}
-                  onChange={e => setLocalConfig({...localConfig, email_recipients: e.target.value.split(',').map(s => s.trim()).filter(Boolean)})}
-                />
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <label className="flex items-center gap-3 cursor-pointer group">
-                <input 
-                  type="checkbox" 
-                  className="w-5 h-5 rounded-lg border-2 border-primary text-primary focus:ring-primary/20"
-                  checked={localConfig.webhook_alerts_enabled}
-                  onChange={e => setLocalConfig({...localConfig, webhook_alerts_enabled: e.target.checked})}
-                />
-                <span className="font-bold text-sm">Webhook (Slack/Discord)</span>
-              </label>
-              {localConfig.webhook_alerts_enabled && (
-                <input 
-                  type="text"
-                  placeholder="Webhook URL..."
-                  className="w-full px-4 py-2 rounded-xl bg-muted border-none text-xs font-bold"
-                  value={localConfig.webhook_urls.join(', ')}
-                  onChange={e => setLocalConfig({...localConfig, webhook_urls: e.target.value.split(',').map(s => s.trim()).filter(Boolean)})}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="pt-6 border-t flex justify-end">
-        <button 
-          onClick={handleSave}
-          className="bg-primary text-white px-8 py-3 rounded-2xl font-black shadow-xl shadow-primary/20 hover:scale-[1.02] transition-all"
-        >
-          Save Alert Config
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function DNSStatusTab() {
-  const { data, isLoading, refetch, isRefetching, dataUpdatedAt } = useQuery({
-    queryKey: ['dns-status'],
-    queryFn: () => getDnsStatus({ data: { domain: 'totomimi.com' } }),
-    refetchInterval: DNS_POLL_INTERVAL_MS,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
+  const { data: config } = useQuery({
+    queryKey: ["admin-config"],
+    queryFn: () => api<any>("/api/admin/config"),
   });
-
-  const [secondsLeft, setSecondsLeft] = useState(Math.round(DNS_POLL_INTERVAL_MS / 1000));
-
-  useEffect(() => {
-    const tick = () => {
-      if (!dataUpdatedAt) return;
-      const remaining = Math.max(
-        0,
-        Math.round((dataUpdatedAt + DNS_POLL_INTERVAL_MS - Date.now()) / 1000)
-      );
-      setSecondsLeft(remaining);
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [dataUpdatedAt]);
-
-  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-  const ss = String(secondsLeft % 60).padStart(2, "0");
+  const domain = config?.DOMAIN || "totomimi.com";
+  const expectedIp = config?.SERVER_IP || "";
+  const { data, isLoading, refetch, isRefetching } = useQuery({
+    queryKey: ["dns-status", domain],
+    queryFn: () => getDnsStatus({ data: { domain } }),
+    refetchInterval: DNS_POLL_INTERVAL_MS,
+  });
 
   return (
     <div className="space-y-8 pb-20">
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-3xl font-black">DNS &amp; SSL Status</h2>
-          <p className="text-sm font-bold text-muted-foreground mt-1 tracking-tight">REAL-TIME PROPAGATION &amp; SECURITY CHECK</p>
+          <p className="text-sm font-bold text-muted-foreground mt-1">{domain}</p>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-xl border border-border shadow-sm">
-            <span className={`w-2 h-2 rounded-full ${isRefetching ? 'bg-primary animate-pulse' : 'bg-green-500'}`} />
-            <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-              {isRefetching ? 'Polling now' : `Auto-refresh in ${mm}:${ss}`}
-            </span>
-          </div>
-          <button 
-            onClick={() => refetch()}
-            disabled={isLoading || isRefetching}
-            className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm shadow-xl shadow-primary/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50"
-          >
-            <RefreshCw size={18} className={isRefetching ? "animate-spin" : ""} />
-            Refresh Status
-          </button>
-        </div>
+        <button
+          onClick={() => refetch()}
+          disabled={isLoading || isRefetching}
+          className="flex items-center gap-2 px-6 py-2 bg-primary text-white rounded-xl font-black text-sm disabled:opacity-50"
+        >
+          <RefreshCw size={18} className={isRefetching ? "animate-spin" : ""} /> Refresh
+        </button>
       </div>
-
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* DNS Card */}
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-6">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl ${data?.dns.status === 'Success' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-              <Cloud size={24} />
-            </div>
-            <div>
-              <h3 className="text-xl font-black">DNS Configuration</h3>
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">A-Records for totomimi.com</p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {isLoading ? (
-              <div className="animate-pulse space-y-2">
-                <div className="h-10 bg-muted rounded-xl w-full" />
-                <div className="h-10 bg-muted rounded-xl w-3/4" />
-              </div>
-            ) : data && data.dns.records.length > 0 ? (
-              data.dns.records.map((record: any, idx: number) => (
-                <div key={idx} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
-                  <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase text-muted-foreground">IPv4 Address</span>
-                    <span className="font-mono font-bold text-lg">{record.data}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {record.data === '35.154.47.136' ? (
-                      <span className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-[10px] font-black uppercase">Correct IP</span>
-                    ) : (
-                      <span className="px-3 py-1 bg-orange-100 text-orange-700 rounded-lg text-[10px] font-black uppercase">Parking IP?</span>
-                    )}
-                    <CheckCircle2 size={20} className={record.data === '35.154.47.136' ? "text-green-500" : "text-orange-500"} />
-                  </div>
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-4">
+          <h3 className="text-xl font-black flex items-center gap-2">
+            <Cloud size={22} /> A records
+          </h3>
+          {isLoading ? (
+            <div className="h-10 bg-muted rounded-xl animate-pulse" />
+          ) : data && data.dns.records.length > 0 ? (
+            data.dns.records.map((r: any, i: number) => {
+              const match = expectedIp && r.data === expectedIp;
+              return (
+                <div
+                  key={i}
+                  className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50"
+                >
+                  <span className="font-mono font-bold text-lg">{r.data}</span>
+                  <span
+                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase ${!expectedIp ? "bg-muted text-muted-foreground" : match ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"}`}
+                  >
+                    {!expectedIp ? "set server IP in Settings" : match ? "Correct IP" : "Wrong IP?"}
+                  </span>
                 </div>
-              ))
-            ) : (
-              <div className="p-4 bg-red-50 rounded-2xl border border-red-100 flex items-center gap-3">
-                <AlertCircle size={20} className="text-red-600" />
-                <p className="text-xs font-bold text-red-700">No A-records found. Check your DNS settings at GoDaddy.</p>
-              </div>
-            )}
-          </div>
-
-          <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
-            <p className="text-[10px] font-bold text-blue-700 leading-relaxed uppercase tracking-wider">
-              TARGET IP: 35.154.47.136 (AWS LIGHTSAIL)
+              );
+            })
+          ) : (
+            <div className="p-4 bg-red-50 rounded-2xl border border-red-100 text-xs font-bold text-red-700">
+              No A record. In GoDaddy add: Type A, Name @, Value = your Lightsail static IP.
+            </div>
+          )}
+          {expectedIp && (
+            <p className="text-[10px] font-black text-blue-700 uppercase">
+              Expected: {expectedIp} (Lightsail)
             </p>
-          </div>
+          )}
         </div>
 
-        {/* SSL Card */}
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-6">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 rounded-2xl ${data?.ssl.valid ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-              <Shield size={24} />
+        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-4">
+          <h3 className="text-xl font-black flex items-center gap-2">
+            <Shield size={22} /> HTTPS certificate
+          </h3>
+          {data?.ssl.valid ? (
+            <div className="p-6 bg-green-50 rounded-[1.5rem] border border-green-200 font-bold text-green-800">
+              Valid. The site is served over HTTPS.
             </div>
-            <div>
-              <h3 className="text-xl font-black">SSL Certificate</h3>
-              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">HTTPS Encryption Status</p>
+          ) : (
+            <div className="p-6 bg-red-50 rounded-[1.5rem] border border-red-200 space-y-2">
+              <p className="font-bold text-red-800">Not valid yet</p>
+              <p className="text-[10px] font-mono text-red-900 break-all">
+                {data?.ssl.error || "Connection refused or certificate mismatch"}
+              </p>
+              <p className="text-xs font-medium text-red-700">
+                Usually DNS has not propagated yet, or certbot has not run (sudo certbot --nginx).
+              </p>
             </div>
-          </div>
-
-          <div className="space-y-4">
-            {isLoading ? (
-              <div className="animate-pulse space-y-2">
-                <div className="h-20 bg-muted rounded-xl w-full" />
-              </div>
-            ) : data && data.ssl.valid ? (
-              <div className="p-6 bg-green-50 rounded-[1.5rem] border border-green-200 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center text-white">
-                    <LockKeyhole size={20} />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-green-800">Connection is Secure</h4>
-                    <p className="text-[10px] font-bold text-green-600 uppercase">SSL Certificate Valid & Active</p>
-                  </div>
-                </div>
-                <p className="text-xs font-medium text-green-700">
-                  Your domain is successfully serving traffic over HTTPS. Search engines and users can safely access the site.
-                </p>
-              </div>
-            ) : (
-              <div className="p-6 bg-red-50 rounded-[1.5rem] border border-red-200 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-red-500 rounded-full flex items-center justify-center text-white">
-                    <AlertCircle size={20} />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-red-800">SSL Certificate Error</h4>
-                    <p className="text-[10px] font-bold text-red-600 uppercase">Verification Failed</p>
-                  </div>
-                </div>
-                <div className="bg-white/50 p-3 rounded-xl border border-red-200">
-                  <p className="text-[10px] font-mono font-bold text-red-900 break-all">{data?.ssl.error || 'Connection refused or certificate mismatch'}</p>
-                </div>
-                <p className="text-xs font-medium text-red-700">
-                  This usually happens when DNS hasn't propagated or Certbot hasn't finished the challenge.
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-6 flex items-center justify-between text-[10px] font-black text-muted-foreground uppercase tracking-widest">
-            <span>Last Check</span>
-            <span>{data?.timestamp ? new Date(data.timestamp).toLocaleTimeString() : 'N/A'}</span>
-          </div>
+          )}
+          <p className="text-[10px] font-black text-muted-foreground uppercase">
+            Last check: {data?.timestamp ? new Date(data.timestamp).toLocaleTimeString() : "N/A"}
+          </p>
         </div>
-      </div>
-
-      <DNSAlertSettings domain="totomimi.com" />
-
-      <div className="bg-accent/5 p-6 rounded-3xl border border-accent/20">
-        <h4 className="font-black text-accent text-sm mb-2">Pro-Tip for GoDaddy Users</h4>
-        <p className="text-xs font-bold text-accent/70 leading-relaxed">
-          If DNS is still pointing to the parking IP, ensure you have removed the "Parked" setting in GoDaddy. 
-          Propagation can take up to 48 hours, but usually updates within 30 minutes if TTL is set to 600 seconds.
-        </p>
       </div>
     </div>
   );
 }
 
-
 function ProductionPipelineQuickView() {
   const { data: pipeline, isLoading } = useQuery({
-    queryKey: ['production-pipeline-quick'],
-    queryFn: () => fetch(`${API_HOST}/api/pipeline/status`, { credentials: 'include' }).then(res => res.json()),
-    refetchInterval: 10000
+    queryKey: ["production-pipeline-quick"],
+    queryFn: () => api<any[]>("/api/pipeline/status"),
+    refetchInterval: 10000,
   });
-
-  const active = pipeline?.filter((p: any) => p.stage !== 'ready') || [];
+  const active = pipeline?.filter((p: any) => p.stage !== "planned") || [];
 
   return (
     <div className="bg-white p-8 rounded-[2rem] border border-border/50 shadow-sm">
@@ -3061,21 +3169,31 @@ function ProductionPipelineQuickView() {
         {isLoading ? (
           <div className="h-20 bg-muted animate-pulse rounded-2xl" />
         ) : active.length > 0 ? (
-          active.slice(0, 3).map((item: any) => (
-            <div key={item.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50">
+          active.slice(0, 4).map((item: any) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border border-border/50"
+            >
               <div className="flex-grow min-w-0">
                 <p className="text-xs font-black truncate">{item.title}</p>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase">{item.stage}</p>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase">
+                  {STAGE_LABEL[item.stage] || item.stage}
+                </p>
               </div>
-              <div className="w-24 h-2 bg-muted rounded-full overflow-hidden ml-4 flex-shrink-0">
-                <div className="h-full bg-primary animate-pulse w-2/3" />
-              </div>
+              {item.job && jobRunning(item.job) && (
+                <div className="w-24 h-2 bg-muted rounded-full overflow-hidden ml-4 flex-shrink-0">
+                  <div
+                    className="h-full bg-primary"
+                    style={{ width: `${item.job.progress || 2}%` }}
+                  />
+                </div>
+              )}
             </div>
           ))
         ) : (
           <div className="flex flex-col items-center justify-center py-6 text-center opacity-40">
-             <Video size={32} className="mb-2" />
-             <p className="text-sm font-bold text-muted-foreground">No active renders</p>
+            <Video size={32} className="mb-2" />
+            <p className="text-sm font-bold text-muted-foreground">Nothing in production</p>
           </div>
         )}
       </div>
@@ -3084,253 +3202,222 @@ function ProductionPipelineQuickView() {
 }
 
 function RevenueQuickWidget() {
+  const { data: revenue } = useQuery({
+    queryKey: ["revenue-metrics"],
+    queryFn: () => api<any>("/api/revenue/metrics"),
+  });
+  const { data: top = [] } = useQuery({
+    queryKey: ["top-videos"],
+    queryFn: () => api<any[]>("/api/top?limit=3"),
+  });
+  const latest = revenue?.metrics?.[0];
   return (
-    <div className="bg-primary p-8 rounded-[2rem] text-white shadow-xl shadow-primary/20 relative overflow-hidden group">
-      <div className="absolute -right-8 -bottom-8 opacity-10 group-hover:scale-110 transition-transform duration-500">
-        <TrendingUp size={160} />
-      </div>
-      <h3 className="text-xl font-black mb-1">Revenue Moto</h3>
-      <p className="text-xs font-bold text-white/80 uppercase tracking-widest mb-6">Phase 2 Growth Active</p>
-      
+    <div className="bg-primary p-8 rounded-[2rem] text-white shadow-xl shadow-primary/20 relative overflow-hidden">
+      <h3 className="text-xl font-black mb-1">Channel & Revenue</h3>
+      <p className="text-xs font-bold text-white/80 uppercase tracking-widest mb-6">
+        Real numbers only
+      </p>
       <div className="grid grid-cols-2 gap-4">
-        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
-          <p className="text-[10px] font-bold uppercase text-white/60">SEO Health</p>
-          <p className="text-xl font-black">94%</p>
+        <div className="bg-white/10 p-4 rounded-2xl">
+          <p className="text-[10px] font-bold uppercase text-white/60">Revenue (latest day)</p>
+          <p className="text-xl font-black">
+            {latest ? `$${Number(latest.revenue_usd || 0).toFixed(2)}` : "No data"}
+          </p>
         </div>
-        <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
-          <p className="text-[10px] font-bold uppercase text-white/60">MLA Reach</p>
-          <p className="text-xl font-black">+12.4k</p>
+        <div className="bg-white/10 p-4 rounded-2xl">
+          <p className="text-[10px] font-bold uppercase text-white/60">Top video views</p>
+          <p className="text-xl font-black">
+            {top[0] ? Number(top[0].views).toLocaleString() : "No data"}
+          </p>
         </div>
       </div>
-      
-      <button className="mt-6 w-full py-3 bg-white text-primary rounded-xl font-black text-xs hover:bg-white/90 transition-colors">
-        View Revenue Strategy
-      </button>
+      {top[0] && (
+        <p className="mt-4 text-xs font-bold text-white/80 truncate">
+          Top: {top[0].title || top[0].topic}
+        </p>
+      )}
     </div>
   );
 }
 
 function RevenueMotoTab({ activeTab }: { activeTab: string }) {
   const [automation, setAutomation] = useState<any>({});
-  const { data: revenue, isLoading } = useQuery({
-    queryKey: ['revenue-metrics'],
-    queryFn: () => fetch(`${API_HOST}/api/revenue/metrics`, { credentials: 'include' }).then(res => res.json())
+  const { data: revenue } = useQuery({
+    queryKey: ["revenue-metrics"],
+    queryFn: () => api<any>("/api/revenue/metrics"),
   });
-
-  const { data: tasks } = useQuery({
-    queryKey: ['agent-tasks'],
-    queryFn: () => fetch(`${API_HOST}/api/agent/tasks`, { credentials: 'include' }).then(res => res.json()),
-    refetchInterval: 5000
+  const { data: tasks = [] } = useQuery({
+    queryKey: ["agent-tasks"],
+    queryFn: () => api<any[]>("/api/agent/tasks"),
+    refetchInterval: 10000,
   });
 
   useEffect(() => {
-    if (revenue?.settings) {
-      setAutomation(revenue.settings);
-    }
+    if (revenue?.settings) setAutomation(revenue.settings);
   }, [revenue]);
 
   const toggleAutomation = async (key: string) => {
-    const newSettings = { ...automation, [key]: !automation[key] };
-    setAutomation(newSettings);
-    await fetch(`${API_HOST}/api/revenue/automation`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newSettings),
-      credentials: 'include'
-    });
+    const next = { ...automation, [key]: !automation[key] };
+    setAutomation(next);
+    try {
+      await api("/api/revenue/automation", { method: "POST", json: next });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+
+  const latest = revenue?.metrics?.[0];
+  const isCommand = activeTab === "command-center";
+  const counts = {
+    completed: tasks.filter((t: any) => t.status === "completed").length,
+    failed: tasks.filter((t: any) => t.status === "failed").length,
+    retrying: tasks.filter((t: any) => (t.retry_count || 0) > 0 && t.status !== "completed").length,
   };
 
   return (
-    <div className={`space-y-8 ${activeTab === 'command-center' ? 'animate-in fade-in slide-in-from-bottom-4 duration-500' : ''}`}>
+    <div className="space-y-8">
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-3xl font-black">
-            {activeTab === 'command-center' ? 'Autonomous Command Center' : 'Revenue Moto Dashboard'}
-          </h2>
+          <h2 className="text-3xl font-black">{isCommand ? "Agent Tasks" : "Revenue"}</h2>
           <p className="text-muted-foreground font-bold">
-            {activeTab === 'command-center' ? 'Phase 8: Intelligence & Sustained Revenue' : 'Phase 6: Pro-Level Global Expansion'}
+            {isCommand
+              ? "Background agents and what they did"
+              : "Only real figures (Stripe, YouTube). Empty until money comes in."}
           </p>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 border border-green-200 rounded-2xl font-black text-xs">
-            <Activity size={16} />
-            Worker: Online
-          </div>
-          <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs">
-            <Sparkles size={16} />
-            AI Agents Active
-          </div>
+        <div
+          className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-black text-xs border ${revenue?.agents_enabled ? "bg-green-50 text-green-700 border-green-200" : "bg-muted text-muted-foreground border-border"}`}
+        >
+          <Activity size={16} /> Agents{" "}
+          {revenue?.agents_enabled ? "enabled" : "off (ENABLE_AGENTS=1 to turn on)"}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Total Revenue (30d)</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-green-600">${revenue?.metrics?.[0]?.revenue_usd?.toFixed(2) || "0.00"}</span>
-            <TrendingUp size={16} className="text-green-500" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Target: $5,000/mo</p>
+      {!isCommand && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[
+            {
+              label: "Revenue (latest day)",
+              value: latest ? `$${Number(latest.revenue_usd || 0).toFixed(2)}` : "No data",
+              color: "text-green-600",
+            },
+            {
+              label: "Conversions",
+              value: latest ? latest.conversions : "No data",
+              color: "text-accent",
+            },
+            { label: "Leads", value: latest ? latest.leads : "No data", color: "text-primary" },
+          ].map((c) => (
+            <div
+              key={c.label}
+              className="bg-white p-8 rounded-[2rem] border border-border shadow-sm"
+            >
+              <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">
+                {c.label}
+              </p>
+              <span className={`text-3xl font-black ${c.color}`}>{c.value}</span>
+            </div>
+          ))}
         </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Sales (Waitlist)</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-accent">{revenue?.metrics?.[0]?.conversions || 0}</span>
-            <Zap size={16} className="text-accent" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Direct Monetization</p>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Lead Conversions</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-primary">{revenue?.metrics?.[0]?.leads || 0}</span>
-            <Users size={16} className="text-primary" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">From Learning Corner</p>
-        </div>
-        <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-          <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Avg RPM (YT)</p>
-          <div className="flex items-center gap-2">
-            <span className="text-3xl font-black text-blue-500">$2.50</span>
-            <Youtube size={16} className="text-blue-500" />
-          </div>
-          <p className="text-xs font-bold text-muted-foreground mt-2">Real Analytics Loop</p>
-        </div>
-      </div>
-
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Automation Settings */}
         <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
           <h3 className="text-xl font-black mb-6 flex items-center gap-2">
-            <Settings size={20} className="text-primary" />
-            Automation Settings
+            <Settings size={20} className="text-primary" /> Automation switches
           </h3>
           <div className="space-y-4">
             {[
-              { key: 'global', label: 'Global Autonomous Mode' },
-              { key: 'seo', label: 'Competitive SEO Agent' },
-              { key: 'marketing', label: 'Multi-Channel Marketing' },
-              { key: 'traffic', label: 'Traffic & Conversion Optimization' }
+              { key: "global", label: "Global autonomous mode" },
+              { key: "seo", label: "SEO agent" },
+              { key: "marketing", label: "Marketing agent" },
+              { key: "traffic", label: "Traffic agent" },
             ].map((setting) => (
-              <div key={setting.key} className="flex items-center justify-between p-4 bg-muted/20 rounded-2xl border border-border/50">
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${automation[setting.key] ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                    <Zap size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-black">{setting.label}</p>
-                    <p className="text-[10px] font-bold text-muted-foreground uppercase">{automation[setting.key] ? 'Agent Active' : 'Agent Paused'}</p>
-                  </div>
-                </div>
+              <div
+                key={setting.key}
+                className="flex items-center justify-between p-4 bg-muted/20 rounded-2xl border border-border/50"
+              >
+                <p className="text-sm font-black">{setting.label}</p>
                 <button
                   onClick={() => toggleAutomation(setting.key)}
-                  className={`w-14 h-8 rounded-full relative transition-colors duration-300 ${automation[setting.key] ? 'bg-primary' : 'bg-muted-foreground/30'}`}
+                  className={`w-14 h-8 rounded-full relative transition-colors duration-300 ${automation[setting.key] ? "bg-primary" : "bg-muted-foreground/30"}`}
                 >
-                  <div className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all duration-300 ${automation[setting.key] ? 'left-7' : 'left-1'}`} />
+                  <div
+                    className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all duration-300 ${automation[setting.key] ? "left-7" : "left-1"}`}
+                  />
                 </button>
               </div>
             ))}
           </div>
+          <p className="text-[11px] font-bold text-muted-foreground mt-4">
+            Switches only matter when the server runs with ENABLE_AGENTS=1.
+          </p>
         </div>
 
-        {/* Command Center: Live Agent Logs */}
-        {activeTab === 'command-center' && (
-          <div className="lg:col-span-2 bg-slate-900 p-8 rounded-[2rem] border border-slate-800 shadow-2xl font-mono text-xs text-green-400 overflow-hidden relative">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-4">
-              <div className="flex items-center gap-2">
-                <Terminal size={16} />
-                <span className="font-black uppercase tracking-widest text-[10px]">Autonomous Agent Terminal v6.0</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                <span className="text-[10px] uppercase font-bold">Live Stream</span>
-              </div>
+        {isCommand && (
+          <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm space-y-3">
+            <h3 className="text-xl font-black">Task summary (last 20)</h3>
+            <div className="flex justify-between text-sm font-bold">
+              <span>Completed</span>
+              <span className="text-green-600">{counts.completed}</span>
             </div>
-            <div className="h-[400px] overflow-y-auto space-y-2 custom-scrollbar">
-              {tasks?.map((task: any) => (
-                <div key={task.id} className="flex flex-col border-l-2 border-slate-800 pl-4 py-2 hover:bg-white/5 transition-colors group">
+            <div className="flex justify-between text-sm font-bold">
+              <span>Failed</span>
+              <span className="text-red-600">{counts.failed}</span>
+            </div>
+            <div className="flex justify-between text-sm font-bold">
+              <span>Retried</span>
+              <span className="text-orange-600">{counts.retrying}</span>
+            </div>
+          </div>
+        )}
+
+        {isCommand && (
+          <div className="lg:col-span-2 bg-slate-900 p-8 rounded-[2rem] font-mono text-xs text-green-400">
+            <div className="flex items-center gap-2 mb-4 border-b border-slate-800 pb-4">
+              <Terminal size={16} />
+              <span className="font-black uppercase tracking-widest text-[10px]">
+                Agent task log
+              </span>
+            </div>
+            <div className="h-[400px] overflow-y-auto space-y-2">
+              {tasks.map((task: any) => (
+                <div key={task.id} className="flex flex-col border-l-2 border-slate-800 pl-4 py-2">
                   <div className="flex gap-4">
-                    <span className="text-slate-500 text-[9px]">[{new Date(task.updated_at).toLocaleTimeString()}]</span>
-                    <span className="text-blue-400 font-bold uppercase w-20">[{task.agent_name}]</span>
-                    <span className="text-slate-300">{task.task_type}:</span>
-                    <span className={task.status === 'completed' ? 'text-green-400' : task.status === 'failed' ? 'text-red-400' : 'text-yellow-400'}>
-                      {task.status.toUpperCase()}
+                    <span className="text-slate-500 text-[9px]">
+                      [{new Date(task.updated_at).toLocaleTimeString()}]
                     </span>
-                    {task.retry_count > 0 && <span className="text-orange-400">(Retry #{task.retry_count})</span>}
+                    <span className="text-blue-400 font-bold uppercase w-20">
+                      [{task.agent_name}]
+                    </span>
+                    <span className="text-slate-300">{task.task_type}:</span>
+                    <span
+                      className={
+                        task.status === "completed"
+                          ? "text-green-400"
+                          : task.status === "failed"
+                            ? "text-red-400"
+                            : "text-yellow-400"
+                      }
+                    >
+                      {String(task.status).toUpperCase()}
+                    </span>
+                    {task.retry_count > 0 && (
+                      <span className="text-orange-400">(Retry #{task.retry_count})</span>
+                    )}
                   </div>
                   {task.agent_reasoning && (
-                    <div className="mt-1 text-slate-400 italic text-[10px] pl-4 opacity-70 group-hover:opacity-100 transition-opacity">
-                      ↳ "{task.agent_reasoning}"
+                    <div className="mt-1 text-slate-400 italic text-[10px] pl-4">
+                      ↳ {task.agent_reasoning}
                     </div>
                   )}
                 </div>
               ))}
-              {(!tasks || tasks.length === 0) && (
-                <div className="text-slate-500 italic">Waiting for agent tasks...</div>
-              )}
-            </div>
-            <div className="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between">
-              <span className="text-slate-500 text-[9px]">ADVANCED PRO LEVEL SYSTEM ACTIVE</span>
-              <span className="text-green-500/50 text-[9px]">LOVABLE CLOUD INFRASTRUCTURE SECURE</span>
+              {tasks.length === 0 && <div className="text-slate-500 italic">No agent tasks.</div>}
             </div>
           </div>
         )}
       </div>
-
-      {activeTab === 'command-center' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-            <h4 className="text-sm font-black mb-4 flex items-center gap-2">
-              <Activity size={16} className="text-primary" />
-              Self-Healing Metrics
-            </h4>
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-bold">
-                <span>Successful Recoveries</span>
-                <span className="text-green-600">12</span>
-              </div>
-              <div className="flex justify-between text-xs font-bold">
-                <span>Active Retries</span>
-                <span className="text-orange-600">2</span>
-              </div>
-              <div className="w-full h-1 bg-muted rounded-full mt-2">
-                <div className="w-[85%] h-full bg-green-500 rounded-full" />
-              </div>
-            </div>
-          </div>
-          <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-            <h4 className="text-sm font-black mb-4 flex items-center gap-2">
-              <TrendingUp size={16} className="text-accent" />
-              Conversion Heatmap
-            </h4>
-            <div className="flex items-center justify-center h-20 opacity-30">
-              <BarChart3 size={40} />
-            </div>
-            <p className="text-[10px] font-bold text-center text-muted-foreground uppercase">Real-time geo-data loading...</p>
-          </div>
-          <div className="bg-white p-8 rounded-[2rem] border border-border shadow-sm">
-            <h4 className="text-sm font-black mb-4 flex items-center gap-2">
-              <ShieldCheck size={16} className="text-green-500" />
-              Phase 9 Status
-            </h4>
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-bold">
-                <span>Viral Distro</span>
-                <span className="text-green-600">ACTIVE</span>
-              </div>
-              <div className="flex justify-between text-xs font-bold">
-                <span>Social Agent</span>
-                <span className="text-green-600">POSTING</span>
-              </div>
-              <div className="flex justify-between text-xs font-bold">
-                <span>Referral Loop</span>
-                <span className="text-blue-600">ENGAGED</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -3339,91 +3426,93 @@ function CommandCenterTab() {
   return <RevenueMotoTab activeTab="command-center" />;
 }
 
-function RoadmapTab() {
+function RoadmapTab({ isAdmin }: { isAdmin: boolean }) {
   const [selectedMilestoneId, setSelectedMilestoneId] = useState<number | null>(null);
-  
-  const { data: milestones, isLoading, refetch } = useQuery({
-    queryKey: ['milestones'],
-    queryFn: () => fetch(`${API_HOST}/api/milestones`, { credentials: 'include' }).then(res => res.json())
-  });
-
+  const {
+    data: milestones,
+    isLoading,
+    refetch,
+  } = useQuery({ queryKey: ["milestones"], queryFn: () => api<any[]>("/api/milestones") });
   const { data: logs, isLoading: isLogsLoading } = useQuery({
-    queryKey: ['milestone-logs', selectedMilestoneId],
-    queryFn: () => fetch(`${API_HOST}/api/milestones/${selectedMilestoneId}/logs`, { credentials: 'include' }).then(res => res.json()),
-    enabled: !!selectedMilestoneId
+    queryKey: ["milestone-logs", selectedMilestoneId],
+    queryFn: () => api<any[]>(`/api/milestones/${selectedMilestoneId}/logs`),
+    enabled: !!selectedMilestoneId,
   });
 
   const updateStatus = async (id: number, status: string) => {
-    await fetch(`${API_HOST}/api/milestones/${id}/status`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-      credentials: 'include'
-    });
-    refetch();
+    try {
+      await api(`/api/milestones/${id}/status`, { method: "POST", json: { status } });
+      refetch();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   };
 
-  if (isLoading) return <div className="animate-pulse py-20 text-center font-black text-muted-foreground">Loading roadmap...</div>;
-
-  const currentPhase = milestones?.[0]?.phase || 10;
+  if (isLoading)
+    return (
+      <div className="animate-pulse py-20 text-center font-black text-muted-foreground">
+        Loading roadmap...
+      </div>
+    );
+  const open = milestones?.find((m: any) => m.status !== "completed");
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-black">Phase Roadmap</h2>
-          <p className="text-muted-foreground font-bold">Currently Executing: Phase {currentPhase}</p>
-        </div>
-        <div className="flex gap-3">
-           <div className="px-4 py-2 bg-primary/10 text-primary rounded-2xl font-black text-xs flex items-center gap-2">
-             <Zap size={16} />
-             System Auto-Scaling
-           </div>
-        </div>
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-3xl font-black">Roadmap</h2>
+        <p className="text-muted-foreground font-bold">
+          {open ? `Current: Stage ${open.phase}: ${open.task}` : "All milestones done"}
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-4">
         {milestones?.map((m: any) => (
-          <div key={m.id} className="bg-white p-6 rounded-3xl border border-border shadow-sm flex flex-col group hover:shadow-md transition-all">
-            <div className="flex items-center justify-between">
+          <div
+            key={m.id}
+            className="bg-white p-6 rounded-3xl border border-border shadow-sm flex flex-col"
+          >
+            <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-6">
-                <button 
-                  onClick={() => updateStatus(m.id, m.status === 'completed' ? 'pending' : 'completed')}
-                  className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all ${
-                    m.status === 'completed' ? 'bg-green-500 border-green-500 text-white' : 'border-muted-foreground/30 hover:border-primary'
-                  }`}
+                <button
+                  disabled={!isAdmin}
+                  onClick={() =>
+                    updateStatus(m.id, m.status === "completed" ? "pending" : "completed")
+                  }
+                  className={`w-8 h-8 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${m.status === "completed" ? "bg-green-500 border-green-500 text-white" : "border-muted-foreground/30 hover:border-primary"}`}
                 >
-                  {m.status === 'completed' && <CheckCircle2 size={16} />}
+                  {m.status === "completed" && <CheckCircle2 size={16} />}
                 </button>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[10px] font-black bg-muted px-2 py-0.5 rounded text-muted-foreground uppercase">Phase {m.phase}</span>
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded uppercase ${
-                      m.owner === 'Agent' ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'
-                    }`}>
+                    <span className="text-[10px] font-black bg-muted px-2 py-0.5 rounded text-muted-foreground uppercase">
+                      Stage {m.phase}
+                    </span>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded uppercase bg-orange-100 text-orange-600">
                       Owner: {m.owner}
                     </span>
                   </div>
-                  <h4 className={`text-lg font-black transition-all ${m.status === 'completed' ? 'text-muted-foreground line-through opacity-50' : 'text-foreground'}`}>
+                  <h4
+                    className={`text-lg font-black ${m.status === "completed" ? "text-muted-foreground line-through opacity-50" : ""}`}
+                  >
                     {m.task}
                   </h4>
                   <p className="text-[10px] font-bold text-muted-foreground mt-1 uppercase">
-                    Last Updated: {new Date(m.updated_at).toLocaleString()}
+                    Updated {new Date(m.updated_at).toLocaleString()}
                   </p>
                 </div>
               </div>
-              
               <div className="flex items-center gap-4">
-                <button 
+                <button
                   onClick={() => setSelectedMilestoneId(selectedMilestoneId === m.id ? null : m.id)}
-                  className={`p-2 rounded-xl transition-colors ${selectedMilestoneId === m.id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}
+                  className={`p-2 rounded-xl ${selectedMilestoneId === m.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
                 >
                   <History size={20} />
                 </button>
-                <select 
+                <select
+                  disabled={!isAdmin}
                   value={m.status}
                   onChange={(e) => updateStatus(m.id, e.target.value)}
-                  className="bg-muted/50 border-none rounded-xl px-4 py-2 text-xs font-black focus:ring-2 focus:ring-primary/20"
+                  className="bg-muted/50 border-none rounded-xl px-4 py-2 text-xs font-black"
                 >
                   <option value="pending">Pending</option>
                   <option value="working">Working</option>
@@ -3431,59 +3520,34 @@ function RoadmapTab() {
                 </select>
               </div>
             </div>
-
             {selectedMilestoneId === m.id && (
-              <div className="mt-6 pt-6 border-t border-muted animate-in fade-in slide-in-from-top-2 duration-300">
-                <h5 className="text-[10px] font-black uppercase text-muted-foreground mb-4 flex items-center gap-2">
-                  <Activity size={14} />
-                  Activity Log
-                </h5>
-                <div className="space-y-3">
-                  {isLogsLoading ? (
-                    <div className="animate-pulse h-10 bg-muted rounded-xl" />
-                  ) : logs && logs.length > 0 ? (
-                    logs.map((log: any) => (
-                      <div key={log.id} className="flex items-center justify-between text-[11px] p-3 bg-muted/30 rounded-2xl border border-border/50">
-                        <div className="flex items-center gap-3">
-                          <span className="font-bold text-primary">{log.changed_by}</span>
-                          <span className="text-muted-foreground">updated status to</span>
-                          <span className={`px-2 py-0.5 rounded font-black uppercase ${
-                            log.new_status === 'completed' ? 'bg-green-100 text-green-700' : 
-                            log.new_status === 'working' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700'
-                          }`}>
-                            {log.new_status}
-                          </span>
-                        </div>
-                        <span className="text-muted-foreground italic">{new Date(log.ts).toLocaleString()}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-[11px] font-bold text-muted-foreground italic py-2">No activity recorded for this milestone.</p>
-                  )}
-                </div>
+              <div className="mt-6 pt-6 border-t border-muted space-y-3">
+                {isLogsLoading ? (
+                  <div className="animate-pulse h-10 bg-muted rounded-xl" />
+                ) : logs && logs.length > 0 ? (
+                  logs.map((log: any) => (
+                    <div
+                      key={log.id}
+                      className="flex items-center justify-between text-[11px] p-3 bg-muted/30 rounded-2xl"
+                    >
+                      <span>
+                        <b className="text-primary">{log.changed_by}</b> → {log.new_status}
+                      </span>
+                      <span className="text-muted-foreground italic">
+                        {new Date(log.ts).toLocaleString()}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-[11px] font-bold text-muted-foreground italic">
+                    No changes recorded.
+                  </p>
+                )}
               </div>
             )}
           </div>
         ))}
-        {(!milestones || milestones.length === 0) && (
-          <div className="text-center py-20 bg-muted/20 rounded-[2rem] border-2 border-dashed border-border">
-            <p className="font-bold text-muted-foreground">No milestones defined for the current phase.</p>
-          </div>
-        )}
-      </div>
-
-      <div className="bg-accent/5 p-8 rounded-[2.5rem] border border-accent/20 flex items-start gap-4">
-        <div className="p-3 bg-accent/20 text-accent rounded-2xl">
-          <Sparkles size={24} />
-        </div>
-        <div>
-          <h4 className="text-lg font-black text-accent mb-2">Pro-Tip: Autonomous Execution</h4>
-          <p className="text-sm font-medium text-accent/80 leading-relaxed max-w-2xl">
-            Tasks marked with <b>Owner: Agent</b> are being handled automatically by the Worker Engine. You can monitor their internal reasoning and logs in the Command Center tab.
-          </p>
-        </div>
       </div>
     </div>
   );
 }
-

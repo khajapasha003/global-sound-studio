@@ -7,6 +7,15 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Local dev only: send /api/* to the FastAPI backend on :8000, like nginx does
+  // in production. /api/public/* stays with TanStack (its own server routes).
+  vite: {
+    server: {
+      proxy: {
+        "^/api/(?!public/)": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      },
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

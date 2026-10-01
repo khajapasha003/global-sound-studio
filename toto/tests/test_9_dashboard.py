@@ -8,7 +8,7 @@ TEST 9 - DASHBOARD  --  database, backend API, Instagram, multi-channel config
   9.5  API rejects bad input instead of corrupting state
   9.6  Instagram module: config probe, caption builder, local-path guard
   9.7  mark_published() only promotes videos whose time has actually passed
-  9.8  the dashboard HTML exists and is wired to the real endpoints
+  9.8  every API path the React dashboard calls exists on the server
 
 Fully offline. Uses a throwaway database in a temp folder - your real
 totomimi.db is never touched.
@@ -138,10 +138,24 @@ def test_sql_guard():
     return ok("9.3  input guards", "column whitelist and stage enum both reject bad input")
 
 
+_CLIENT = None
+
+
 def _client():
-    from fastapi.testclient import TestClient
-    from app import server
-    return TestClient(server.app)
+    """A signed-in admin client: every /api route needs a session + CSRF header."""
+    global _CLIENT
+    if _CLIENT is None:
+        from fastapi.testclient import TestClient
+        from app import auth, server
+        auth.init()
+        if auth.get_user("ops@totomimi.com") is None:
+            auth.create_user("ops@totomimi.com", "dashboard-test-passphrase", "admin")
+        c = TestClient(server.app)
+        r = c.post("/api/auth/login", json={"email": "ops@totomimi.com",
+                                            "password": "dashboard-test-passphrase"})
+        c.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+        _CLIENT = c
+    return _CLIENT
 
 
 def test_api_reads():
@@ -205,13 +219,12 @@ def test_api_writes():
               json={"publish_at": "next tuesday"}).status_code != 400:
         problems.append("a malformed publish time was accepted")
 
-    # a valid future time works and moves the stage
+    # a valid future time is stored in IST. The stage only becomes 'scheduled'
+    # once the server has actually uploaded the video (POST /publish).
     future = (dt.date.today() + dt.timedelta(days=10)).strftime("%Y-%m-%d") + " 06:30"
     r = c.post(f"/api/videos/{vid}/schedule", json={"publish_at": future})
     if r.status_code != 200:
         problems.append(f"valid schedule rejected: {r.status_code} {r.text[:120]}")
-    elif r.json()["stage"] != "scheduled":
-        problems.append("scheduling did not move the stage to 'scheduled'")
     elif "+05:30" not in (r.json()["publish_at"] or ""):
         problems.append(f"publish_at is not IST: {r.json()['publish_at']}")
 
@@ -293,25 +306,28 @@ def test_mark_published():
               "past-dated video promoted, future-dated video correctly left alone")
 
 
-def test_dashboard_html():
+def test_dashboard_contract():
+    """Every /api path the React dashboard calls must exist on the server."""
+    import re
     from config import ROOT
-    f = ROOT / "app" / "static" / "index.html"
-    if not f.exists():
-        return bad("9.8  dashboard page", "app/static/index.html missing", "")
-    html = f.read_text(encoding="utf-8")
-    problems = []
-    for needed in ["/api/overview", "/api/videos", "/api/calendar",
-                   "/api/top", "/api/events", "/api/health", "/api/sync"]:
-        if needed not in html:
-            problems.append(f"page never calls {needed}")
-    if "prefers-color-scheme" not in html:
-        problems.append("no dark-mode support")
-    if "function esc" not in html:
-        problems.append("no HTML escaping helper - titles could inject markup")
-    if problems:
-        return bad("9.8  dashboard page", "; ".join(problems), "Check app/static/index.html")
-    return ok("9.8  dashboard page",
-              f"{len(html)//1024} KB, calls 7 endpoints, escapes output, dark mode ready")
+    from app import server
+    src = ROOT.parent / "src"
+    if not src.exists():
+        return skip("9.8  dashboard contract", "frontend source not found next to toto/")
+    called = set()
+    for f in list(src.rglob("*.tsx")) + list(src.rglob("*.ts")):
+        for m in re.finditer(r"/api/[A-Za-z0-9_\-/${}.]*", f.read_text(encoding="utf-8")):
+            path = re.sub(r"\$\{[^}]*\}", "{x}", m.group(0)).split("?")[0].rstrip("/")
+            if not path.startswith("/api/public"):   # TanStack server routes, served by Node
+                called.add(path)
+    routes = [re.sub(r"\{[^}]+\}", "{x}", getattr(r, "path", "")) for r in server.app.routes]
+    def known(p):
+        return any(p == r or (r.endswith("{x}") and p.startswith(r[:-3])) for r in routes)
+    missing = sorted(p for p in called if not known(p))
+    if missing:
+        return bad("9.8  dashboard contract", "frontend calls missing routes: " + ", ".join(missing),
+                   "Add the route to app/server.py or fix the frontend path")
+    return ok("9.8  dashboard contract", f"{len(called)} frontend API paths all exist on the server")
 
 
 def run():
@@ -321,7 +337,7 @@ def run():
         return results + [skip("9.3-9.7", "database failed, later checks would cascade")]
     results += [timed(test_sql_guard), timed(test_api_reads), timed(test_api_writes),
                 timed(test_instagram), timed(test_mark_published),
-                timed(test_dashboard_html)]
+                timed(test_dashboard_contract)]
     return results
 
 

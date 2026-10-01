@@ -1,16 +1,21 @@
+# /etc/systemd/system/toto.service - the FastAPI backend (installed by full_deploy.sh)
 [Unit]
-Description=Toto & Mimi Backend API
+Description=Toto & Mimi API (FastAPI)
 After=network.target
 
 [Service]
 User=ubuntu
-Group=www-data
-WorkingDirectory=/srv/toto/app
-Environment="PYTHONPATH=/srv/toto/app"
-Environment="APP_ENV=prod"
-EnvironmentFile=/etc/toto.env
-ExecStart=/srv/toto/venv/bin/uvicorn toto.app.server:app --host 127.0.0.1 --port 8000
+WorkingDirectory=/srv/toto/app/toto
+Environment=APP_ENV=prod
+Environment=TOTO_DB=/srv/toto/data/totomimi.db
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/srv/toto/toto.env
+ExecStart=/srv/toto/venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=always
+RestartSec=3
+# Render jobs run as their own processes; restarting the API (deploys) must not
+# kill a render that is halfway through.
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

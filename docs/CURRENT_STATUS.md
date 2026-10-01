@@ -1,138 +1,78 @@
-# Toto & Mimi — Current Status & Go-Live Plan
+# Toto & Mimi — Current Status
 
-Checked against the code on 2026-10-01. This replaces the "deployment verified"
-claims in `HANDOVER.md` and `deployment_readiness.md`. **No Lightsail instance
-exists yet**, so the IP `35.154.47.136` in those files is not real for this project.
+Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy, first video) are in
+**`docs/GO_LIVE_TELUGU.md`**.
 
----
+## Where things stand
 
-## 1. What exists today
+| Part | Status |
+|---|---|
+| Website (home, video hub, watch, parents, learning corner, about, contact) | ✅ Built. Runs as a Node server on Lightsail (`npm run build:server`); the normal Lovable build still works too. |
+| Admin login (`/auth`) | ✅ Real: scrypt passwords, server-side sessions, CSRF, lockout after 5 failures, optional authenticator-app 2FA with backup codes, password reset code sent to Telegram. |
+| Dashboard (20 tabs) | ✅ Wired to the backend. Every tab shows real data only; the fake numbers (revenue, retention, "AI agents active") are gone. |
+| Backend API (`toto/app/server.py`) | ✅ 66 routes, every `/api` route behind login, admin-only for writes, every admin write audited. |
+| Server-side video render | ✅ Dashboard → Write lyrics → upload Suno song → Render on server → Approve → Schedule & upload to YouTube. Runs as a background job with progress and log in the dashboard; a retry skips scenes already paid for. |
+| YouTube upload from the server | ✅ The token is made once on your PC (`toto/scripts/youtube_authorise.py`) and uploaded in the dashboard. |
+| Deployment (`toto/deploy/`) | ✅ `full_deploy.sh` installs everything on Ubuntu 24.04: nginx, HTTPS, systemd services, swap, nightly backups. |
+| Lightsail server | ❌ Not created yet. You do this (guide Step 3). |
+| DNS | ❌ totomimi.com has no A record yet. You do this (guide Step 4). |
+| API keys | ❌ Needed in `/srv/toto/toto.env` (guide Steps 1 and 6). |
 
-| Part | Where | Status |
-|---|---|---|
-| Public website (home, video hub, watch, parents, learning corner, about, contact) | `src/routes/*.tsx` (Lovable, TanStack Start) | **Built.** `npm run build` passes. |
-| Login / signup / reset password (website) | `src/routes/auth.tsx`, `reset-password.tsx` | **Built**, uses Supabase auth. |
-| Admin dashboard UI (all tabs) | `src/routes/dashboard.tsx` (3,489 lines) | **UI built**, but about half the tabs call backend APIs that don't exist yet (see §2). |
-| Backend API | `toto/app/server.py` (FastAPI) | **Partial.** 21 endpoints exist. |
-| Real login system (password hashing, sessions, lockout, create-admin) | `toto/app/auth.py` (891 lines) | **Written but not connected.** `server.py` doesn't use it. |
-| Video pipeline (lyrics → images → video → timing → assemble → thumbnail → approval → upload) | `toto/pipeline/` | Code exists. Needs API keys to run end to end. |
-| Deploy scripts (nginx, systemd, SSL, backup) | `toto/deploy/` | Exist, but nginx routing doesn't match the frontend (see §2). |
+## Verified in this session
 
----
+- **Backend tests:** `toto/tests/run_all.py --unit` gives 47 passed. The 3 failures are pre-flight checks for real API keys and `client_secret.json`, which only exist on your server.
+  - auth: 12/12
+  - authorization: 7/7, including a sweep of the whole route table
+  - dashboard API: 8/8, including a check that every API path the React dashboard calls exists on the server
+- **Render job, end to end:**
+  - Steps proven: song creation, Suno WAV upload, the background job, timing analysis.
+  - It stopped where API keys are missing, with a clear message, and the video moved to `failed`.
+  - Path traversal on `/api/media` is blocked.
+- **Production stack, locally:** nginx + Node + FastAPI with `APP_ENV=prod`.
+  - Pages return 200, `/api/overview` returns 401, `/api/docs` returns 404.
+  - Login is rate-limited (429 after a few tries), and security headers are present.
+- **Browser (Chromium), through nginx with Secure cookies:**
+  - The dashboard redirects to sign-in, and a wrong password is rejected.
+  - Login works, and all 20 tabs open with no console errors and no failed API calls.
+  - After logout the old session is rejected.
 
-## 2. Blocking problems (must fix before going live)
+## What changed (summary)
 
-### P1 — Backend login is fake (security)
-`toto/app/server.py` lines 260–267: `/api/auth/login` and `/api/auth/me` return
-`admin@totomimi.com, role: admin` to **anyone**, with no password check.
-The real implementation in `app/auth.py` must be wired in, plus a `require_user`
-check on every `/api/*` route. Putting the server online in its current state
-gives anyone admin access.
+- **Security**
+  - Removed the fake login that returned "admin" to anyone.
+  - Removed a hardcoded backdoor password.
+  - Removed middleware that auto-created an admin for any website signup.
+  - Auth logs are now HMAC-signed with a secret.
+  - Cookies are `Secure` in prod.
+  - The interactive API docs are off in prod.
+  - The DNS checker can no longer be pointed at arbitrary hosts.
+- **Email OTP removed:** the server has no mail sender, so the "code sent to your email" never arrived and nobody could log in. Second factor is now the authenticator app.
+- **Database**
+  - Restored the missing functions: stats, events, calendar, top videos, input guards.
+  - Fixed the list→SQLite bug.
+  - Stopped re-inserting the roadmap rows on every start.
+  - The roadmap now follows README §6 instead of invented "completed" phases.
+- **Removed fake data:**
+  - The revenue agent no longer invents +5%/day revenue.
+  - Retention is no longer randomly 32–41% or a hardcoded 38.5% that auto-unlocked stage 1.
+  - Instagram sync no longer pretends to succeed.
+  - The sync loop no longer writes a health row every second.
+- **Languages:** back to the four production languages (te/en/ta/hi). `es`/`pt` had no channels or tokens, and README §6 keeps expansion behind the retention gate.
+- **Cleanup**
+  - The ~40 one-off "fix" scripts and the outdated deploy docs (which claimed a verified deployment at an IP that was never set up) are in `archive/`.
+  - `toto.db` is no longer tracked.
 
-### P2 — The dashboard calls ~20 endpoints the backend doesn't have
-Those tabs will show errors or stay empty:
+## Still open (not code)
 
-```
-/api/overview              /api/songs                 /api/videos/{id}/approve
-/api/jobs/{id}             /api/media/{path}          /api/sync/status, /api/sync/trigger
-/api/rollout/status        /api/mla/upload            /api/mla/report/{file}
-/api/audit, /audit/export  /api/auth/logs (+export, verify, purge)
-/api/auth/sessions (+revoke)                          /api/auth/mfa/setup, /mfa/enroll
-/api/admin/config          /api/admin/mfa-reset       /api/admin/smoke-test
-/api/health (+ack-all, checks/*, export)  ← written in app/health_api.py but never mounted
-```
+1. **Rotate the Supabase service-role key.** It was committed in `toto/deploy/toto.env.example` (commits `d5bb272`, `0a1dfec`). It's removed from the file, but git history can't be rewritten (AGENTS.md).
+2. Rotate any API key that was ever pasted in a chat or screenshot.
+3. Steps 1–8 in `docs/GO_LIVE_TELUGU.md`.
+4. After 30 days: enter Magic Box's 30-second retention. That number decides stage 1 (README §6).
 
-### P3 — Frontend and backend hosting don't line up
-- The default frontend build targets Cloudflare Workers (Lovable hosting).
-  Building with `NITRO_PRESET=node-server` instead produces a Node server that
-  runs on Lightsail. Tested: the home page and `/dashboard` both return 200.
-- `nginx-toto.conf` sends **all** traffic (`location /`) to the Python backend,
-  which has no web pages. With that config, `totomimi.com` would return 404.
-  It needs `/api/` → FastAPI and everything else → the Node frontend.
-- No systemd service exists yet for the frontend.
+## Known limits
 
-### P4 — Database bug and unit tests
-- `tests/run_all.py --unit`: 3 passed, 8 failed, 3 skipped.
-- Real bug: `test_db_crud` fails with `type 'list' is not supported` (a Python list is passed straight into SQLite).
-- The other failures are missing Python packages; install `toto/requirements.txt` to clear them.
-- The auth tests (`test_11_auth.py`) and authorization tests (`test_12_authz.py`) have never run.
-
-### P5 — Repo hygiene
-- `toto.db` (the database file) is committed to git and should be untracked.
-- The repo root holds 15 `fix_*.py` / `verify_*.py` scripts.
-- `toto/deploy/` holds about 15 more one-off "fix" scripts.
-
----
-
-## 3. How the application goes live (everything on Lightsail, no Lovable hosting)
-
-```
-totomimi.com ─▶ AWS Lightsail (Ubuntu 24.04, Mumbai)
-                 nginx (SSL, certbot)
-                   ├── /api/*  → FastAPI :8000 → SQLite + pipeline + YouTube upload
-                   └── /*      → Node frontend :3000 (website + dashboard)
-```
-
-The dashboard already calls the API on the same domain
-(`dashboard.tsx` line 40), so this layout needs no frontend code change.
-
-Still external (not hosting, just services the code calls):
-- **Supabase:** website signup/login. The project was created through Lovable Cloud.
-- **Google sign-in:** goes through Lovable's auth helper (`src/integrations/lovable`).
-- To be fully independent later, move the Supabase project to your own
-  Supabase account, or switch the website login to the FastAPI login.
-
-### Step-by-step
-
-**A. Code (Claude can do this, in this order)**
-1. Wire `app/auth.py` into `server.py` and remove the fake login (P1).
-2. Fix the SQLite list bug and get the unit tests green (P4).
-3. Add the missing endpoints and mount `health_api` (P2).
-4. Add a `build:server` script (`NITRO_PRESET=node-server`), a `toto-web.service`
-   systemd unit, and rewrite `nginx-toto.conf` (`/api/` → 8000, `/` → 3000) (P3).
-5. Update `full_deploy.sh` to build and start the frontend too.
-6. Untrack `toto.db` and archive the one-off scripts (P5).
-
-**B. Lightsail (you do this in the AWS console)**
-1. Create the instance: Linux/Unix → **Ubuntu 24.04**, region **Mumbai (ap-south-1)**.
-   Plan: **2 GB RAM** if renders stay on your PC, **4 GB** if the server renders videos.
-2. Networking → **Create static IP** and attach it to the instance.
-3. Networking → firewall: allow **22, 80, 443** only.
-4. Set an AWS **billing alarm** at your monthly limit.
-
-**C. GoDaddy DNS**
-1. `A` record: `@` → *Lightsail static IP*.
-2. `CNAME` record: `www` → `totomimi.com`.
-3. Wait 10–30 minutes, then check with `ping totomimi.com`.
-
-**D. Server setup (SSH from the Lightsail browser terminal)**
-```bash
-sudo mkdir -p /srv/toto && sudo chown ubuntu /srv/toto && cd /srv/toto
-git clone https://github.com/khajapasha003/global-sound-studio.git app   # use a GitHub token, not your password
-cd app
-cp toto/deploy/toto.env.example toto.env && nano toto.env    # paste NEW (rotated) API keys
-sudo ./toto/deploy/full_deploy.sh                            # after step A5 this also builds the frontend
-cd toto && source ../.venv/bin/activate && python -m app.auth create-admin you@example.com
-```
-
-**E. Verify (go-live checklist)**
-- [ ] `https://totomimi.com` loads the website with a valid lock icon
-- [ ] `https://totomimi.com/api/health/live` returns OK
-- [ ] Dashboard login works with the admin you created; a wrong password is rejected
-- [ ] After logout, the old session is rejected
-- [ ] Any `/api/*` call without login returns 401
-- [ ] Every dashboard tab loads with no red errors in the browser console
-- [ ] Reboot the instance and confirm the site comes back by itself
-- [ ] A nightly backup file appears in the backup folder
-
----
-
-## 4. Your decisions / actions (only you can do these)
-
-| # | Item | Why |
-|---|---|---|
-| 1 | Rotate every API key that was ever pasted in chat or screenshots | Old keys may be exposed |
-| 2 | Pick the admin email for the dashboard | Needed for `create-admin` |
-| 3 | Decide: render videos on Lightsail, or on your PC with only upload from the server? | Changes the plan size (2 GB vs 4 GB) |
-| 4 | Create the Lightsail instance + static IP (section 3B) | No server exists yet |
-| 5 | Finish and publish the Magic Box video, then measure retention | The business gate in `README.md` |
+- **Suno** has no public API, so the song step stays manual: copy the lyrics, make the song in Suno, upload the WAV.
+- **"Altered content = Yes"** must be set in YouTube Studio by hand; the YouTube API does not expose it.
+- **Audience retention** is not in the YouTube Data API; it is entered from Studio on the Rollout tab.
+- **Only one render or upload runs at a time** (a 4 GB server has room for one video assembly).
+- **The dashboard does not work inside the Lovable preview** (there is no backend there). The public pages do.

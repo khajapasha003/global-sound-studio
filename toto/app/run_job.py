@@ -1,0 +1,63 @@
+"""
+app/run_job.py
+──────────────
+Entry point of one background job process:  python -m app.run_job <job_id>
+
+Started by app/jobs.py. Runs the render or upload, records progress on the job
+row, and leaves the video in a clear stage (or 'failed' with the reason).
+"""
+import json
+import sys
+import traceback
+
+from app import db, notify
+
+
+def main(job_id: int) -> int:
+    job = db.get_job(job_id)
+    if job is None:
+        print(f"job {job_id} not found")
+        return 1
+
+    def progress(pct: int, msg: str):
+        print(f"[{pct:3d}%] {msg}", flush=True)
+        db.update_job(job_id, status="running", progress=int(pct), message=msg)
+
+    from pipeline import runner
+    video_id = job["video_id"]
+    try:
+        if job["type"] == "render":
+            result = runner.render(video_id, progress)
+        elif job["type"] == "publish":
+            result = runner.publish(video_id, progress)
+        else:
+            raise ValueError(f"unknown job type {job['type']}")
+    except runner.NeedsInput as e:
+        print(f"WAITING: {e}", flush=True)
+        db.update_job(job_id, status="needs_input", message=str(e))
+        return 0
+    except (Exception, SystemExit) as e:
+        # pipeline modules sys.exit() on a missing key; that must fail the job, not hang it
+        traceback.print_exc()
+        msg = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
+        db.update_job(job_id, status="failed", message=msg[:500])
+        v = db.get_video(video_id)
+        if v is not None and job["type"] == "render":
+            db.set_stage(video_id, "failed", error=msg[:500])
+        elif v is not None:
+            # a failed upload leaves the video approved, so it can simply be retried
+            db.update_video(video_id, error=msg[:500])
+        db.log(f"{job['type']} job {job_id} for video {video_id} failed: {msg}", level="error",
+               stage="jobs")
+        notify.telegram(f"❌ {job['type']} of video {video_id} failed: {msg[:300]}")
+        return 1
+
+    db.update_job(job_id, status="completed", progress=100,
+                  result=json.dumps(result, default=str))
+    if job["type"] == "publish":
+        notify.telegram(f"✅ Video {video_id} uploaded to YouTube: https://youtu.be/{result['youtube_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(int(sys.argv[1])))
