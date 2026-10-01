@@ -1,5 +1,13 @@
 # Toto & Mimi — Live చేయడానికి మీరు చేయాల్సిన పనులు (Step by Step)
 
+> **ముఖ్యమైన update (2 అక్టోబర్ 2026):** totomimi.com server ఇప్పటికే
+> `toto/deploy/lightsail/deploy.sh` తో setup అయ్యింది (services: `toto-api`, `toto-web`;
+> keys: `/etc/toto.env`, `/etc/toto-web.env`; database: `/srv/toto/app/toto/totomimi.db`).
+> కింద Step 3–6 లో ఉన్న `full_deploy.sh`, `/srv/toto/toto.env`, `TOTO_DB=/srv/toto/data/...` వాడకండి.
+> Code update కోసం: `bash /srv/toto/app/toto/deploy/lightsail/deploy.sh`.
+> Logs: `sudo journalctl -u toto-api -n 100 --no-pager`. Admin password reset:
+> `cd /srv/toto/app/toto && PYTHONPATH=/srv/toto/app/toto:/srv/toto/app /srv/toto/venv/bin/python -m app.auth passwd you@example.com`.
+
 Code పని అంతా పూర్తైంది (వివరాలు `docs/CURRENT_STATUS.md` లో ఉన్నాయి).
 ఇక్కడ ఉన్నవి **మీరు మాత్రమే చేయగల పనులు**: accounts, keys, server, domain.
 క్రమంలో ఒక్కొక్కటి చేయండి. Commands ఇంగ్లీష్ లోనే ఉన్నాయి, అవి copy చేసి paste చేయండి.
