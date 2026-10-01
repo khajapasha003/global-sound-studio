@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { BrandLogo } from "@/components/BrandLogo";
 import { Loader2, Lock, Mail, ArrowLeft, ShieldCheck } from "lucide-react";
 
 export const Route = createFileRoute("/auth")({
@@ -163,8 +164,9 @@ function AuthPage() {
     <div className="min-h-screen flex items-center justify-center bg-muted/40 px-4 py-16">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <Link to="/" className="text-3xl font-black text-primary">
-            Toto &amp; Mimi
+          <Link to="/" className="inline-flex flex-col items-center gap-3">
+            <BrandLogo className="w-28 h-28" />
+            <span className="text-3xl font-black text-primary">Toto &amp; Mimi</span>
           </Link>
           <p className="text-sm text-muted-foreground font-medium mt-2 flex items-center justify-center gap-2">
             <ShieldCheck size={16} /> Control Center Access

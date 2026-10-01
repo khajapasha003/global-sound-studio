@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Youtube, Mail, Heart, Play, ExternalLink, Instagram, Facebook } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 
 export function Navigation() {
   return (
@@ -7,13 +8,8 @@ export function Navigation() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-20 items-center">
           <Link to="/" className="flex items-center gap-2 group">
-            <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg group-hover:rotate-6 transition-transform text-white font-bold text-xl">
-              T
-            </div>
-            <div className="w-10 h-10 bg-accent rounded-xl flex items-center justify-center shadow-lg group-hover:-rotate-6 transition-transform text-white font-bold text-xl -ml-2">
-              M
-            </div>
-            <span className="text-2xl font-black tracking-tight text-foreground ml-2 hidden sm:block">
+            <BrandLogo className="w-14 h-14 group-hover:scale-105 transition-transform" />
+            <span className="text-2xl font-black tracking-tight text-foreground ml-1 hidden sm:block">
               Toto <span className="text-primary">&</span> Mimi
             </span>
           </Link>
@@ -89,12 +85,7 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-16 mb-16">
           <div className="col-span-1 md:col-span-2">
             <div className="flex items-center gap-2 mb-6">
-              <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg">
-                T
-              </div>
-              <div className="w-10 h-10 bg-accent rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg -ml-2">
-                M
-              </div>
+              <BrandLogo className="w-20 h-20" />
               <span className="text-2xl font-black tracking-tight ml-2">Toto & Mimi</span>
             </div>
             <p className="text-muted-foreground text-xl max-w-sm font-medium leading-relaxed">

@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -162,6 +163,7 @@ function Dashboard() {
       {/* Sidebar */}
       <aside className="w-64 bg-white border-r flex flex-col">
         <div className="p-6">
+          <BrandLogo className="w-16 h-16 mb-3" />
           <h1 className="text-2xl font-black text-primary">
             Control Center{" "}
             <span className="text-[10px] bg-primary/10 px-2 py-0.5 rounded-full ml-1">Phase 8</span>
@@ -3929,7 +3931,7 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
             <div className="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between">
               <span className="text-slate-500 text-[9px]">ADVANCED PRO LEVEL SYSTEM ACTIVE</span>
               <span className="text-green-500/50 text-[9px]">
-                LOVABLE CLOUD INFRASTRUCTURE SECURE
+                TOTO &amp; MIMI INFRASTRUCTURE SECURE
               </span>
             </div>
           </div>
