@@ -1,5 +1,18 @@
 # Deployment — AWS Lightsail + GoDaddy (`totomimi.com`)
 
+> **Use the one-command deploy:** `toto/deploy/lightsail/deploy.sh`.
+> On the server (as `ubuntu`):
+>
+> ```bash
+> git clone https://github.com/khajapasha003/global-sound-studio.git /srv/toto/app
+> bash /srv/toto/app/toto/deploy/lightsail/deploy.sh
+> ```
+>
+> It installs everything, builds the website, starts `toto-api` (FastAPI on
+> 127.0.0.1:8000) and `toto-web` (website on 127.0.0.1:3000), configures nginx
+> and gets the HTTPS certificate. Re-run it to deploy updates. The manual steps
+> below are kept for reference; where they differ, the script is correct.
+
 Target: `https://totomimi.com` serves the dashboard behind a login. The app keeps
 binding to `127.0.0.1:8000`; nginx terminates TLS and proxies to it.
 

@@ -4,6 +4,7 @@ toto/app/youtube_agent.py
 Handles interaction with YouTube Data API for real-time performance metrics.
 """
 import logging
+import os
 import json
 from datetime import datetime
 from app import db

@@ -27,3 +27,8 @@ google-auth-oauthlib>=1.2.0         # OAuth2 flow for YT token refresh
 # ── Control dashboard (app/) ───────────────────────────────────────────────
 fastapi>=0.115.0           # local dashboard backend (app/server.py)
 uvicorn[standard]>=0.32.0  # ASGI server that runs the dashboard
+
+# ── Dashboard auth (app/auth.py, app/middleware.py) ────────────────────────
+python-jose[cryptography]>=3.3.0   # verifies Supabase JWTs
+pyotp>=2.9.0                       # authenticator-app (TOTP) codes
+qrcode[pil]>=7.4                   # QR code for MFA enrollment
