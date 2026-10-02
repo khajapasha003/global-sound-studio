@@ -17,8 +17,10 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LearningCornerRouteImport } from './routes/learning-corner'
 import { Route as ParentsRouteImport } from './routes/parents'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VideoHubRouteImport } from './routes/video-hub'
 import { Route as WatchRouteImport } from './routes/watch'
 import { Route as ApiPublicHealthCheckRouteImport } from './routes/api/public/health-check'
@@ -64,6 +66,11 @@ const ParentsRoute = ParentsRouteImport.update({
   path: '/parents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -72,6 +79,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
   path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VideoHubRoute = VideoHubRouteImport.update({
@@ -104,8 +116,10 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/learning-corner': typeof LearningCornerRoute
   '/parents': typeof ParentsRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
   '/api/public/health-check': typeof ApiPublicHealthCheckRoute
@@ -120,8 +134,10 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/learning-corner': typeof LearningCornerRoute
   '/parents': typeof ParentsRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
   '/api/public/health-check': typeof ApiPublicHealthCheckRoute
@@ -137,8 +153,10 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/learning-corner': typeof LearningCornerRoute
   '/parents': typeof ParentsRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/terms': typeof TermsRoute
   '/video-hub': typeof VideoHubRoute
   '/watch': typeof WatchRoute
   '/api/public/health-check': typeof ApiPublicHealthCheckRoute
@@ -155,8 +173,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/learning-corner'
     | '/parents'
+    | '/privacy'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/terms'
     | '/video-hub'
     | '/watch'
     | '/api/public/health-check'
@@ -171,8 +191,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/learning-corner'
     | '/parents'
+    | '/privacy'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/terms'
     | '/video-hub'
     | '/watch'
     | '/api/public/health-check'
@@ -187,8 +209,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/learning-corner'
     | '/parents'
+    | '/privacy'
     | '/reset-password'
     | '/sitemap.xml'
+    | '/terms'
     | '/video-hub'
     | '/watch'
     | '/api/public/health-check'
@@ -204,8 +228,10 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   LearningCornerRoute: typeof LearningCornerRoute
   ParentsRoute: typeof ParentsRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  TermsRoute: typeof TermsRoute
   VideoHubRoute: typeof VideoHubRoute
   WatchRoute: typeof WatchRoute
   ApiPublicHealthCheckRoute: typeof ApiPublicHealthCheckRoute
@@ -270,6 +296,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -282,6 +315,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/video-hub': {
@@ -324,8 +364,10 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   LearningCornerRoute: LearningCornerRoute,
   ParentsRoute: ParentsRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  TermsRoute: TermsRoute,
   VideoHubRoute: VideoHubRoute,
   WatchRoute: WatchRoute,
   ApiPublicHealthCheckRoute: ApiPublicHealthCheckRoute,

@@ -173,6 +173,14 @@ export function Footer() {
         </div>
         <div className="border-t border-primary/10 pt-12 flex flex-col md:flex-row justify-between items-center gap-6 text-base text-muted-foreground font-medium">
           <p>© {new Date().getFullYear()} Toto & Mimi — Fun Learning Songs.</p>
+          <div className="flex items-center gap-6">
+            <Link to="/privacy" className="hover:text-primary transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-primary transition-colors">
+              Terms of Service
+            </Link>
+          </div>
           <div className="flex items-center gap-2">
             Made with <Heart size={20} className="text-accent fill-accent" /> for kids everywhere
           </div>
