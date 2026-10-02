@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 import os
 import requests
@@ -13,9 +14,11 @@ async def run_health_checks():
             status = await perform_check()
             save_check(status)
             
-            # Alert on failures
+            # Alert on failures (send_alert skips a repeat of the same alert)
             if not status["ok"]:
                 send_alert(status)
+            else:
+                _forget_last_alert()
                 
         except Exception as e:
             print(f"Health monitor error: {e}")
@@ -144,8 +147,36 @@ def save_check(status):
     except Exception:
         pass
 
+ALERT_REPEAT_HOURS = 6
+
+
+def _is_repeat(msg: str, path=None) -> bool:
+    """True when this exact alert was already sent in the last ALERT_REPEAT_HOURS.
+
+    The health loop runs every 5 minutes; without this, one problem (for example
+    new code on GitHub that is not deployed yet) sent the same alert 12 times an hour.
+    """
+    try:
+        last = json.loads(db.get_config("last_alert", "", path=path) or "{}")
+        now = time.time()
+        if last.get("msg") == msg and now - float(last.get("ts", 0)) < ALERT_REPEAT_HOURS * 3600:
+            return True
+        db.set_config("last_alert", json.dumps({"msg": msg, "ts": now}), path=path)
+    except Exception as e:          # never let bookkeeping block an alert
+        print(f"alert dedupe skipped: {e}")
+    return False
+
+
+def _forget_last_alert(path=None):
+    """Healthy again: the next failure alerts at once, even if it is the same one."""
+    try:
+        db.set_config("last_alert", "", path=path)
+    except Exception:
+        pass
+
+
 def send_alert(status, path=None):
-    """Send alert to configured channels."""
+    """Send alert to configured channels (once per distinct problem, see _is_repeat)."""
     errors_list = status.get("errors", [])
     if not errors_list:
         # Construct from services if errors list is empty but ok is False
@@ -155,6 +186,8 @@ def send_alert(status, path=None):
 
     msg = f"⚠️ SYSTEM ALERT: totomimi.com\n\nErrors:\n" + "\n".join(f"- {e}" for e in errors_list)
     subject = "SYSTEM ALERT: totomimi.com (FAIL status detected)"
+    if _is_repeat(msg, path):
+        return
     
     # Telegram
     token = os.getenv("TELEGRAM_BOT_TOKEN") or db.get_config("TELEGRAM_BOT_TOKEN", path=path)
