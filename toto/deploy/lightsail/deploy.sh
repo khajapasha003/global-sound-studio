@@ -52,6 +52,8 @@ fi
 step "3/9 Code"
 sudo mkdir -p /srv/toto
 sudo chown ubuntu:ubuntu /srv/toto
+# 24/7 live stream: copy MP4s here from your PC (see live_stream.sh)
+mkdir -p /srv/toto/live/inbox
 if [ ! -d "$APP_DIR/.git" ]; then
   git clone https://github.com/khajapasha003/global-sound-studio.git "$APP_DIR"
 fi
@@ -117,6 +119,13 @@ test -f .output/server/index.mjs
 step "7/9 Services"
 sudo cp "$HERE/toto-api.service" /etc/systemd/system/toto-api.service
 sudo cp "$HERE/toto-web.service" /etc/systemd/system/toto-web.service
+# keep the live-stream units current once live_stream.sh setup has installed them
+# (the running stream is not restarted here; it picks changes up at its next restart)
+if [ -f /etc/systemd/system/toto-live.service ]; then
+  for u in toto-live.service toto-live-refresh.service toto-live-refresh.timer; do
+    sudo cp "$HERE/$u" "/etc/systemd/system/$u"
+  done
+fi
 # Older guides installed the backend as `toto`; make sure it isn't also holding port 8000.
 if systemctl list-unit-files toto.service >/dev/null 2>&1 && systemctl is-enabled toto.service >/dev/null 2>&1; then
   sudo systemctl disable --now toto.service || true

@@ -422,6 +422,10 @@ else warn "YouTube Telugu token not uploaded yet"
      fix "PC: python toto/scripts/youtube_authorise.py te client_secret.json, then dashboard -> YouTube & Sync"; fi
 free=$(df -BG --output=avail "$APP" | tail -1 | tr -dc 0-9)
 if [ "${free:-0}" -gt 5 ]; then ok "disk: ${free} GB free"; else bad "disk: only ${free:-?} GB free"; fi
+if [ -f /etc/systemd/system/toto-live.service ]; then
+  if systemctl is-active --quiet toto-live; then ok "24/7 live stream is sending to YouTube"
+  else warn "24/7 live stream is installed but stopped"; fix "bash $APP/deploy/lightsail/live_stream.sh status"; fi
+fi
 if [ -f /var/run/reboot-required ]; then
   warn "Ubuntu wants a reboot to finish security updates"
   fix "sudo reboot   (the site and bot start again by themselves in about a minute)"

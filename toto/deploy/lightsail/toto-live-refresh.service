@@ -1,0 +1,9 @@
+[Unit]
+Description=Toto & Mimi: add newly published videos to the live loop
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+EnvironmentFile=/etc/toto.env
+ExecStart=/bin/bash /srv/toto/app/toto/deploy/lightsail/live_stream.sh refresh

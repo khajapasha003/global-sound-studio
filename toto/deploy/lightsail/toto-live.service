@@ -1,0 +1,18 @@
+[Unit]
+Description=Toto & Mimi 24/7 YouTube live stream (loop of published songs)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+Group=ubuntu
+EnvironmentFile=/etc/toto.env
+ExecStart=/bin/bash /srv/toto/app/toto/deploy/lightsail/live_stream.sh run
+# YouTube keeps the broadcast open through short gaps (Auto-stop off), so
+# a dropped connection simply reconnects.
+Restart=always
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
