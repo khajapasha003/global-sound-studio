@@ -419,8 +419,10 @@ if [ -f /var/run/reboot-required ]; then
 fi
 
 printf '\n%s== Result: %d failed, %d warnings ==%s\n' "$B" "$FAILS" "$WARNS" "$N"
-if [ $FAILS = 0 ]; then
+if [ $FAILS = 0 ] && [ -f "$APP/tokens/token_te.json" ]; then
   echo "Next: in Telegram send /status to @${BOT_NAME:-your bot}, then /resume to start Autopilot."
+elif [ $FAILS = 0 ]; then
+  echo "Next: send /status to @${BOT_NAME:-your bot} now. Upload the YouTube token first, then send /resume."
 else
   echo "Fix the FAIL lines above, then check again: bash $APP/deploy/lightsail/setup_keys.sh --check"
 fi
