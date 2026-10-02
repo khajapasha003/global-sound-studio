@@ -108,18 +108,23 @@ gemini() {  # gemini KEY PATH [curl args] -> body, then the HTTP code on the las
     "$key" "$path" | curl -sS --max-time 60 -K - -w '\n%{http_code}' "$@" 2>&1
 }
 api_error() { python3 -c 'import json, sys
+raw = sys.stdin.read()
 try:
-    e = json.load(sys.stdin).get("error", {})
+    e = json.loads(raw).get("error", {})
     print(e.get("status", ""), "-", e.get("message", "")[:160])
 except Exception:
-    print("no JSON reply")'; }
+    print(" ".join(raw.split())[:160] or "no reply")'; }
 
 GEMINI_RESULT=""   # ok | quota | bad
 test_gemini() {
-  local key=$1 out code body names
-  out=$(gemini "$key" "models/$TEXT_MODEL:generateContent" -H 'Content-Type: application/json' \
-        -d '{"contents":[{"parts":[{"text":"Reply with the single word OK"}]}]}')
-  code=${out##*$'\n'}; body=${out%$'\n'*}
+  local key=$1 out code body names wait
+  for wait in 5 15 0; do   # 5xx = Google's servers busy: retry like the pipeline does
+    out=$(gemini "$key" "models/$TEXT_MODEL:generateContent" -H 'Content-Type: application/json' \
+          -d '{"contents":[{"parts":[{"text":"Reply with the single word OK"}]}]}')
+    code=${out##*$'\n'}; body=${out%$'\n'*}
+    case "$code" in 500|502|503|504) ;; *) break ;; esac
+    [ "$wait" -gt 0 ] && { echo "         Gemini is busy (HTTP $code), trying again in ${wait}s..."; sleep "$wait"; }
+  done
   case "$code" in
     200) ok "Gemini key works ($TEXT_MODEL answered)"; GEMINI_RESULT=ok ;;
     429) warn "Gemini key is valid but its quota is used up right now: $(api_error <<<"$body")"
@@ -130,7 +135,11 @@ test_gemini() {
          bad "Gemini refused the key (HTTP $code): $(api_error <<<"$body")"
          fix "aistudio.google.com -> Get API key, copy the whole key and paste it again"
          GEMINI_RESULT=bad; return ;;
-    *)   bad "Gemini did not answer (HTTP ${code:-none}): ${body:0:160}"; GEMINI_RESULT=bad; return ;;
+    500|502|503|504)
+         warn "Google's Gemini servers are busy right now (HTTP $code), so the key could not be tested"
+         fix "nothing to change: it is on Google's side and the pipeline retries by itself; check again later"
+         GEMINI_RESULT=busy; return ;;
+    *)   bad "Gemini did not answer (HTTP ${code:-none}): $(api_error <<<"$body")"; GEMINI_RESULT=bad; return ;;
   esac
   out=$(gemini "$key" "models/$IMAGE_MODEL"); code=${out##*$'\n'}
   if [ "$code" = 200 ]; then
