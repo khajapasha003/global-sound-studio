@@ -156,6 +156,21 @@ except Exception:
   fi
 }
 
+test_billing() {  # one small paid image: free keys get no images at all, so this proves billing is on
+  local key=$1 out code body
+  out=$(gemini "$key" "models/$IMAGE_MODEL:generateContent" -H 'Content-Type: application/json' \
+        -d '{"contents":[{"parts":[{"text":"A simple flat orange circle on a white background"}]}],"generationConfig":{"responseModalities":["IMAGE"]}}')
+  code=${out##*$'\n'}; body=${out%$'\n'*}
+  case "$code" in
+    200) if grep -q '"inlineData"' <<<"$body"; then ok "billing works: Gemini made a test image"
+         else warn "Gemini answered without an image: $(api_error <<<"$body")"; fi ;;
+    429) bad "images are blocked by quota (billing is not on): $(api_error <<<"$body")"
+         fix "aistudio.google.com -> API keys -> Set up billing on this key's project, then run this again" ;;
+    500|502|503|504) warn "Google is busy (HTTP $code); billing could not be checked now. Try again later" ;;
+    *)   bad "image test failed (HTTP $code): $(api_error <<<"$body")" ;;
+  esac
+}
+
 # ── Telegram ─────────────────────────────────────────────────────────────────
 tg() {  # tg TOKEN METHOD [curl args] -> JSON (the token goes through stdin, never `ps` or history)
   local token=$1 method=$2; shift 2
@@ -302,6 +317,10 @@ if [ -z "$GEMINI" ]; then
 elif [ $GEMINI_TESTED = 0 ]; then
   test_gemini "$GEMINI"
 fi
+if [ "$MODE" = setup ] && [ -n "$GEMINI" ] && [ "$GEMINI_RESULT" = ok ] \
+   && yes_no "Check billing with one test image (about \$0.07)?"; then
+  test_billing "$GEMINI"
+fi
 
 section "2. Telegram bot token"
 echo "  saved now: $(mask "$TG_TOKEN")${TG_TOKEN:+ (in $TG_FROM)}"
@@ -370,7 +389,18 @@ if [ "$MODE" = setup ]; then   # one line per key, keeping the value that counts
   done
 fi
 
-section "4. Backend"
+section "4. Songs"
+SONG=$(env_get SONG_PROVIDER); SONG=${SONG:-manual}
+if [ "$SONG" = lyria ]; then
+  ok "songs are automatic (Lyria): you only Approve or Reject in Telegram"
+elif [ "$MODE" = setup ] && yes_no "Songs are manual (you send a Suno MP3). Make them automatic with Lyria (about \$0.08 a song)?"; then
+  env_set SONG_PROVIDER lyria; CHANGED=1; ok "songs are now automatic (Lyria)"
+else
+  warn "songs are manual: every video waits in Telegram for your Suno MP3"
+  fix "run this script without --check and answer Y at the songs question"
+fi
+
+section "5. Backend"
 RESTARTED=0
 if [ "$MODE" = setup ] && { [ $CHANGED = 1 ] || [ $STOPPED_API = 1 ]; }; then
   [ -n "$BACKED_UP" ] && echo "  old file backed up to $BACKED_UP"
@@ -405,7 +435,7 @@ if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
   esac
 fi
 
-section "5. Website, domain, YouTube"
+section "6. Website, domain, YouTube, live"
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/")
 if [ "$code" = 200 ]; then ok "https://$DOMAIN works on this server (certificate valid)"
 else bad "https://$DOMAIN gives HTTP $code on this server"; fix "bash $APP/deploy/lightsail/deploy.sh"; fi
