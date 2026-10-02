@@ -16,6 +16,7 @@ Continuous posting with Telegram as the only gateway.
   14.11 retention at 30 s from a YouTube Analytics curve
   14.12 YouTube upload body: AI disclosure on, only writable status fields
   14.13 FULL loop: autopilot -> song by Telegram -> render -> Approve -> YouTube
+  14.14 a refused Telegram poll (second reader, bad token, webhook) is reported and backed off
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -417,6 +418,56 @@ def test_full_loop(db, tg, ap):
               f"uploaded (1 video + {n_shorts} shorts), Telegram told, live {v['publish_at'][:16]}")
 
 
+def test_poll_errors(db, tg, ap):
+    """A refused getUpdates must raise, back off and be visible - never look like 'no messages'."""
+    import types
+
+    class Reply:
+        def __init__(self, status, data):
+            self.status_code, self._data = status, data
+
+        def json(self):
+            return self._data
+
+    def refused(code, desc):
+        return Reply(code, {"ok": False, "error_code": code, "description": desc})
+
+    replies = []
+    real = tg.requests
+    tg.requests = types.SimpleNamespace(get=lambda *a, **k: replies.pop(0))
+    tg._last_status = None
+    problems = []
+    cases = [
+        (refused(409, "Conflict: terminated by other getUpdates request"), "another program", 30),
+        (refused(401, "Unauthorized"), "BotFather", 300),
+        (refused(409, "Conflict: can't use getUpdates method while webhook is active"), "webhook", 120),
+        (refused(429, "Too Many Requests"), "rate limit", 30),
+    ]
+    try:
+        for reply, words, wait in cases:
+            replies.append(reply)
+            try:
+                tg.poll_once(timeout=0)
+                problems.append(f"{reply._data['description']}: swallowed")
+                continue
+            except tg.PollError as e:
+                if words not in str(e) or e.wait != wait:
+                    problems.append(f"{reply._data['description']}: '{e}' wait {e.wait}")
+            if words not in db.get_config(tg.POLL_STATUS_KEY, ""):
+                problems.append(f"status not saved for {words}")
+        replies.append(Reply(200, {"ok": True, "result": []}))
+        if tg.poll_once(timeout=0) != 0 or db.get_config(tg.POLL_STATUS_KEY) != "ok":
+            problems.append("good poll did not reset the status to ok")
+        msgs = [e["message"] for e in db.recent_events(20) if e["stage"] == "telegram"]
+        if sum("polling failed" in m for m in msgs) != 4 or "Telegram polling is working again" not in msgs:
+            problems.append(f"events: {msgs[:6]}")
+    finally:
+        tg.requests = real
+    if problems:
+        return bad("14.14 Telegram poll errors", "; ".join(problems))
+    return ok("14.14 Telegram poll errors", "conflict / bad token / webhook / rate limit reported and backed off")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -425,7 +476,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop]
+             test_full_loop, test_poll_errors]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 

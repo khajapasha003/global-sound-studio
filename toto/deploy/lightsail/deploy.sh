@@ -164,7 +164,9 @@ Done. Open https://$DOMAIN (or http://$DOMAIN if HTTPS was skipped).
 
 First time only — create your dashboard login:
   cd $APP_DIR/toto && PYTHONPATH=$APP_DIR/toto:$APP_DIR $VENV/bin/python -m app.auth create-admin you@example.com
-Then fill in the keys in /etc/toto.env (sudo nano /etc/toto.env) and run:
-  sudo systemctl restart toto-api
+Then enter the keys (asks for each one, tests it, saves it, restarts the backend):
+  bash $HERE/setup_keys.sh
+Check everything later, without changing anything:
+  bash $HERE/setup_keys.sh --check
 The dashboard's "Setup Checklist" tab shows which keys are still missing.
 EOF

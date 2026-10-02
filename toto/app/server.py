@@ -358,7 +358,10 @@ OPTIONAL_SECRETS = {"ANTHROPIC_API_KEY", "LEONARDO_API_KEY", "KLING_ACCESS_KEY",
 
 
 def _secrets_status() -> list[dict]:
-    rows = [{"name": k, "status": "configured" if os.getenv(k)
+    # Telegram can also be set in Admin Settings (database); notify reads both.
+    tg_token, tg_chat = notify.telegram_config()
+    in_db = {"TELEGRAM_BOT_TOKEN": tg_token, "TELEGRAM_CHAT_ID": tg_chat}
+    rows = [{"name": k, "status": "configured" if (os.getenv(k) or in_db.get(k))
              else ("not used" if k in OPTIONAL_SECRETS else "missing")} for k in SECRET_ENV]
     rows.append({"name": "YOUTUBE_CLIENT_SECRET (client_secret.json)",
                  "status": "configured" if YT_CLIENT_SECRET.exists() else "missing"})
@@ -437,6 +440,10 @@ def smoke_test(admin: dict = Depends(require_admin)):
     for s in _secrets_status():
         if s["name"] in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "AUTH_LOG_SECRET"):
             svc[s["name"].lower()] = {"ok": s["status"] == "configured"}
+    if all(notify.telegram_config()):
+        # set by the Telegram polling thread: "ok" or the reason Telegram refused it
+        poll = db.get_config("tg_poll_status", "") or "starting (check again in a minute)"
+        svc["telegram_polling"] = {"ok": poll == "ok", "detail": poll}
     yt = _youtube_status()
     svc["youtube_te"] = {"ok": yt.get("te", False)}
     ok = all(v["ok"] for v in svc.values())

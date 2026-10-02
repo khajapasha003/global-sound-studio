@@ -283,6 +283,53 @@ def _receive_song(msg: dict, audio: dict):
 
 # ── polling loop (runs inside the API process) ──────────────────────────────
 
+# Last polling result, shown by the dashboard smoke test: "ok", "not configured"
+# or the problem in plain words. Only written when it changes.
+POLL_STATUS_KEY = "tg_poll_status"
+_last_status: str | None = None
+
+
+class PollError(RuntimeError):
+    """Telegram refused getUpdates. `wait` is how long to back off (seconds)."""
+
+    def __init__(self, message: str, wait: int):
+        super().__init__(message)
+        self.wait = wait
+
+
+def _poll_problem(data: dict, http_status: int) -> PollError:
+    code = data.get("error_code") or http_status
+    desc = data.get("description") or f"HTTP {http_status}"
+    if code in (401, 404):
+        return PollError(f"{desc}: TELEGRAM_BOT_TOKEN is wrong or was revoked in @BotFather", 300)
+    if code == 409 and "webhook" in desc.lower():
+        return PollError(f"{desc}: a webhook is set on this bot. Remove it with "
+                         "deploy/lightsail/setup_keys.sh (or the bot API deleteWebhook)", 120)
+    if code == 409:
+        return PollError(f"{desc}: another program is reading this bot's messages "
+                         "(old main.py, another server or a PC). Stop it.", 30)
+    if code == 429:
+        wait = int((data.get("parameters") or {}).get("retry_after") or 30)
+        return PollError(f"{desc}: Telegram rate limit", max(wait, 5))
+    return PollError(desc, 30)
+
+
+def _set_status(status: str):
+    """Remember the polling status; log once when it changes, not every poll."""
+    global _last_status
+    if status == _last_status:
+        return
+    previous, _last_status = _last_status, status
+    try:
+        db.set_config(POLL_STATUS_KEY, status)
+        if status not in ("ok", "not configured"):
+            db.log(f"Telegram polling failed: {status}", level="error", stage="telegram")
+        elif status == "ok" and previous not in (None, "ok", "not configured"):
+            db.log("Telegram polling is working again", stage="telegram")
+    except Exception as e:                       # status is best effort
+        print(f"telegram status not saved: {e}")
+
+
 def poll_once(timeout: int = 25) -> int:
     offset = int(db.get_config("tg_offset", "0") or 0)
     token, _ = notify.telegram_config()
@@ -290,7 +337,18 @@ def poll_once(timeout: int = 25) -> int:
                      params={"offset": offset, "timeout": timeout,
                              "allowed_updates": json.dumps(["message", "callback_query"])},
                      timeout=timeout + 10)
-    updates = r.json().get("result", [])
+    try:
+        data = r.json()
+    except ValueError:
+        data = {}
+    if not data.get("ok"):
+        # A refused poll used to return [] silently and re-poll at once, so a
+        # wrong token or a second reader of the bot looked like "no messages".
+        problem = _poll_problem(data, r.status_code)
+        _set_status(str(problem))
+        raise problem
+    _set_status("ok")
+    updates = data.get("result", [])
     for u in updates:
         db.set_config("tg_offset", str(u["update_id"] + 1))   # never re-handle on crash
         try:
@@ -303,10 +361,14 @@ def poll_once(timeout: int = 25) -> int:
 def run_forever():
     while True:
         if not configured():
+            _set_status("not configured")
             time.sleep(60)
             continue
         try:
             poll_once()
+        except PollError as e:
+            print(f"telegram poll refused: {e}")
+            time.sleep(e.wait)
         except Exception as e:
             print(f"telegram poll error: {e}")
             time.sleep(10)

@@ -7,6 +7,9 @@
 > Code update కోసం: `bash /srv/toto/app/toto/deploy/lightsail/deploy.sh`.
 > Logs: `sudo journalctl -u toto-api -n 100 --no-pager`. Admin password reset:
 > `cd /srv/toto/app/toto && PYTHONPATH=/srv/toto/app/toto:/srv/toto/app /srv/toto/venv/bin/python -m app.auth passwd you@example.com`.
+> **Keys పెట్టడానికి nano అవసరం లేదు:** `bash /srv/toto/app/toto/deploy/lightsail/setup_keys.sh`
+> (Gemini key, Telegram token, chat id అడిగి, live test చేసి save చేస్తుంది, తర్వాత server మొత్తం check చేస్తుంది).
+> ఏమీ మార్చకుండా check మాత్రమే: `bash /srv/toto/app/toto/deploy/lightsail/setup_keys.sh --check`.
 
 Code పని అంతా పూర్తైంది (వివరాలు `docs/CURRENT_STATUS.md` లో ఉన్నాయి).
 ఇక్కడ ఉన్నవి **మీరు మాత్రమే చేయగల పనులు**: accounts, keys, server, domain.
