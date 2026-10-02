@@ -17,6 +17,7 @@ Continuous posting with Telegram as the only gateway.
   14.12 YouTube upload body: AI disclosure on, only writable status fields
   14.13 FULL loop: autopilot -> song by Telegram -> render -> Approve -> YouTube
   14.14 a refused Telegram poll (second reader, bad token, webhook) is reported and backed off
+  14.15 SONG_PROVIDER=lyria finishes a video that was waiting for a manual song
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -468,6 +469,40 @@ def test_poll_errors(db, tg, ap):
     return ok("14.14 Telegram poll errors", "conflict / bad token / webhook / rate limit reported and backed off")
 
 
+def test_auto_song(db, tg, ap):
+    """SONG_PROVIDER=lyria: a video left waiting for a manual song is finished automatically."""
+    import config
+    from app import jobs
+    for v in db.list_videos():
+        if v["stage"] not in ("scheduled", "published", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    ap.set_setting("enabled", "1")
+    vid = ap.queue_topic("auto song test", source="test")
+    db.set_stage(vid, "song_pending")
+    started = []
+
+    def record(kind, video_id, created_by):     # 14.13 leaves a real runner installed
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="completed")
+        started.append((kind, video_id))
+        return jid
+    saved = (config.SONG_PROVIDER, jobs.start, ap.jobs.start)
+    jobs.start = ap.jobs.start = record
+    try:
+        config.SONG_PROVIDER = "manual"
+        ap.tick()
+        manual_started = ("render", vid) in started
+        config.SONG_PROVIDER = "lyria"
+        did_auto = ap.tick()
+    finally:
+        config.SONG_PROVIDER, jobs.start, ap.jobs.start = saved
+    if manual_started:
+        return bad("14.15 automatic songs", "manual mode re-rendered a video still waiting for its song")
+    if did_auto != f"render {vid}":
+        return bad("14.15 automatic songs", f"lyria mode tick did {did_auto!r}")
+    return ok("14.15 automatic songs", "waits for the MP3 in manual mode, renders it with Lyria in lyria mode")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -476,7 +511,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors]
+             test_full_loop, test_poll_errors, test_auto_song]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 

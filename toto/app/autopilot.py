@@ -276,13 +276,19 @@ def tick(now: dt.datetime | None = None) -> str:
 
     under_cap = renders_today() < int(setting("max_per_day"))
 
-    # 2. finish what is already started (song arrived, or render was interrupted)
-    candidates = [v for v in db.list_videos(lang=lang) if v["stage"] in RENDER_READY + RENDER_MID]
+    # 2. finish what is already started (song arrived, or render was interrupted).
+    # With automatic songs (SONG_PROVIDER=lyria) a video still waiting for a manual
+    # song can be finished too: the render makes the song itself.
+    import config
+    song_auto = config.resolved_provider("song") == "lyria"
+    renderable = RENDER_READY + RENDER_MID + (("song_pending",) if song_auto else ())
+    candidates = [v for v in db.list_videos(lang=lang) if v["stage"] in renderable]
     for v in sorted(candidates, key=lambda x: x["id"]):
         if _blocked(v["id"], "render"):
             continue
         last = _last_job(v["id"], "render")
-        resuming = v["stage"] in RENDER_MID or (v["stage"] == "song_ready" and last is not None)
+        resuming = (v["stage"] in RENDER_MID or v["stage"] == "song_pending"
+                    or (v["stage"] == "song_ready" and last is not None))
         if not resuming and not under_cap:
             continue
         jobs.start("render", v["id"], "autopilot")
