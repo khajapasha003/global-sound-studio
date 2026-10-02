@@ -156,7 +156,7 @@ for svc in toto-api toto-web; do
   if systemctl is-active --quiet "$svc"; then echo "$svc: running"; else warn "$svc is NOT running — see: journalctl -u $svc -n 50"; fi
 done
 echo "website: HTTP $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/)"
-echo "backend: HTTP $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/health/status)"
+echo "backend: HTTP $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/health/live)"
 
 cat <<EOF
 
