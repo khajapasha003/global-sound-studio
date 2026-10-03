@@ -7,6 +7,8 @@ Every Google Gemini API call the pipeline makes, in one place:
   image(prompt, references, dest)    one 16:9 scene image, characters held
                                      consistent by passing reference images
   song(prompt, dest)                 a full song with vocals (Lyria)
+  json_reply(system, prompt, parts)  any JSON answer, optionally about audio/images
+  animate(image, prompt, secs, dest) an animated shot from a first frame (Veo)
 
 Uses the official `google-genai` SDK. Model ids come from config.py so a
 retired model is a one-line change in toto.env, not a code change.
@@ -19,7 +21,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from config import GEMINI_API_KEY, GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL, LYRIA_MODEL
+from config import (GEMINI_API_KEY, GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL, LYRIA_MODEL,
+                    VEO_MODEL, VEO_RESOLUTION)
 
 
 class GeminiError(RuntimeError):
@@ -153,3 +156,79 @@ def song(prompt: str, dest: Path) -> Path:
             dest.write_bytes(p.inline_data.data)
             return dest
     raise GeminiError("Lyria returned no audio. Use the manual Suno upload for this video.")
+
+
+def json_reply(system: str, prompt: str, parts: list | None = None, what: str = "Gemini") -> str:
+    """JSON text from the text model; `parts` can carry audio or images to look at."""
+    from google.genai import types
+    contents = list(parts or []) + [prompt]
+    resp = _call(lambda: client().models.generate_content(
+        model=GEMINI_TEXT_MODEL,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            max_output_tokens=16000,
+            temperature=0.4,
+        ),
+    ), what)
+    text = "".join(p.text for p in _parts(resp) if p.text and not p.thought)
+    if not text.strip():
+        raise GeminiError(f"{what}: no answer from Gemini")
+    return text
+
+
+def audio_part(path: Path):
+    from google.genai import types
+    mime = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}.get(
+        path.suffix.lower(), "audio/mpeg")
+    return types.Part.from_bytes(data=path.read_bytes(), mime_type=mime)
+
+
+class VeoFiltered(GeminiError):
+    """Veo refused this shot (safety filter). The caller can fall back to a still."""
+
+
+VEO_POLL_SECONDS = 10
+VEO_WAIT_SECONDS = 600          # one shot normally takes 1-3 minutes
+
+
+def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
+            negative: str = "") -> Path:
+    """
+    Animate one shot with Veo from its first frame (keeps the characters on-model).
+    Veo also makes sound; the assembler drops it and uses the song.
+    """
+    from google.genai import types
+    image = types.Image(image_bytes=first_frame.read_bytes(), mime_type=_mime(first_frame))
+    config = types.GenerateVideosConfig(
+        aspect_ratio="16:9", resolution=VEO_RESOLUTION, duration_seconds=int(seconds),
+        number_of_videos=1, negative_prompt=negative or None)
+    op = _call(lambda: client().models.generate_videos(
+        model=VEO_MODEL, prompt=prompt, image=image, config=config), "Veo shot")
+    waited = 0
+    while not op.done:
+        if waited >= VEO_WAIT_SECONDS:
+            raise GeminiError(f"Veo shot not ready after {VEO_WAIT_SECONDS // 60} minutes")
+        time.sleep(VEO_POLL_SECONDS)
+        waited += VEO_POLL_SECONDS
+        op = _call(lambda: client().operations.get(op), "Veo status")
+    if op.error:
+        msg = str(op.error.get("message") if isinstance(op.error, dict) else op.error)
+        if any(w in msg.lower() for w in ("safety", "filter", "blocked", "responsible ai", "rai")):
+            raise VeoFiltered(f"Veo refused the shot: {msg[:200]}")
+        raise GeminiError(f"Veo shot failed: {msg[:300]}")
+    res = op.response or op.result
+    videos = list(getattr(res, "generated_videos", None) or [])
+    if not videos:
+        reasons = "; ".join(getattr(res, "rai_media_filtered_reasons", None) or []) or "no video returned"
+        raise VeoFiltered(f"Veo returned no video: {reasons[:200]}")
+    video = videos[0].video
+    data = video.video_bytes or _call(lambda: client().files.download(file=video), "Veo download")
+    if not data:
+        raise GeminiError("Veo video could not be downloaded")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part.mp4")
+    tmp.write_bytes(data)
+    tmp.replace(dest)
+    return dest

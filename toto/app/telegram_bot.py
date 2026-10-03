@@ -89,6 +89,22 @@ def make_preview(final: Path) -> Path | None:
     return out if r.returncode == 0 and out.exists() else None
 
 
+def _veo_line(v: dict) -> str:
+    """For animated (Veo) videos: how many shots moved, how the timing was found, the cost."""
+    try:
+        from pipeline import runner
+        r = runner._load(runner.job_dir_for(v)).get("veo_report")
+    except Exception:
+        return ""
+    if not r:
+        return ""
+    line = f"\n🎞 Animated shots {r.get('animated', 0)}/{r.get('shots', 0)}"
+    if r.get("still"):
+        line += f" ({r['still']} still: Veo refused them)"
+    timing = "from the song audio" if r.get("timing") == "audio" else "ESTIMATED, check the sync"
+    return line + f"\n⏱ Lyric timing {timing}\n💰 About ${r.get('cost_usd', 0):.2f}"
+
+
 def send_review(video_id: int):
     """Called by the job runner when a render finishes."""
     from config import OUTPUT, LANGUAGES
@@ -98,6 +114,7 @@ def send_review(video_id: int):
     title = v["title"] or v["topic"]
     caption = (f"🎬 Ready for review #{video_id}\n{title}\n"
                f"{LANGUAGES[v['lang']]['name']} · {v['duration_sec']:.0f}s")
+    caption += _veo_line(v)
     thumb = OUTPUT / v["thumb_path"] if v.get("thumb_path") else None
     final = OUTPUT / v["video_path"] if v.get("video_path") else None
     if thumb and thumb.exists():

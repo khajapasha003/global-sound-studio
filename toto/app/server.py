@@ -387,6 +387,7 @@ def _providers() -> dict:
         "leonardo": bool(os.getenv("LEONARDO_API_KEY")),
         "kling": bool(os.getenv("KLING_ACCESS_KEY") and os.getenv("KLING_SECRET_KEY")),
         "kenburns": shutil.which("ffmpeg") is not None,
+        "veo": bool(config.GEMINI_API_KEY) and shutil.which("ffmpeg") is not None,
         "manual": True,
         "lyria": bool(config.GEMINI_API_KEY),
     }

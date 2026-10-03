@@ -400,6 +400,24 @@ else
   fix "run this script without --check and answer Y at the songs question"
 fi
 
+section "4b. Videos"
+VIDEO=$(env_get VIDEO_PROVIDER); VIDEO=${VIDEO:-kenburns}
+VEO_MODEL_ID=$(env_get VEO_MODEL); VEO_MODEL_ID=${VEO_MODEL_ID:-veo-3.1-lite-generate-preview}
+if [ "$VIDEO" = veo ]; then
+  ok "videos are animated: one Veo shot per lyric line"
+elif [ "$MODE" = setup ] && yes_no "Videos are still images with camera moves. Animate them with Veo (about \$6 a video)?"; then
+  env_set VIDEO_PROVIDER veo; VIDEO=veo; CHANGED=1; ok "videos are now animated with Veo"
+else
+  warn "videos are still images with camera moves (VIDEO_PROVIDER=$VIDEO)"
+  fix "run this script without --check and answer Y at the videos question"
+fi
+if [ "$VIDEO" = veo ] && [ -n "$GEMINI" ]; then
+  out=$(gemini "$GEMINI" "models/$VEO_MODEL_ID"); code=${out##*$'\n'}
+  if [ "$code" = 200 ]; then ok "Veo model '$VEO_MODEL_ID' is available to this key"
+  else bad "Veo model '$VEO_MODEL_ID' is not available to this key (HTTP $code): $(api_error <<<"${out%$'\n'*}")"
+       fix "turn on billing for the key's project (aistudio.google.com), or set VEO_MODEL in $ENV_FILE"; fi
+fi
+
 section "5. Backend"
 RESTARTED=0
 if [ "$MODE" = setup ] && { [ $CHANGED = 1 ] || [ $STOPPED_API = 1 ]; }; then

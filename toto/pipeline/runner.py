@@ -120,38 +120,58 @@ def render(video_id: int, progress: Progress) -> dict:
     db.update_video(video_id, duration_sec=float(analysis.get("duration", 0)))
     db.set_stage(video_id, "timed")
 
-    # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
-    from pipeline import images
-    progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
-    imgs = images.generate_all(p["scenes"], job / "images", on_scene=lambda done, total:
-                               progress(20 + 25 * done // total, f"Scene image {done}/{total}"))
-    db.set_stage(video_id, "images_done")
-
-    # ---------- 5. CLIPS (Kling, skips clips already on disk) ----------
-    if resolved_provider("video") == "kling":
-        from pipeline import video as video_step
-        progress(45, "Animating clips (Kling)")
+    if resolved_provider("video") == "veo":
+        # ---------- 4-5. ONE ANIMATED SHOT PER LYRIC LINE (Veo) ----------
+        from pipeline import shots as shot_step
+        slots, clips, frames, report = shot_step.build(
+            p, song, float(analysis["duration"]), job, progress, save=lambda: _save(job, p))
+        db.set_stage(video_id, "images_done")
+        db.set_stage(video_id, "clips_done")
+        planned = sum(int(n) for n in p["veo"]["lengths"].values())
+        from config import VEO_PRICE_PER_SEC, IMAGE_PRICE, SONG_PRICE
+        report["cost_usd"] = round(planned * VEO_PRICE_PER_SEC + len(p["veo"]["shots"]) * IMAGE_PRICE
+                                   + (SONG_PRICE if resolved_provider("song") == "lyria" else 0), 2)
+        p["veo_report"] = report
+        p["slots"] = slots
+        _save(job, p)
+        hero_image = frames[shot_step.SPIKE_ID]
+        sections = {ln["i"]: ln["section"] for ln in p["veo"]["lines"]}
+        hero_slots = [s for s in slots if "chorus" in sections.get(s.get("line"), "")]
     else:
-        from pipeline import kenburns as video_step
-        progress(45, "Animating clips (camera moves on the server)")
-    clips = video_step.animate_all(p["scenes"], imgs, job / "clips", on_clip=lambda done, total:
-                                   progress(45 + 30 * done // total, f"Clip {done}/{total}"))
-    db.set_stage(video_id, "clips_done")
+        # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
+        from pipeline import images
+        progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
+        imgs = images.generate_all(p["scenes"], job / "images", on_scene=lambda done, total:
+                                   progress(20 + 25 * done // total, f"Scene image {done}/{total}"))
+        db.set_stage(video_id, "images_done")
+
+        # ---------- 5. CLIPS (Kling, skips clips already on disk) ----------
+        if resolved_provider("video") == "kling":
+            from pipeline import video as video_step
+            progress(45, "Animating clips (Kling)")
+        else:
+            from pipeline import kenburns as video_step
+            progress(45, "Animating clips (camera moves on the server)")
+        clips = video_step.animate_all(p["scenes"], imgs, job / "clips", on_clip=lambda done, total:
+                                       progress(45 + 30 * done // total, f"Clip {done}/{total}"))
+        db.set_stage(video_id, "clips_done")
+        hero = next((s for s in p["scenes"] if s.get("role") == "chorus_hero"), None)
+        if hero is None:
+            raise RuntimeError("The plan has no chorus_hero scene - delete job.json and render again.")
+        hero_image = imgs[hero["id"]]
+        hero_slots = [s for s in slots if s["scene_id"] == hero["id"]]
 
     # ---------- 6-7. ASSEMBLE + THUMBNAIL + SHORTS ----------
     from pipeline import assemble, thumbnail
     progress(75, "Assembling final video")
     final = assemble.build(slots, clips, song, job / "final.mp4", job / "work")
 
-    hero = next((s for s in p["scenes"] if s.get("role") == "chorus_hero"), None)
-    if hero is None:
-        raise RuntimeError("The plan has no chorus_hero scene - delete job.json and render again.")
     progress(88, "Thumbnail")
-    thumb = thumbnail.build(imgs[hero["id"]], p["title"].split("|")[0].strip(),
+    thumb = thumbnail.build(hero_image, p["title"].split("|")[0].strip(),
                             f"{LANGUAGES[lang]['name']} Song", job / "thumbnail.jpg")
 
     progress(92, "Cutting shorts")
-    picks = [s for s in slots if s["scene_id"] == hero["id"]][:1] + slots[2:4]
+    picks = hero_slots[:1] + slots[2:4]
     shorts = []
     for i, s in enumerate(picks[:3], 1):
         shorts.append(assemble.make_short(final, max(0, s["start"] - 6), 30,

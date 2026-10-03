@@ -36,7 +36,8 @@ GEMINI_API_KEY    = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
 # Each step picks a provider. "auto" = the cheapest one whose key is present.
 #   LLM_PROVIDER    gemini | claude          lyrics + scene plan
 #   IMAGE_PROVIDER  gemini | leonardo        scene images
-#   VIDEO_PROVIDER  kenburns | kling         kenburns = free, runs on the server
+#   VIDEO_PROVIDER  veo | kenburns | kling   veo = animated shot per lyric line (Gemini key)
+#                                            kenburns = free camera moves on stills
 #   SONG_PROVIDER   manual | lyria           manual = upload your Suno song
 def _provider(env: str, default: str, choices: tuple) -> str:
     v = (os.getenv(env) or default).strip().lower()
@@ -44,7 +45,7 @@ def _provider(env: str, default: str, choices: tuple) -> str:
 
 LLM_PROVIDER   = _provider("LLM_PROVIDER", "auto", ("auto", "gemini", "claude"))
 IMAGE_PROVIDER = _provider("IMAGE_PROVIDER", "auto", ("auto", "gemini", "leonardo"))
-VIDEO_PROVIDER = _provider("VIDEO_PROVIDER", "kenburns", ("kenburns", "kling"))
+VIDEO_PROVIDER = _provider("VIDEO_PROVIDER", "kenburns", ("kenburns", "kling", "veo"))
 SONG_PROVIDER  = _provider("SONG_PROVIDER", "manual", ("manual", "lyria"))
 
 # Model ids live here (and can be overridden in toto.env) because Google
@@ -53,6 +54,15 @@ SONG_PROVIDER  = _provider("SONG_PROVIDER", "manual", ("manual", "lyria"))
 GEMINI_TEXT_MODEL  = os.getenv("GEMINI_TEXT_MODEL", "gemini-flash-latest")
 GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 LYRIA_MODEL        = os.getenv("LYRIA_MODEL", "lyria-3.5")
+
+# Veo (VIDEO_PROVIDER=veo): one animated shot per lyric line. Prices are per
+# second of generated video and only used for the cost estimate and the cap.
+VEO_MODEL          = os.getenv("VEO_MODEL", "veo-3.1-lite-generate-preview")
+VEO_RESOLUTION     = os.getenv("VEO_RESOLUTION", "720p")
+VEO_PRICE_PER_SEC  = float(os.getenv("VEO_PRICE_PER_SEC", "0.05"))
+VEO_MAX_SECONDS    = int(os.getenv("VEO_MAX_SECONDS", "120"))   # cost cap per video
+IMAGE_PRICE        = float(os.getenv("IMAGE_PRICE", "0.067"))
+SONG_PRICE         = float(os.getenv("SONG_PRICE", "0.08"))
 
 
 def resolved_provider(step: str) -> str:
