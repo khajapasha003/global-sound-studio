@@ -22,6 +22,7 @@ Continuous posting with Telegram as the only gateway.
   14.17 /status shows a failure's reason; /retry re-renders the same day past the daily cap
   14.18 a crashed (zombie) or frozen render is failed, stopped and reported with Retry
   14.19 Gemini calls time out and are retried instead of hanging forever
+  14.20 a render that stopped mid-way shows in /status and /retry resumes it
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -679,6 +680,43 @@ def test_gemini_timeouts(db, tg, ap):
     return ok("14.19 Gemini timeouts", f"{timeout // 1000}s per call, timeouts retried then reported")
 
 
+def test_retry_mid_stage(db, tg, ap):
+    """A render that died mid-way (stage stays 'clips_done') shows in /status and /retry resumes it."""
+    from app import jobs
+    for v in db.list_videos():
+        if v["stage"] not in ("scheduled", "published", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    saved = (jobs.start, ap.jobs.start)
+    started = []
+
+    def record(kind, video_id, created_by):
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="completed")
+        started.append((kind, video_id))
+        return jid
+    jobs.start = ap.jobs.start = record
+    try:
+        vid = ap.queue_topic("mid stage retry test", source="test")
+        db.set_stage(vid, "clips_done")
+        jid = db.create_job("render", vid, created_by="autopilot")
+        db.update_job(jid, status="failed", message="Stopped unexpectedly (server restart?)")
+        before = ap.tick()
+        status = ap.status_text()
+        n = len(SENT)
+        tg.handle_update(_msg("/retry"))
+        acked = any(f"#{vid} will be retried" in p.get("text", "") for m, p, f in SENT[n:])
+        after = ap.tick()
+    finally:
+        jobs.start, ap.jobs.start = saved
+    if before.startswith("render"):
+        return bad("14.20 retry a stopped render", f"re-ran without Retry: {before!r}")
+    if f"#{vid} stopped at 'clips_done'" not in status:
+        return bad("14.20 retry a stopped render", f"/status: {status!r}")
+    if not acked or after != f"render {vid}" or db.get_video(vid)["stage"] != "clips_done":
+        return bad("14.20 retry a stopped render", f"ack={acked} tick={after!r} stage={db.get_video(vid)['stage']}")
+    return ok("14.20 retry a stopped render", "shown in /status; /retry resumes from clips_done")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -687,7 +725,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts]
+             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts, test_retry_mid_stage]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 

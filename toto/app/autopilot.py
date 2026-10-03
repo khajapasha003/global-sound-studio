@@ -353,12 +353,28 @@ def status_text() -> str:
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",
     ]
-    failed = [v for v in db.list_videos(lang=lang) if v["stage"] == "failed"]
-    for v in sorted(failed, key=lambda x: x["id"])[-3:]:
-        lines.append(f"❌ #{v['id']} failed: {(v.get('error') or 'see the dashboard')[:300]}")
-    if failed:
+    stuck = stopped_videos(lang)
+    for v in stuck[-3:]:
+        where = "failed" if v["stage"] == "failed" else f"stopped at '{v['stage']}'"
+        lines.append(f"❌ #{v['id']} {where}: {v['why'][:300]}")
+    if stuck:
         lines.append("Fix the cause, then send /retry to try again.")
     return "\n".join(lines)
+
+
+def stopped_videos(lang: str | None = None) -> list[dict]:
+    """Videos that will not move until Retry: stage 'failed', or a render that
+    stopped mid-way (its last job failed or was cancelled) and is waiting."""
+    out = []
+    for v in db.list_videos(lang=lang):
+        if v["stage"] == "failed":
+            why = v.get("error") or (_last_job(v["id"], "render") or {}).get("message") or "see the dashboard"
+        elif v["stage"] in RENDER_READY + RENDER_MID + ("song_pending",) and _blocked(v["id"], "render"):
+            why = (_last_job(v["id"], "render") or {}).get("message") or "the render stopped"
+        else:
+            continue
+        out.append({**v, "why": why})
+    return sorted(out, key=lambda x: x["id"])
 
 
 async def run_forever():

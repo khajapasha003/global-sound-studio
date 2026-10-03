@@ -247,7 +247,7 @@ def _on_message(msg: dict):
             send(f"✅ Publish slots set: {autopilot.setting('slots')}")
         send("Next free slots (IST):\n" + "\n".join(_ist(s.isoformat()) for s in autopilot.free_slots(5)))
     elif cmd == "/retry":
-        failed = [v for v in db.list_videos() if v["stage"] == "failed"]
+        failed = autopilot.stopped_videos()
         if arg.strip().lstrip("#").isdigit():
             failed = [v for v in failed if v["id"] == int(arg.strip().lstrip("#"))]
         if not failed:
