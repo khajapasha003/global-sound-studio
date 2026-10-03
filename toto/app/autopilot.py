@@ -77,16 +77,20 @@ def settings() -> dict:
 # ── publish slots ───────────────────────────────────────────────────────────
 
 def parse_slots(text: str) -> list[tuple[int, int, int]]:
-    """'Mon 18:00, Fri 07:30' -> [(0, 18, 0), (4, 7, 30)] (weekday, hour, minute)."""
+    """'Mon 18:00, Fri 07:30' -> [(0, 18, 0), (4, 7, 30)] (weekday, hour, minute).
+    'Daily 18:00' (or 'Everyday 18:00') means that time on all seven days."""
     out = []
     for part in re.split(r"[,;\n]+", text):
         part = part.strip().lower()
         if not part:
             continue
-        m = re.fullmatch(r"([a-z]{3})[a-z]*\s+(\d{1,2}):(\d{2})", part)
-        if not m or m.group(1) not in DAYS or int(m.group(2)) > 23 or int(m.group(3)) > 59:
-            raise ValueError(f"Bad slot {part!r}; use e.g. 'Mon 18:00, Fri 18:00'")
-        out.append((DAYS.index(m.group(1)), int(m.group(2)), int(m.group(3))))
+        m = re.fullmatch(r"(daily|every\s*day|[a-z]{3})[a-z]*\s+(\d{1,2}):(\d{2})", part)
+        day = m.group(1) if m else ""
+        every = day == "daily" or day.startswith("every")
+        if not m or not (every or day in DAYS) or int(m.group(2)) > 23 or int(m.group(3)) > 59:
+            raise ValueError(f"Bad slot {part!r}; use e.g. 'Mon 18:00, Fri 18:00' or 'Daily 18:00'")
+        for wd in (range(7) if every else [DAYS.index(day)]):
+            out.append((wd, int(m.group(2)), int(m.group(3))))
     if not out:
         raise ValueError("At least one publish slot is needed")
     return sorted(set(out))

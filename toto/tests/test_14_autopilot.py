@@ -18,6 +18,7 @@ Continuous posting with Telegram as the only gateway.
   14.13 FULL loop: autopilot -> song by Telegram -> render -> Approve -> YouTube
   14.14 a refused Telegram poll (second reader, bad token, webhook) is reported and backed off
   14.15 SONG_PROVIDER=lyria finishes a video that was waiting for a manual song
+  14.16 /slots <times> from Telegram changes the publish slots ('daily 20:00')
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -503,6 +504,34 @@ def test_auto_song(db, tg, ap):
     return ok("14.15 automatic songs", "waits for the MP3 in manual mode, renders it with Lyria in lyria mode")
 
 
+def test_set_slots(db, tg, ap):
+    """/slots <times> from Telegram changes the publish slots; 'daily' means all seven days."""
+    saved = ap.setting("slots")
+    problems = []
+    try:
+        if len(ap.parse_slots("Daily 20:00")) != 7 or len(ap.parse_slots("everyday 07:30, Sat 20:00")) != 8:
+            problems.append("daily did not expand to all seven days")
+        n = len(SENT)
+        tg.handle_update(_msg("/slots daily 20:00"))
+        if ap.setting("slots") != "daily 20:00":
+            problems.append(f"slots not saved: {ap.setting('slots')!r}")
+        texts = [p.get("text", "") for m, p, f in SENT[n:]]
+        if not any("Publish slots set" in t for t in texts) or not any("20:00" in t for t in texts):
+            problems.append(f"reply: {texts}")
+        sat = dt.datetime(2026, 10, 3, 8, 0, tzinfo=IST)        # a Saturday morning
+        if ap.free_slots(1, sat)[0] != sat.replace(hour=20):
+            problems.append(f"next slot {ap.free_slots(1, sat)[0]} is not the same evening")
+        n = len(SENT)
+        tg.handle_update(_msg("/slots someday 25:00"))
+        if ap.setting("slots") != "daily 20:00" or not any("Bad slot" in p.get("text", "") for m, p, f in SENT[n:]):
+            problems.append("a bad value was saved or not explained")
+    finally:
+        ap.set_setting("slots", saved)
+    if problems:
+        return bad("14.16 /slots from Telegram", "; ".join(problems))
+    return ok("14.16 /slots from Telegram", "daily 20:00 saved, same-evening slot, bad value refused")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -511,7 +540,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors, test_auto_song]
+             test_full_loop, test_poll_errors, test_auto_song, test_set_slots]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 
