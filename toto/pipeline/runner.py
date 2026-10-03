@@ -123,7 +123,8 @@ def render(video_id: int, progress: Progress) -> dict:
     # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
     from pipeline import images
     progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
-    imgs = images.generate_all(p["scenes"], job / "images")
+    imgs = images.generate_all(p["scenes"], job / "images", on_scene=lambda done, total:
+                               progress(20 + 25 * done // total, f"Scene image {done}/{total}"))
     db.set_stage(video_id, "images_done")
 
     # ---------- 5. CLIPS (Kling, skips clips already on disk) ----------
@@ -133,7 +134,8 @@ def render(video_id: int, progress: Progress) -> dict:
     else:
         from pipeline import kenburns as video_step
         progress(45, "Animating clips (camera moves on the server)")
-    clips = video_step.animate_all(p["scenes"], imgs, job / "clips")
+    clips = video_step.animate_all(p["scenes"], imgs, job / "clips", on_clip=lambda done, total:
+                                   progress(45 + 30 * done // total, f"Clip {done}/{total}"))
     db.set_stage(video_id, "clips_done")
 
     # ---------- 6-7. ASSEMBLE + THUMBNAIL + SHORTS ----------

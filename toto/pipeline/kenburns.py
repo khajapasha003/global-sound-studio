@@ -66,8 +66,9 @@ def make_clip(image: Path, dest: Path, move: str, seconds: float = CLIP_SECONDS)
     return dest
 
 
-def animate_all(scenes: list, imgs: dict, out_dir: Path) -> dict:
-    """Same contract as video.animate_all: {scene_id: Path(clip.mp4)}, cached."""
+def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
+    """Same contract as video.animate_all: {scene_id: Path(clip.mp4)}, cached.
+    on_clip(done, total) is called after every clip, so the job shows progress."""
     out_dir.mkdir(parents=True, exist_ok=True)
     results = {}
     for i, scene in enumerate(scenes):
@@ -83,4 +84,6 @@ def animate_all(scenes: list, imgs: dict, out_dir: Path) -> dict:
             make_clip(Path(img), dest, move)
             print(f"   Scene {sid}: ✓ {move} -> {dest.name}")
         results[sid] = dest
+        if on_clip:
+            on_clip(len(results), len(scenes))
     return results

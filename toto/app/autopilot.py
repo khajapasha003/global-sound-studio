@@ -328,6 +328,16 @@ def daily_maintenance(now: dt.datetime | None = None):
         db.log(f"Daily YouTube sync failed: {e}", level="warn", stage="autopilot")
 
 
+def _job_line(job: dict | None) -> str:
+    if not job:
+        return "idle"
+    line = f"{job['type']} #{job['video_id']}"
+    if job.get("message"):
+        line += f" · {job['message']}"
+    mins = int(jobs._age_minutes(job.get("updated_at")))
+    return line + (f" (last update {mins} min ago)" if mins >= 2 else "")
+
+
 def status_text() -> str:
     s = settings()
     lang = s["lang"]
@@ -338,7 +348,7 @@ def status_text() -> str:
     slots = ", ".join(t.strftime("%a %d %b %H:%M") for t in free_slots(3))
     lines = [
         f"Autopilot: {'▶️ running' if s['enabled'] == '1' else '⏸ paused'}",
-        f"Job now: {busy['type'] + ' #' + str(busy['video_id']) if busy else 'idle'}",
+        f"Job now: {_job_line(busy)}",
         f"In flight: {in_flight(lang)}/{s['buffer']} · renders today {renders_today()}/{s['max_per_day']}",
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",

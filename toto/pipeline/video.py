@@ -99,7 +99,7 @@ def _download(url: str, dest: Path) -> Path:
 
 
 # ── Public interface ──────────────────────────────────────────────────────
-def animate_all(scenes: list, imgs: dict, out_dir: Path) -> dict:
+def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
     """
     Animate every scene image.
     imgs  : {scene_id: Path}  from images.generate_all()
@@ -132,6 +132,8 @@ def animate_all(scenes: list, imgs: dict, out_dir: Path) -> dict:
             raise
 
         results[sid] = dest
+        if on_clip:
+            on_clip(len(results), len(scenes))
         time.sleep(2)
 
     return results

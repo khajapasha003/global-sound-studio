@@ -14,10 +14,12 @@ moviepy assembly, not two.
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from config import OUTPUT, ROOT
@@ -31,6 +33,27 @@ class JobConflict(Exception):
     pass
 
 
+# A job that has not reported progress for this long is treated as stuck. Every
+# scene image, clip and step reports progress, so this only trips on a real hang.
+STALL_MINUTES = int(os.getenv("JOB_STALL_MINUTES", "90"))
+
+
+def _zombie(pid: int) -> bool:
+    """A finished child the API never waited for still answers kill(pid, 0)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            state = f.read().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return False
+    if state != "Z":
+        return False
+    try:
+        os.waitpid(pid, os.WNOHANG)           # reap it if it is ours
+    except ChildProcessError:
+        pass
+    return True
+
+
 def _alive(pid: int | None) -> bool:
     if not pid:
         return False
@@ -40,18 +63,75 @@ def _alive(pid: int | None) -> bool:
         return False
     except PermissionError:
         return True
-    return True
+    return not _zombie(pid)
+
+
+def _stop(pid: int | None):
+    """Stop a job's process group: TERM, then KILL if it is still there."""
+    if not _alive(pid):
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            try:
+                os.kill(pid, sig)
+            except (ProcessLookupError, PermissionError):
+                return
+        for _ in range(20):
+            if not _alive(pid):
+                return
+            time.sleep(0.25)
+
+
+def _fail(job: dict, message: str):
+    """Mark the job and its video failed and tell the operator (with a Retry button)."""
+    with db.connect() as c:                   # claim it once, even if two threads see it
+        claimed = c.execute("UPDATE jobs SET status='failed', message=?, updated_at=? "
+                            "WHERE id=? AND status IN ('pending', 'running')",
+                            (message[:500], db.now(), job["id"])).rowcount
+    if not claimed:
+        return
+    vid = job.get("video_id")
+    v = db.get_video(vid) if vid else None
+    if v is not None:
+        if job["type"] == "render" and v["stage"] not in ("awaiting_approval", "approved",
+                                                          "scheduled", "published", "rejected"):
+            db.set_stage(vid, "failed", error=message[:500])
+        elif job["type"] == "publish":
+            db.update_video(vid, error=message[:500])
+    db.log(f"{job['type']} job {job['id']} for video {vid}: {message}", level="error", stage="jobs")
+    try:
+        from app import telegram_bot
+        telegram_bot.notify_failed(vid, job["type"].capitalize(), message)
+    except Exception as e:                    # best effort
+        print(f"telegram message not sent: {e}")
+
+
+def _age_minutes(ts: str) -> float:
+    try:
+        then = dt.datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        return 0.0
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=dt.timezone.utc)
+    return (dt.datetime.now(dt.timezone.utc) - then).total_seconds() / 60
 
 
 def reap_stale():
-    """Jobs marked running whose process is gone (server rebooted mid-render)."""
+    """Jobs marked running whose process is gone (crash, reboot) or that stopped moving."""
     with db.connect() as c:
         rows = [dict(r) for r in c.execute(
-            "SELECT id, pid FROM jobs WHERE status IN ('pending', 'running')")]
+            "SELECT * FROM jobs WHERE status IN ('pending', 'running')")]
     for r in rows:
-        if not _alive(r["pid"]):
-            db.update_job(r["id"], status="failed",
-                          message="Stopped unexpectedly (server restart?). Press Render again to resume.")
+        if not _alive(r.get("pid")):
+            _fail(r, "The render process stopped unexpectedly (crash or server restart). "
+                     "Press Retry to continue from where it stopped.")
+        elif _age_minutes(r.get("updated_at")) > STALL_MINUTES:
+            _stop(r.get("pid"))
+            _fail(r, f"No progress for {STALL_MINUTES} minutes (stuck at: "
+                     f"{r.get('message') or 'unknown step'}). Stopped it. "
+                     "Press Retry to continue from where it stopped.")
 
 
 def busy() -> dict | None:

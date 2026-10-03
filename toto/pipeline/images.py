@@ -211,16 +211,17 @@ def _build_prompt(scene: dict) -> str:
 
 
 def generate_all(scenes: list, out_dir: Path,
-                 reference: Path | None = None) -> dict:
-    """Scene images from the configured provider (config.IMAGE_PROVIDER)."""
+                 reference: Path | None = None, on_scene=None) -> dict:
+    """Scene images from the configured provider (config.IMAGE_PROVIDER).
+    on_scene(done, total) is called after every scene, so the job shows progress."""
     from config import resolved_provider
     if resolved_provider("image") == "gemini":
-        return generate_all_gemini(scenes, out_dir, reference)
-    return generate_all_leonardo(scenes, out_dir, reference)
+        return generate_all_gemini(scenes, out_dir, reference, on_scene)
+    return generate_all_leonardo(scenes, out_dir, reference, on_scene)
 
 
 def generate_all_gemini(scenes: list, out_dir: Path,
-                        reference: Path | None = None) -> dict:
+                        reference: Path | None = None, on_scene=None) -> dict:
     """
     Gemini image model. Character consistency comes from sending reference
     images with every request: the master character sheet plus the first
@@ -250,11 +251,13 @@ def generate_all_gemini(scenes: list, out_dir: Path,
             print(f"   Scene {sid}: cached {dest.name}")
         results[sid] = dest
         anchor = anchor or dest
+        if on_scene:
+            on_scene(len(results), len(scenes))
     return results
 
 
 def generate_all_leonardo(scenes: list, out_dir: Path,
-                          reference: Path | None = None) -> dict:
+                          reference: Path | None = None, on_scene=None) -> dict:
     """
     Generate images for all scenes, holding the characters consistent.
 
@@ -329,6 +332,8 @@ def generate_all_leonardo(scenes: list, out_dir: Path,
             print(f"   Scene {sid} is now the character anchor for later scenes")
 
         results[sid] = dest
+        if on_scene:
+            on_scene(len(results), len(scenes))
         time.sleep(1)   # polite rate-limit buffer
 
     return results

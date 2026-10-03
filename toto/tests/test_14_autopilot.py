@@ -20,10 +20,13 @@ Continuous posting with Telegram as the only gateway.
   14.15 SONG_PROVIDER=lyria finishes a video that was waiting for a manual song
   14.16 /slots <times> from Telegram changes the publish slots ('daily 20:00')
   14.17 /status shows a failure's reason; /retry re-renders the same day past the daily cap
+  14.18 a crashed (zombie) or frozen render is failed, stopped and reported with Retry
+  14.19 Gemini calls time out and are retried instead of hanging forever
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
 import datetime as dt
+import json
 import shutil
 import subprocess
 import sys
@@ -575,6 +578,107 @@ def test_retry_past_cap(db, tg, ap):
     return ok("14.17 retry past the daily cap", "/status shows why; /retry re-renders the same day")
 
 
+def test_stuck_jobs(db, tg, ap):
+    """A dead (zombie) or frozen job is failed, its process stopped, and Telegram gets Retry."""
+    import os
+    import subprocess
+    import time as _time
+    from app import jobs
+    problems = []
+
+    def job_for(pid, minutes_ago=0):
+        vid = ap.queue_topic(f"stuck job test {pid}", source="test")
+        db.set_stage(vid, "timed")
+        jid = db.create_job("render", vid, created_by="autopilot")
+        db.update_job(jid, status="running", message="Scene image 3/11", pid=pid)
+        if minutes_ago:
+            old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes_ago)).isoformat()
+            with db.connect() as c:
+                c.execute("UPDATE jobs SET updated_at=? WHERE id=?", (old, jid))
+        return vid, jid
+
+    for v in db.list_videos():
+        if v["stage"] not in ("scheduled", "published", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    with db.connect() as c:
+        c.execute("UPDATE jobs SET status='completed' WHERE status IN ('pending', 'running')")
+
+    # 1. a child that crashed: it exits but nobody waits for it, so it stays a zombie
+    dead = subprocess.Popen(["true"])
+    for _ in range(200):
+        _time.sleep(0.05)
+        with open(f"/proc/{dead.pid}/stat") as f:
+            if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                break
+    vid1, jid1 = job_for(dead.pid)
+    n = len(SENT)
+    if jobs.busy() is not None:
+        problems.append("zombie job still counted as running")
+    if db.get_job(jid1)["status"] != "failed" or db.get_video(vid1)["stage"] != "failed":
+        problems.append("zombie job/video not marked failed")
+    if not any("failed for #%d" % vid1 in p.get("text", "") and "rt:" in json.dumps(p)
+               for m, p, f in SENT[n:]):
+        problems.append("no Telegram failure message with Retry for the dead job")
+
+    # 2. a live process that stopped reporting progress two hours ago
+    hung = subprocess.Popen(["sleep", "300"], start_new_session=True)
+    vid2, jid2 = job_for(hung.pid, minutes_ago=120)
+    if jobs.busy() is not None:
+        problems.append("frozen job still counted as running")
+    _time.sleep(0.3)
+    if hung.poll() is None:
+        problems.append("frozen process was not stopped")
+        hung.kill()
+    msg = db.get_job(jid2)["message"]
+    if "No progress" not in msg or "Scene image 3/11" not in msg:
+        problems.append(f"frozen job message: {msg!r}")
+    if db.get_video(vid2)["stage"] != "failed":
+        problems.append("frozen job's video not failed")
+
+    # 3. a healthy job (recent progress, process alive) is left alone
+    ok_proc = subprocess.Popen(["sleep", "300"], start_new_session=True)
+    vid3, jid3 = job_for(ok_proc.pid, minutes_ago=5)
+    if (jobs.busy() or {}).get("id") != jid3 or "last update 5 min ago" not in ap.status_text():
+        problems.append("a healthy job was touched or /status lacks its progress")
+    ok_proc.kill(); ok_proc.wait()
+    with db.connect() as c:
+        c.execute("UPDATE jobs SET status='completed' WHERE id=?", (jid3,))
+    for v in (vid1, vid2, vid3):
+        db.set_stage(v, "rejected")
+    if problems:
+        return bad("14.18 stuck jobs", "; ".join(problems))
+    return ok("14.18 stuck jobs", "crashed and frozen renders fail with a Retry message; healthy ones run on")
+
+
+def test_gemini_timeouts(db, tg, ap):
+    """Gemini calls have a timeout and a timeout is retried, then reported (never a silent hang)."""
+    import httpx
+    import config
+    from pipeline import gemini
+    saved = (gemini._CLIENT, gemini.GEMINI_API_KEY, gemini.time.sleep)
+    try:
+        gemini._CLIENT, gemini.GEMINI_API_KEY = None, "test-key"
+        timeout = gemini.client()._api_client._http_options.timeout
+        calls = []
+
+        def stalls():
+            calls.append(1)
+            raise httpx.ReadTimeout("read timed out")
+        gemini.time.sleep = lambda s: None
+        try:
+            gemini._call(stalls, "Gemini image")
+            err = ""
+        except gemini.GeminiError as e:
+            err = str(e)
+    finally:
+        gemini._CLIENT, gemini.GEMINI_API_KEY, gemini.time.sleep = saved
+    if not timeout or timeout > 600_000:
+        return bad("14.19 Gemini timeouts", f"client timeout is {timeout!r}")
+    if len(calls) != 4 or "no answer from Google" not in err:
+        return bad("14.19 Gemini timeouts", f"{len(calls)} tries, error {err!r}")
+    return ok("14.19 Gemini timeouts", f"{timeout // 1000}s per call, timeouts retried then reported")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -583,7 +687,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap]
+             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 

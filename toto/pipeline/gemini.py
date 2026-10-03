@@ -28,6 +28,11 @@ class GeminiError(RuntimeError):
 
 _CLIENT = None
 
+# The SDK waits forever by default; one stalled connection then froze a render
+# for hours with no error. Every call now gives up after this and is retried.
+TIMEOUT_MS = 180_000          # text plan and scene images
+SONG_TIMEOUT_MS = 600_000     # a full Lyria song takes longer
+
 
 def client():
     global _CLIENT
@@ -36,17 +41,27 @@ def client():
             raise GeminiError("GEMINI_API_KEY is not set in toto.env "
                               "(get one free at aistudio.google.com -> Get API key)")
         from google import genai
-        _CLIENT = genai.Client(api_key=GEMINI_API_KEY)
+        from google.genai import types
+        _CLIENT = genai.Client(api_key=GEMINI_API_KEY,
+                               http_options=types.HttpOptions(timeout=TIMEOUT_MS))
     return _CLIENT
 
 
 def _call(fn, what: str, attempts: int = 4):
-    """Retry rate limits and server errors with backoff; fail fast on the rest."""
+    """Retry rate limits, server errors and timeouts with backoff; fail fast on the rest."""
+    import httpx
     from google.genai import errors
     delay = 8
     for i in range(attempts):
         try:
             return fn()
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            if i == attempts - 1:
+                raise GeminiError(f"{what} failed: no answer from Google after {attempts} tries "
+                                  f"({type(e).__name__}). Check the server's internet, then Retry.") from e
+            print(f"   {what}: {type(e).__name__}, retrying in {delay}s...")
+            time.sleep(delay)
+            delay *= 2
         except errors.APIError as e:
             code = getattr(e, "code", None)
             retryable = code in (429, 500, 502, 503, 504)
@@ -127,8 +142,11 @@ def _save_as_jpeg(data: bytes, dest: Path):
 
 def song(prompt: str, dest: Path) -> Path:
     """Full song with vocals from Lyria. Saved as MP3."""
+    from google.genai import types
     resp = _call(lambda: client().models.generate_content(
-        model=LYRIA_MODEL, contents=prompt), "Lyria song", attempts=3)
+        model=LYRIA_MODEL, contents=prompt,
+        config=types.GenerateContentConfig(http_options=types.HttpOptions(timeout=SONG_TIMEOUT_MS)),
+    ), "Lyria song", attempts=3)
     for p in _parts(resp):
         if p.inline_data and (p.inline_data.mime_type or "").startswith("audio/"):
             dest.parent.mkdir(parents=True, exist_ok=True)
