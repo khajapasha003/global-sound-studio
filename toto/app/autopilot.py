@@ -291,7 +291,11 @@ def tick(now: dt.datetime | None = None) -> str:
         if _blocked(v["id"], "render"):
             continue
         last = _last_job(v["id"], "render")
-        resuming = (v["stage"] in RENDER_MID or v["stage"] == "song_pending"
+        # Retry pressed after this video's last render: the operator asked for it, so it
+        # runs even past the daily cap (the cap limits NEW videos, not retries).
+        retry_ok = db.get_config(f"autopilot_retry_ok_{v['id']}", "")
+        retried = last is not None and bool(retry_ok) and retry_ok >= last["updated_at"]
+        resuming = (v["stage"] in RENDER_MID or v["stage"] == "song_pending" or retried
                     or (v["stage"] == "song_ready" and last is not None))
         if not resuming and not under_cap:
             continue
@@ -339,6 +343,11 @@ def status_text() -> str:
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",
     ]
+    failed = [v for v in db.list_videos(lang=lang) if v["stage"] == "failed"]
+    for v in sorted(failed, key=lambda x: x["id"])[-3:]:
+        lines.append(f"❌ #{v['id']} failed: {(v.get('error') or 'see the dashboard')[:300]}")
+    if failed:
+        lines.append("Fix the cause, then send /retry to try again.")
     return "\n".join(lines)
 
 

@@ -6,7 +6,7 @@ Telegram is the operator's only control surface for daily production:
   * finished video  -> thumbnail + 480p preview + [Approve] [Redo visuals] [Reject]
   * song needed     -> lyrics + style; reply to that message with the MP3
   * uploaded/failed -> a short message (failures get a [Retry] button)
-  * commands        -> /status /pause /resume /topic <text> /slots [new times] /help
+  * commands        -> /status /retry /pause /resume /topic <text> /slots [new times] /help
 
 Only messages and button presses from TELEGRAM_CHAT_ID are acted on; anything
 from any other chat is ignored. Long polling runs inside the API process
@@ -220,6 +220,7 @@ def _on_button(cb: dict):
 
 HELP = ("Commands:\n/status - what is in production\n/slots - next publish slots\n"
         "/slots daily 20:00 - change the publish times (or: /slots Mon 18:00, Sat 20:00)\n"
+        "/retry - try the last failed video again\n"
         "/pause - stop making new videos\n/resume - start again\n"
         "/topic <idea> - queue a song idea\n/help - this list")
 
@@ -245,6 +246,16 @@ def _on_message(msg: dict):
             db.audit("telegram", "autopilot_changed", f"slots: {arg.strip()}")
             send(f"✅ Publish slots set: {autopilot.setting('slots')}")
         send("Next free slots (IST):\n" + "\n".join(_ist(s.isoformat()) for s in autopilot.free_slots(5)))
+    elif cmd == "/retry":
+        failed = [v for v in db.list_videos() if v["stage"] == "failed"]
+        if arg.strip().lstrip("#").isdigit():
+            failed = [v for v in failed if v["id"] == int(arg.strip().lstrip("#"))]
+        if not failed:
+            return send("Nothing has failed. /status shows what is in production.")
+        v = max(failed, key=lambda x: x["id"])
+        autopilot.allow_retry(v["id"])
+        db.audit("telegram", "video_retry", f"video {v['id']}")
+        send(f"🔁 #{v['id']} will be retried within a minute.")
     elif cmd == "/pause":
         autopilot.set_setting("enabled", "0")
         send("⏸ Autopilot paused. Videos already approved still upload.")

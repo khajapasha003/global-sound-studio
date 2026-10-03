@@ -19,6 +19,7 @@ Continuous posting with Telegram as the only gateway.
   14.14 a refused Telegram poll (second reader, bad token, webhook) is reported and backed off
   14.15 SONG_PROVIDER=lyria finishes a video that was waiting for a manual song
   14.16 /slots <times> from Telegram changes the publish slots ('daily 20:00')
+  14.17 /status shows a failure's reason; /retry re-renders the same day past the daily cap
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -532,6 +533,48 @@ def test_set_slots(db, tg, ap):
     return ok("14.16 /slots from Telegram", "daily 20:00 saved, same-evening slot, bad value refused")
 
 
+def test_retry_past_cap(db, tg, ap):
+    """Retry on a failed render runs today even when the daily cap is used up."""
+    from app import jobs
+    for v in db.list_videos():
+        if v["stage"] not in ("scheduled", "published", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    ap.set_setting("enabled", "1")
+    saved = (ap.setting("max_per_day"), jobs.start, ap.jobs.start)
+    started = []
+
+    def record(kind, video_id, created_by):
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="completed")
+        started.append((kind, video_id))
+        return jid
+    jobs.start = ap.jobs.start = record
+    try:
+        ap.set_setting("max_per_day", "1")
+        vid = ap.queue_topic("retry past cap test", source="test")
+        jid = db.create_job("render", vid, created_by="autopilot")      # today's one render...
+        db.update_job(jid, status="failed", message="Gemini image failed (429)")
+        db.set_stage(vid, "failed", error="Gemini image failed (429)")   # ...failed
+        blocked = ap.tick()
+        status = ap.status_text()
+        n = len(SENT)
+        tg.handle_update(_msg("/retry"))                                  # operator sends /retry
+        retried_msg = any(f"#{vid} will be retried" in p.get("text", "") for m, p, f in SENT[n:])
+        did = ap.tick()
+    finally:
+        ap.set_setting("max_per_day", saved[0])
+        jobs.start, ap.jobs.start = saved[1], saved[2]
+    if blocked.startswith("render") or ("render", vid) in started[:-1]:
+        return bad("14.17 retry past the daily cap", f"failed render re-ran without Retry: {blocked!r}")
+    if f"#{vid} failed: Gemini image failed (429)" not in status or "/retry" not in status:
+        return bad("14.17 retry past the daily cap", f"/status does not show the failure: {status!r}")
+    if not retried_msg:
+        return bad("14.17 retry past the daily cap", "/retry was not acknowledged")
+    if did != f"render {vid}":
+        return bad("14.17 retry past the daily cap", f"after /retry the tick did {did!r}")
+    return ok("14.17 retry past the daily cap", "/status shows why; /retry re-renders the same day")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -540,7 +583,7 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors, test_auto_song, test_set_slots]
+             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 
