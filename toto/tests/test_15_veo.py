@@ -63,12 +63,24 @@ def _clip_bytes(seconds=8) -> bytes:
 
 
 class FakeVeo:
-    """generate_videos / operations.get / files.download, like the real SDK."""
+    """generate_videos / operations.get / files.download, like the real SDK.
+    Like the real veo-3.1-lite, it refuses settings the model does not support
+    (negativePrompt, and anything listed in `unsupported`) with HTTP 400."""
 
     def __init__(self, refuse_words=()):
         self.calls, self.polls, self.refuse_words = [], 0, refuse_words
+        self.unsupported = {"negative_prompt": "negativePrompt"}
+        self.rejected = []
 
     def generate_videos(self, model, prompt=None, image=None, config=None, **_):
+        for field, api_name in self.unsupported.items():
+            if getattr(config, field, None) is not None:
+                self.rejected.append(api_name)
+                from google.genai import errors
+                raise errors.APIError(400, {"error": {
+                    "code": 400, "status": "INVALID_ARGUMENT",
+                    "message": f"`{api_name}` isn't supported by this model. Please remove it or "
+                               "refer to the Gemini API documentation for supported usage."}})
         self.calls.append(SimpleNamespace(model=model, prompt=prompt, image=image, config=config))
         return SimpleNamespace(done=False, name=f"op{len(self.calls)}", error=None,
                                response=None, result=None, _prompt=prompt, _secs=config.duration_seconds)
@@ -238,7 +250,7 @@ def test_veo_call():
     frame = _TMP / "frame.png"
     frame.write_bytes(t13._png())
     problems = []
-    out = gemini.animate(frame, "Toto dances", 6, _TMP / "veo_ok.mp4")
+    out = gemini.animate(frame, "Toto dances", 6, _TMP / "veo_ok.mp4", negative="face morphing")
     info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                       "-of", "json", str(out)], capture_output=True, text=True).stdout)
     if abs(float(info["format"]["duration"]) - 6) > 0.5:
@@ -248,6 +260,17 @@ def test_veo_call():
         problems.append("request lacks the first frame, 16:9 or the length")
     if not str(c.model).startswith("veo"):
         problems.append(f"model {c.model}")
+    if veo.rejected or c.config.negative_prompt is not None or "Avoid: face morphing" not in c.prompt:
+        problems.append("negativePrompt sent to Veo (Lite rejects it) instead of the prompt text")
+    # a setting the model stops supporting later is dropped, the shot still goes out
+    veo.unsupported["number_of_videos"] = "numberOfVideos"
+    try:
+        gemini.animate(frame, "Toto waves", 4, _TMP / "veo_drop.mp4")
+        if veo.rejected != ["numberOfVideos"] or veo.calls[-1].config.number_of_videos is not None:
+            problems.append(f"unsupported setting not dropped ({veo.rejected})")
+    except gemini.GeminiError as e:
+        problems.append(f"unsupported setting failed the shot: {e}")
+    del veo.unsupported["number_of_videos"]
     try:
         gemini.animate(frame, "REFUSE this", 4, _TMP / "veo_no.mp4")
         problems.append("a refused shot did not raise")
@@ -257,7 +280,8 @@ def test_veo_call():
         problems.append("a refused shot left a file")
     if problems:
         return bad("15.5 Veo call", "; ".join(problems))
-    return ok("15.5 Veo call", "first frame + 16:9 + length sent, polled, downloaded; refusal -> VeoFiltered")
+    return ok("15.5 Veo call", "first frame + 16:9 + length sent, no negativePrompt (Lite rejects it), "
+              "unsupported settings dropped, polled, downloaded; refusal -> VeoFiltered")
 
 
 def test_full_render_veo():

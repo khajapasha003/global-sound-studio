@@ -18,6 +18,7 @@ shows that message on the video card.
 """
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -128,7 +129,7 @@ def _call(fn, what: str, attempts: int = 4):
                 if code == 429:
                     hint = (" Free-tier daily limit reached; wait until tomorrow or enable "
                             "billing on the key in Google AI Studio.")
-                elif code in (400, 404) and "model" in str(e).lower():
+                elif code == 404 or (code == 400 and "not found" in str(e).lower()):
                     hint = " The model id may be retired; set a current one in toto.env."
                 err = GeminiError(f"{what} failed ({code}): {e}.{hint}")
                 err.code = code
@@ -255,6 +256,11 @@ class VeoFiltered(GeminiError):
 
 VEO_POLL_SECONDS = 10
 VEO_WAIT_SECONDS = 600          # one shot normally takes 1-3 minutes
+_UNSUPPORTED = re.compile(r"`(\w+)` isn't supported by this model")
+
+
+def _snake(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
 def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
@@ -265,11 +271,24 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
     """
     from google.genai import types
     image = types.Image(image_bytes=first_frame.read_bytes(), mime_type=_mime(first_frame))
-    config = types.GenerateVideosConfig(
-        aspect_ratio="16:9", resolution=VEO_RESOLUTION, duration_seconds=int(seconds),
-        number_of_videos=1, negative_prompt=negative or None)
-    op = _call(lambda: client().models.generate_videos(
-        model=VEO_MODEL, prompt=prompt, image=image, config=config), "Veo shot")
+    # Veo 3.1 Lite rejects `negativePrompt`, so what to avoid goes into the prompt text.
+    text = prompt + (f" Avoid: {negative}." if negative else "")
+    settings = {"aspect_ratio": "16:9", "resolution": VEO_RESOLUTION,
+                "duration_seconds": int(seconds), "number_of_videos": 1}
+    while True:
+        try:
+            op = _call(lambda: client().models.generate_videos(
+                model=VEO_MODEL, prompt=text, image=image,
+                config=types.GenerateVideosConfig(**settings)), "Veo shot")
+            break
+        except GeminiError as e:
+            # "`fooBar` isn't supported by this model": send the shot without that setting
+            m = _UNSUPPORTED.search(str(e))
+            key = _snake(m.group(1)) if m else ""
+            if e.code != 400 or key not in settings or key == "duration_seconds":
+                raise
+            print(f"   Veo: {m.group(1)} is not supported by {VEO_MODEL}; sending without it")
+            settings.pop(key)
     waited = 0
     while not op.done:
         if waited >= VEO_WAIT_SECONDS:
