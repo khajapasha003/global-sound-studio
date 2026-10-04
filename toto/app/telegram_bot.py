@@ -259,7 +259,7 @@ def _on_button(cb: dict):
 HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now\n"
         "/check - test every service with the real keys (3 min, about $0.27)\n"
         "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
-        "/credits 10 - the prepaid balance AI Studio shows (after buying credits)\n"
+        "/credits 10 or /credits ₹2000 - the prepaid balance AI Studio shows\n"
         "/voice - save the channel's voice (then send an old song)\n"
         "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
         "/slots - next publish slots\n"
@@ -331,14 +331,16 @@ def _on_message(msg: dict):
     elif cmd == "/credits":
         from app import spend
         if not arg.strip():
-            return send("Send the prepaid balance AI Studio shows, e.g. /credits 10\n" + spend.report_text())
+            return send("Send the prepaid balance AI Studio shows, e.g. /credits 10 or /credits ₹2000\n"
+                        + spend.report_text())
         try:
-            spend.set_credits(float(arg.strip().lstrip("$")))
+            usd = spend.parse_amount(arg)
+            spend.set_credits(usd)
         except ValueError as e:
-            return send(f"{e}. Example: /credits 10")
+            return send(f"{e}. Example: /credits 10  or  /credits ₹2000")
         db.audit("telegram", "credits_set", arg.strip())
-        send(f"✅ Prepaid credits set to ${float(arg.strip().lstrip('$')):g}. I count every call down from it "
-             "and stop before a video would run out. Now /check, then /retry or /make.")
+        send(f"✅ Prepaid credits set to ${usd:g} ({spend.inr(usd)}). I count every call down from it "
+             "and stop before a video would run out.")
     elif cmd == "/voice":
         mid = send("🎤 Send ONE old Toto & Mimi song (MP3, or the video, under 20 MB) as a reply to "
                    "this message. New songs will be made in that voice and checked against it.")

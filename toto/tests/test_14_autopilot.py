@@ -558,8 +558,9 @@ def test_retry_past_cap(db, tg, ap):
         ap.set_setting("max_per_day", "1")
         vid = ap.queue_topic("retry past cap test", source="test")
         jid = db.create_job("render", vid, created_by="autopilot")      # today's one render...
-        db.update_job(jid, status="failed", message="Gemini image failed (429)")
-        db.set_stage(vid, "failed", error="Gemini image failed (429)")   # ...failed
+        # ...failed for a real fault (a Google limit or credits would continue by itself, 16.14)
+        db.update_job(jid, status="failed", message="Quality check failed: song too short")
+        db.set_stage(vid, "failed", error="Quality check failed: song too short")
         blocked = ap.tick()
         status = ap.status_text()
         n = len(SENT)
@@ -571,7 +572,7 @@ def test_retry_past_cap(db, tg, ap):
         jobs.start, ap.jobs.start = saved[1], saved[2]
     if blocked.startswith("render") or ("render", vid) in started[:-1]:
         return bad("14.17 retry past the daily cap", f"failed render re-ran without Retry: {blocked!r}")
-    if f"#{vid} failed: Gemini image failed (429)" not in status or "/retry" not in status:
+    if f"#{vid} failed: Quality check failed: song too short" not in status or "/retry" not in status:
         return bad("14.17 retry past the daily cap", f"/status does not show the failure: {status!r}")
     if not retried_msg:
         return bad("14.17 retry past the daily cap", "/retry was not acknowledged")

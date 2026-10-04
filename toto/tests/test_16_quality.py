@@ -27,6 +27,9 @@ Quality gates and the spend guard.
         /check still runs at $0 and clears the stop once a top-up works
   16.13 Google's daily limit (429 per day): named with its limit, not retried
         uselessly, the render waits and resumes by itself after midnight Pacific
+  16.14 hands-free: Google's real 429 (no quota name) becomes a daily wait after
+        2 minutes; stops for limits, credits or a restart continue by themselves
+        (3 a day), real faults do not; /credits ₹2000
 
 Offline, spends nothing.
 """
@@ -832,12 +835,122 @@ def test_daily_limit():
             if r["overall"] != "WAIT" or "⏳ Veo animation" not in text or "Nothing to fix" not in text \
                     or autopilot.quota_wait() is None:
                 problems.append(f"/check at the daily limit: {r['overall']} {text[-400:]!r}")
+            calls["n"] = 0                       # a second /check does not spend a Veo request
+            lines = []
+            r = preflight.run(say=lines.append)
+            if calls["n"] or r["overall"] != "WAIT" or "not tried" not in " ".join(lines):
+                problems.append(f"/check during the wait called Veo {calls['n']}x: {lines[-3:]}")
         finally:
             upload._youtube_client = saved_yt
     if problems:
         return bad("16.13 Google daily limit", "; ".join(problems))
     return ok("16.13 Google daily limit", "named with its limit, no useless retries, render waits and "
               "resumes after midnight Pacific, /check shows ⏳")
+
+
+# ── 16.14 ───────────────────────────────────────────────────────────────────
+
+def test_hands_free():
+    """The real 429 (only a Help link, no quota name), automatic continues, rupee credits."""
+    import datetime as dt
+    db = _db("handsfree")
+    tg = _telegram()
+    from google.genai import errors
+    from app import autopilot, jobs, run_job, spend
+    from pipeline import gemini, runner
+    problems = []
+    ALERTS.clear()
+
+    # exactly what Google sent at 00:03: 429 with a Help link and nothing else
+    real_429 = errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message":
+        "You exceeded your current quota, please check your plan and billing details. For more "
+        "information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits.",
+        "details": [{"@type": "type.googleapis.com/google.rpc.Help", "links": [{
+            "description": "Learn more about Gemini API quotas",
+            "url": "https://ai.google.dev/gemini-api/docs/rate-limits"}]}]}})
+    models, _ = _install()
+    calls = {"n": 0}
+
+    def always(*a, **k):
+        calls["n"] += 1
+        raise real_429
+    models.generate_videos = always
+    frame = _TMP / "hf_frame.jpg"
+    from PIL import Image
+    Image.new("RGB", (64, 36), "white").save(frame)
+    slept, nap = [], gemini.time.sleep
+    gemini.time.sleep = slept.append
+    try:
+        gemini.animate(frame, "Toto waves", 4, _TMP / "hf.mp4")
+        problems.append("the real 429 did not raise")
+    except gemini.DailyLimit as e:
+        if calls["n"] != 4 or slept != [20, 45, 60] or "not a per-minute limit" not in str(e) \
+                or e.resume_at is None or "{'error'" in str(e):
+            problems.append(f"real 429: {calls['n']} calls, waits {slept}, {e}")
+    except Exception as e:
+        problems.append(f"real 429 raised {type(e).__name__}: {e}")
+    finally:
+        gemini.time.sleep = nap
+
+    # the daily message says how many Veo shots Google allowed (from the ledger)
+    db.create_song("hf", "hands free", "", ["te"])
+    vid = db.list_videos()[0]["id"]
+    for _ in range(3):
+        spend.record("veo", 8, 0.4, vid)
+    saved = (runner.render, jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy)
+
+    def render_daily(video_id, progress):
+        raise gemini._daily("Veo shot", "Google still refused after 125 s of waiting", None)
+    runner.render = render_daily
+    started = []
+    jobs.start = autopilot.jobs.start = lambda kind, v, by: started.append(v) or 0
+    jobs.busy = autopilot.jobs.busy = lambda: None
+    try:
+        n = len(SENT)
+        run_job.main(db.create_job("render", vid))
+        if "Google allowed 3 Veo shots since its last reset" not in " ".join(_texts(n)):
+            problems.append(f"daily message without the shot count: {_texts(n)}")
+        db.set_config("quota_wait", "")
+
+        # stops that are not faults continue by themselves, once per failure, a few times a day
+        autopilot.set_setting("enabled", "1")
+        now = dt.datetime.now(autopilot.IST)
+
+        def fail(error):
+            jid = db.create_job("render", vid, created_by="autopilot")
+            db.update_job(jid, status="failed", message=error)
+            db.set_stage(vid, "failed", error=error)
+        fail("GeminiError: Veo shot failed (402): RESOURCE_EXHAUSTED: Your prepayment credits are depleted.")
+        db.set_config("credits_depleted_at", db.now())
+        if autopilot.tick(now) == f"render {vid}":
+            problems.append("retried a 402 while the credits are still used up")
+        db.set_config("credits_depleted_at", "")
+        ALERTS.clear()
+        if autopilot.tick(now) != f"render {vid}" or not any("by itself" in a for a in ALERTS):
+            problems.append(f"402 after a top-up not continued: {ALERTS}")
+        db.set_stage(vid, "failed", error=db.get_video(vid)["error"])     # same failure again
+        if autopilot.tick(now) == f"render {vid}":
+            problems.append("the same failure was retried twice")
+        for i in range(3):
+            fail("The render process stopped unexpectedly (crash or server restart).")
+            r = autopilot.tick(now)
+            if (r == f"render {vid}") != (i < 2):          # 1 retry above + 2 here = 3 a day
+                problems.append(f"restart #{i + 1}: {r}")
+        fail("RuntimeError: Quality check failed: song too short")
+        tomorrow = now + dt.timedelta(days=1)
+        if autopilot.tick(tomorrow) == f"render {vid}":
+            problems.append("a real fault was retried by itself")
+    finally:
+        runner.render, jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved
+
+    n = len(SENT)
+    tg.handle_update(_msg("/credits ₹2000"))
+    if abs((spend.credits_left() or 0) - 2000 / 96) > 0.6 or "₹" not in " ".join(_texts(n)):
+        problems.append(f"/credits ₹2000 → {spend.credits_left()} {_texts(n)}")
+    if problems:
+        return bad("16.14 hands-free recovery", "; ".join(problems))
+    return ok("16.14 hands-free recovery", "real 429 → daily wait after 2 min, Veo count in the message, "
+              "limits/credits/restarts continue by themselves (3 a day), faults do not, /credits ₹")
 
 
 def run():
@@ -847,7 +960,7 @@ def run():
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
-                               test_full_render, test_live_check, test_credits, test_daily_limit)]
+                               test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free)]
 
 
 if __name__ == "__main__":

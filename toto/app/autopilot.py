@@ -222,6 +222,44 @@ def quota_wait() -> dict | None:
         return None
 
 
+# Stops that are not a fault of the video: Google's limits, the prepaid credits
+# running out, a server restart. These are retried by themselves (at most a few
+# times a day each); finished steps are files on disk, so nothing is paid twice.
+TRANSIENT = ("(429)", "(402)", "DailyLimit", "prepayment credits", "stopped unexpectedly")
+AUTO_RETRIES_PER_DAY = 3
+
+
+def auto_retry(now_ist: dt.datetime) -> list[int]:
+    from app import notify
+    credits_ok = not db.get_config("credits_depleted_at", "")
+    day, out = now_ist.date().isoformat(), []
+    for v in db.list_videos(stage="failed"):
+        why = v.get("error") or ""
+        if not any(t in why for t in TRANSIENT):
+            continue
+        if ("(402)" in why or "prepayment credits" in why) and not credits_ok:
+            continue
+        last = _last_job(v["id"], "render")
+        if last is None or last["status"] != "failed":
+            continue
+        try:
+            mark = json.loads(db.get_config(f"auto_retry_{v['id']}", "") or "{}")
+        except ValueError:
+            mark = {}
+        if mark.get("job") == last["id"]:
+            continue                             # already retried after this failure
+        n = mark.get("n", 0) if mark.get("day") == day else 0
+        if n >= AUTO_RETRIES_PER_DAY:
+            continue
+        db.set_config(f"auto_retry_{v['id']}", json.dumps({"job": last["id"], "day": day, "n": n + 1}))
+        allow_retry(v["id"])
+        out.append(v["id"])
+    if out:
+        notify.telegram(f"🔁 Continuing #{', #'.join(map(str, out))} by itself (it stopped for a Google "
+                        "limit, credits or a server restart, not a fault). Finished parts are reused.")
+    return out
+
+
 def allow_retry(video_id: int):
     """Clear the 'do not retry' guard; a failed render goes back to the queue."""
     db.set_config(f"autopilot_retry_ok_{video_id}", db.now())
@@ -309,6 +347,7 @@ def tick(now: dt.datetime | None = None) -> str:
         db.set_config("quota_wait", "")
         for vid in wait["videos"]:
             allow_retry(vid)
+    auto_retry(now_ist)
     under_cap = renders_today() < int(setting("max_per_day"))
     from app import spend
     can_spend, _ = spend.can_continue()

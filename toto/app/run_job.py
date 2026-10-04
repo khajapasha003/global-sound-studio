@@ -60,11 +60,15 @@ def main(job_id: int) -> int:
             # not a fault: Google's per-day limit. Resume by itself after the reset;
             # shots already made are files on disk, so nothing is paid twice.
             from app import autopilot
+            import datetime as dt
+            from app import spend
             until = getattr(e, "resume_at", None) or gemini.next_reset()
             autopilot.wait_for_quota(video_id, until)
+            made = spend.count("veo", (until - dt.timedelta(days=1)).isoformat()) if "Veo" in msg else None
             _tell(lambda: telegram_bot.send(
                 f"⏳ #{video_id} paused for today.\n{msg[:400]}\n"
-                f"I continue #{video_id} automatically at {gemini.ist_text(until)}. "
+                + (f"Google allowed {made} Veo shots since its last reset.\n" if made is not None else "")
+                + f"I continue #{video_id} automatically at {gemini.ist_text(until)}. "
                 "Shots already made are kept (no extra cost). Nothing to do."))
             return 1
         _tell(lambda: telegram_bot.notify_failed(video_id, job["type"].capitalize(), msg))

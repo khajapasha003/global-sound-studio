@@ -16,6 +16,7 @@ is made, so the guard reacts at once; Google's own Spend page can lag ~10 minute
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 import config
 from app import db, notify
@@ -76,6 +77,23 @@ def by_kind(month: str | None = None) -> dict:
         rows = c.execute("SELECT kind, SUM(units) u, SUM(usd) t FROM spend WHERE month=? GROUP BY kind",
                          (month or month_key(),)).fetchall()
     return {r["kind"]: (float(r["u"]), round(float(r["t"]), 2)) for r in rows}
+
+
+def count(kind: str, since_iso: str) -> int:
+    """How many paid calls of one kind were recorded since a time (e.g. Veo shots today)."""
+    with db.connect() as c:
+        return int(c.execute("SELECT COUNT(*) n FROM spend WHERE kind=? AND ts >= ?",
+                             (kind, since_iso)).fetchone()["n"])
+
+
+def parse_amount(text: str) -> float:
+    """'10', '$10', '₹2000', '2000 rs', '2,000 INR' → dollars."""
+    raw = text.strip().lower().replace(",", "")
+    rupees = bool(re.search(r"₹|(?<![a-z])rs\b|inr|rupee", raw))
+    nums = re.findall(r"\d+(?:\.\d+)?", raw)
+    if len(nums) != 1:
+        raise ValueError(f"'{text.strip()}' is not an amount")
+    return round(float(nums[0]) / config.USD_TO_INR, 2) if rupees else float(nums[0])
 
 
 def typical_video() -> float:

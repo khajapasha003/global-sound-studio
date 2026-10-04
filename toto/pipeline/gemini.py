@@ -166,11 +166,28 @@ def _text_cost(resp, what: str):
         _spend("text", 1, usd, what)
 
 
+# Waits after a 429 that names no limit. Per-minute limits clear within a minute,
+# so a 429 that is still there after ~2 minutes of waiting is a per-day limit (or
+# the project's spend cap), and waiting longer only burns time.
+LIMIT_WAITS = (20, 45, 60)
+MINUTE_WINDOW = 60
+
+
+def _daily(what: str, why: str, e) -> DailyLimit:
+    reset = next_reset()
+    err = DailyLimit(f"{what} failed (429): {why}. It resets at midnight Pacific time = "
+                     f"{ist_text(reset)}. Work already made is kept. Your limits: "
+                     "aistudio.google.com/rate-limit")
+    err.resume_at = reset
+    return err
+
+
 def _call(fn, what: str, attempts: int = 4):
     """Retry rate limits, server errors and timeouts with backoff; fail fast on the rest."""
     import httpx
     from google.genai import errors
     delay = 8
+    limited = 0.0                               # seconds waited on 429s so far
     for i in range(attempts):
         try:
             return fn()
@@ -185,14 +202,14 @@ def _call(fn, what: str, attempts: int = 4):
             code = getattr(e, "code", None)
             qid, limit, wait = _quota(e) if code == 429 else ("", "", None)
             if code == 429 and _per_day(qid):
-                reset = next_reset()
-                err = DailyLimit(f"{what} failed (429): Google's DAILY limit for this model is used up "
-                                 f"({qid}{f', {limit} a day' if limit else ''}). It resets at midnight "
-                                 f"Pacific time = {ist_text(reset)}. Work already made is kept.")
-                err.resume_at = reset
-                raise err from e
+                raise _daily(what, f"Google's DAILY limit for this model is used up "
+                                   f"({qid}{f', {limit} a day' if limit else ''})", e) from e
             retryable = code in (429, 500, 502, 503, 504)
             if not retryable or i == attempts - 1:
+                if code == 429 and limited >= MINUTE_WINDOW:
+                    raise _daily(what, f"Google still refused after {limited:.0f} s of waiting, so it is "
+                                       "not a per-minute limit: the DAILY limit for this model is used up "
+                                       "(or the project's spend cap in AI Studio → Spend)", e) from e
                 hint = ""
                 if code == 402:
                     hint = (" Gemini prepaid credits are used up: AI Studio → Billing → Buy credits "
@@ -207,7 +224,11 @@ def _call(fn, what: str, attempts: int = 4):
                 err = GeminiError(f"{what} failed ({code}): {text}.{hint}")
                 err.code = code
                 raise err from e
-            pause = min(max(wait, 1), 120) if wait else delay
+            if code == 429:
+                pause = min(max(wait, 1), 120) if wait else LIMIT_WAITS[min(i, len(LIMIT_WAITS) - 1)]
+                limited += pause
+            else:
+                pause = delay
             print(f"   {what}: HTTP {code}{f' ({qid})' if qid else ''}, retrying in {pause:g}s...")
             time.sleep(pause)
             delay *= 2

@@ -21,6 +21,7 @@ use fakes of Google's APIs; only this proves the real ones accept our requests.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import subprocess
 import sys
@@ -112,6 +113,13 @@ def run(song: bool = False, say=print) -> dict:
         return status, f"on-model {score:g}/10" + (f" — {'; '.join(probs)}" if probs else "")
 
     def veo():
+        from app import autopilot
+        wait = autopilot.quota_wait()
+        if wait:
+            until = dt.datetime.fromisoformat(wait["until"])
+            if until > dt.datetime.now(dt.timezone.utc):
+                return "WAIT", (f"not tried: Google's daily limit is used up until {gemini.ist_text(until)} "
+                                "(a try now would only fail). Renders continue by themselves then.")
         if not frame.exists():
             return "FAIL", "no frame to animate (image step failed)"
         clip = WORK / "veo.mp4"

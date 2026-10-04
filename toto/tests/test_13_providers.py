@@ -188,10 +188,11 @@ def test_rate_limit_message():
     except gemini.GeminiError as e:
         tries = len(models.calls)
         models.fail_first = 0
-        # a 429 without quota details is a short rate limit (a per-day one is test 16.13)
-        if "rate limit" not in str(e) or "aistudio.google.com/rate-limit" not in str(e) or tries != 4:
+        # still refused after ~2 minutes of waiting: a per-day limit (details in test 16.14)
+        if not isinstance(e, gemini.DailyLimit) or "aistudio.google.com/rate-limit" not in str(e) \
+                or tries != 4:
             return bad("13.5 rate-limit handling", f"{tries} tries, message: {e}")
-        return ok("13.5 rate-limit handling", "4 attempts with backoff, then a clear message")
+        return ok("13.5 rate-limit handling", "4 attempts with waits, then a clear daily-limit message")
 
 
 def test_lyria_song():
