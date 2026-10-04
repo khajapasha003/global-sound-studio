@@ -25,6 +25,8 @@ Quality gates and the spend guard.
   16.12 prepaid credits: /credits balance counted down, low alert once, no video
         starts without enough, Google's 402 stops everything with one clear alert,
         /check still runs at $0 and clears the stop once a top-up works
+  16.13 Google's daily limit (429 per day): named with its limit, not retried
+        uselessly, the render waits and resumes by itself after midnight Pacific
 
 Offline, spends nothing.
 """
@@ -710,6 +712,134 @@ def test_credits():
     return ok("16.12 prepaid credits", "counted down, low alert once, 402 stops all once, /check clears it")
 
 
+# ── 16.13 ───────────────────────────────────────────────────────────────────
+
+def _quota_429(per: str, delay: str = ""):
+    """A 429 shaped like Google's: QuotaFailure (which limit) + RetryInfo (how long)."""
+    from google.genai import errors
+    details = [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{
+        "quotaMetric": f"generativelanguage.googleapis.com/predict_long_running_requests_per_model_per_{per}",
+        "quotaId": f"PredictLongRunningRequestsPer{per.capitalize()}PerProjectPerModel",
+        "quotaDimensions": {"location": "global", "model": "veo-3.1-lite"}, "quotaValue": "10"}]}]
+    if delay:
+        details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay})
+    return errors.APIError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": details,
+                                           "message": "You exceeded your current quota, please check your "
+                                                      "plan and billing details."}})
+
+
+def test_daily_limit():
+    """Google's per-day limit: named clearly, no useless retries, the render waits and resumes itself."""
+    import datetime as dt
+    import time
+    db = _db("daily")
+    tg = _telegram()
+    from app import autopilot, jobs, preflight, run_job
+    from pipeline import gemini, runner, upload
+    problems = []
+    utc = dt.timezone.utc
+    r1 = gemini.next_reset(dt.datetime(2026, 10, 4, 12, 57, tzinfo=utc))     # 18:27 IST, PDT
+    r2 = gemini.next_reset(dt.datetime(2026, 12, 1, 10, 0, tzinfo=utc))      # PST
+    if r1 != dt.datetime(2026, 10, 5, 7, 0, tzinfo=utc) or gemini.ist_text(r1) != "Mon 05 Oct 12:30 PM IST" \
+            or r2 != dt.datetime(2026, 12, 2, 8, 0, tzinfo=utc):
+        problems.append(f"reset time {r1} / {gemini.ist_text(r1)} / {r2}")
+
+    models, veo = _install()
+    real = models.generate_videos
+    calls = {"n": 0}
+
+    def daily(*a, **k):
+        calls["n"] += 1
+        raise _quota_429("day", "41s")
+    models.generate_videos = daily
+    frame = _TMP / "dl_frame.jpg"
+    from PIL import Image
+    Image.new("RGB", (64, 36), "white").save(frame)
+    t0 = time.time()
+    try:
+        gemini.animate(frame, "Toto waves", 4, _TMP / "dl.mp4")
+        problems.append("daily 429 did not raise")
+    except gemini.DailyLimit as e:
+        if calls["n"] != 1 or time.time() - t0 > 2 or "DAILY limit" not in str(e) or \
+                "10 a day" not in str(e) or e.resume_at is None or "{'error'" in str(e):
+            problems.append(f"daily 429: {calls['n']} calls, {time.time() - t0:.1f}s, {e}")
+
+    def per_minute(*a, **k):                  # busy once, then fine: waits Google's 1 s, not 8
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _quota_429("minute", "1s")
+        return real(*a, **k)
+    calls["n"] = 0
+    models.generate_videos = per_minute
+    slept, nap = [], gemini.time.sleep          # the test harness makes sleep a no-op
+    gemini.time.sleep = slept.append
+    try:
+        gemini.animate(frame, "Toto waves", 4, _TMP / "pm.mp4")
+        if calls["n"] != 2 or not slept or slept[0] != 1.0:
+            problems.append(f"per-minute 429: {calls['n']} calls, waits {slept[:3]}")
+    except Exception as e:
+        problems.append(f"per-minute 429 not retried: {e}")
+    finally:
+        gemini.time.sleep = nap
+
+    # a render that hits the daily limit waits, says so, and resumes by itself after the reset
+    sid = db.create_song("daily", "daily test", "", ["te"])
+    vid = db.list_videos()[0]["id"]
+    until = dt.datetime.now(utc) + dt.timedelta(hours=10)
+
+    def render_daily(video_id, progress):
+        e = gemini.DailyLimit("Veo shot failed (429): Google's DAILY limit for this model is used up "
+                              "(PredictLongRunningRequestsPerDayPerProjectPerModel, 10 a day).")
+        e.resume_at = until
+        raise e
+    saved = (runner.render, jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy)
+    started = []
+    runner.render = render_daily
+    jobs.start = autopilot.jobs.start = lambda kind, v, by: started.append((kind, v)) or 0
+    jobs.busy = autopilot.jobs.busy = lambda: None
+    try:
+        n = len(SENT)
+        run_job.main(db.create_job("render", vid))
+        texts = " ".join(_texts(n))
+        if f"⏳ #{vid} paused" not in texts or "automatically at" not in texts or "failed for" in texts:
+            problems.append(f"daily-limit message: {texts[:300]!r}")
+        autopilot.set_setting("enabled", "1")
+        before = autopilot.tick(until - dt.timedelta(minutes=5))
+        status = autopilot.status_text()
+        after = autopilot.tick(until + dt.timedelta(minutes=1))
+        if before != "waiting for Google's daily limit" or after != f"render {vid}" or \
+                started != [("render", vid)] or autopilot.quota_wait() is not None:
+            problems.append(f"resume: before={before!r} after={after!r} started={started}")
+        if "⏳ Google's daily limit used up" not in status or f"#{vid} continues by itself" not in status \
+                or "/retry" in status:
+            problems.append(f"/status while waiting: {status[-300:]!r}")
+    finally:
+        runner.render, jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved
+
+    # /check: a daily limit is a wait, not a fault, and holds new renders until the reset
+    if shutil.which("ffmpeg"):
+        yt = SimpleNamespace(channels=lambda: SimpleNamespace(list=lambda **k: SimpleNamespace(
+            execute=lambda: {"items": [{"snippet": {"title": "Toto & Mimi"}}]})))
+        saved_yt = upload._youtube_client
+        upload._youtube_client = lambda lang=None: yt
+        preflight.WORK = _TMP / "preflight_daily"
+        try:
+            models, _ = _install()
+            models.generate_videos = daily
+            lines = []
+            r = preflight.run(say=lines.append)
+            text = " ".join(lines)
+            if r["overall"] != "WAIT" or "⏳ Veo animation" not in text or "Nothing to fix" not in text \
+                    or autopilot.quota_wait() is None:
+                problems.append(f"/check at the daily limit: {r['overall']} {text[-400:]!r}")
+        finally:
+            upload._youtube_client = saved_yt
+    if problems:
+        return bad("16.13 Google daily limit", "; ".join(problems))
+    return ok("16.13 Google daily limit", "named with its limit, no useless retries, render waits and "
+              "resumes after midnight Pacific, /check shows ⏳")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -717,7 +847,7 @@ def run():
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
-                               test_full_render, test_live_check, test_credits)]
+                               test_full_render, test_live_check, test_credits, test_daily_limit)]
 
 
 if __name__ == "__main__":

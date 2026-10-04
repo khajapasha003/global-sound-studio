@@ -238,6 +238,7 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
 - **Fail అయితే:** Telegram లో **🔁 Retry** button వస్తుంది. మీరు నొక్కే వరకు మళ్ళీ try చేయదు.
 - **Quality gates (automatic):** song ని Gemini విని Telugu clarity, channel voice score ఇస్తుంది (బాగోలేకపోతే 3 సార్లు వరకు కొత్త song; అయినా బాగోలేకపోతే pictures కి pay చేయకుండా ఆగుతుంది). ప్రతి first frame ని character sheet తో compare చేసి, తేడా ఉంటే ఒకసారి మళ్ళీ గీస్తుంది. చివరి video కి length, sound, loudness (-14 LUFS), black/frozen frames, lyric sync check; FAIL అయితే review కి రాదు.
 - **Prepaid credits (Gemini "Prepay"):** balance $0 అయితే Google ప్రతి call ని `402 ... prepayment credits are depleted` తో ఆపేస్తుంది. Bot ఒకసారి 🛑 alert పంపి కొత్త videos ఆపుతుంది. Top-up: aistudio.google.com → **Billing** → **Buy credits** (minimum $5; auto-reload OFF ఉంచితే అంతకంటే ఎక్కువ Google తీసుకోదు) → Telegram లో `/credits <balance>` → `/check` (✅ అయితే) → `/retry`.
+- **Google daily limit (429, ⏳):** ప్రతి model కి రోజుకు ఇన్ని requests అని Google limit ఉంటుంది (మీ limits: aistudio.google.com/rate-limit). అది అయిపోతే bot "⏳ #N paused for today" అని చెప్పి, midnight Pacific time (IST మధ్యాహ్నం 12:30, నవంబర్–మార్చి లో 1:30) తర్వాత ఆ video ని తనే continue చేస్తుంది. అప్పటికే తయారైన shots మళ్ళీ pay చేయదు. మీరు ఏమీ చేయనక్కర్లేదు.
 - **AI Studio spend cap:** aistudio.google.com → **Spend** → **Monthly spend cap** → **Edit spend cap** లో కూడా limit పెట్టండి (Google ~10 నిమిషాల ఆలస్యంతో ఆపుతుంది).
 
 ### మీ రోజువారీ పని

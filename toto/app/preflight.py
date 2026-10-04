@@ -58,12 +58,16 @@ def run(song: bool = False, say=print) -> dict:
         t0 = time.time()
         try:
             status, detail = fn()
+        except gemini.DailyLimit as e:          # not a fault: Google's per-day limit
+            status, detail = "WAIT", str(e)[:400]
+            from app import autopilot           # no new render today: it would stop at this step
+            autopilot.wait_for_quota(None, e.resume_at or gemini.next_reset())
         except Exception as e:
             status, detail = "FAIL", f"{type(e).__name__}: {e}"[:400]
             traceback.print_exc()
         results.append({"name": name, "status": status, "detail": detail,
                         "secs": round(time.time() - t0, 1)})
-        say(f"{ {'PASS': '✅', 'WARN': '⚠️', 'FAIL': '❌'}[status]} {name}: {detail}")
+        say(f"{ {'PASS': '✅', 'WARN': '⚠️', 'WAIT': '⏳', 'FAIL': '❌'}[status]} {name}: {detail}")
         return status
 
     before = spend.month_total()
@@ -171,10 +175,12 @@ def run(song: bool = False, say=print) -> dict:
         say("💳 Google accepts paid calls again (credits topped up). New videos can start. "
             "Send /credits <balance AI Studio shows> so I warn you before they run out.")
     statuses = {r["status"] for r in results}
-    overall = "FAIL" if "FAIL" in statuses else "WARN" if "WARN" in statuses else "PASS"
+    overall = next((s for s in ("FAIL", "WAIT", "WARN") if s in statuses), "PASS")
     cost = spend.month_total() - before
     verdict = {"PASS": "✅ Everything works with the real keys. Videos can be made.",
                "WARN": "⚠️ Works, with the warnings above.",
+               "WAIT": "⏳ Keys and billing work; Google's daily limit is used up for today (⏳ line). "
+                       "Nothing to fix: renders wait and continue by themselves after the reset.",
                "FAIL": "❌ Not ready: fix the ❌ lines above (send this report to Claude)."}[overall]
     say(f"{verdict}\n💰 This check cost about ${cost:.2f}.")
     db.set_config("preflight_last", json.dumps({"overall": overall, "results": results,
@@ -211,7 +217,7 @@ def main() -> int:
         db.set_config(RUNNING_KEY, "")
         if tele:
             notify.telegram("\n".join(lines)[:4000])
-    return 0 if result["overall"] != "FAIL" else 1
+    return 0 if result["overall"] != "FAIL" else 1  # WAIT is not a fault
 
 
 if __name__ == "__main__":

@@ -46,6 +46,8 @@ def main(job_id: int) -> int:
         if "(402)" in msg or "prepayment credits" in msg.lower():
             from app import spend
             spend.mark_depleted(f"{job['type']} of #{video_id}")
+        from pipeline import gemini
+        daily = isinstance(e, gemini.DailyLimit) or "DAILY limit for this model" in msg
         v = db.get_video(video_id)
         if v is not None and job["type"] == "render":
             db.set_stage(video_id, "failed", error=msg[:500])
@@ -54,6 +56,17 @@ def main(job_id: int) -> int:
             db.update_video(video_id, error=msg[:500])
         db.log(f"{job['type']} job {job_id} for video {video_id} failed: {msg}", level="error",
                stage="jobs")
+        if daily and job["type"] == "render" and v is not None:
+            # not a fault: Google's per-day limit. Resume by itself after the reset;
+            # shots already made are files on disk, so nothing is paid twice.
+            from app import autopilot
+            until = getattr(e, "resume_at", None) or gemini.next_reset()
+            autopilot.wait_for_quota(video_id, until)
+            _tell(lambda: telegram_bot.send(
+                f"⏳ #{video_id} paused for today.\n{msg[:400]}\n"
+                f"I continue #{video_id} automatically at {gemini.ist_text(until)}. "
+                "Shots already made are kept (no extra cost). Nothing to do."))
+            return 1
         _tell(lambda: telegram_bot.notify_failed(video_id, job["type"].capitalize(), msg))
         return 1
 

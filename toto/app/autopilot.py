@@ -205,6 +205,23 @@ def redo_visuals(video_id: int):
     allow_retry(video_id)
 
 
+def wait_for_quota(video_id: int | None, until: dt.datetime):
+    """Google's per-day limit is used up: no render starts before `until`, then this
+    video is retried by itself (its finished shots are reused, nothing paid twice)."""
+    w = quota_wait() or {"videos": []}
+    w["until"] = max(until.astimezone(dt.timezone.utc).isoformat(), w.get("until", ""))
+    w["videos"] = sorted(set(w["videos"]) | ({int(video_id)} if video_id else set()))
+    db.set_config("quota_wait", json.dumps(w))
+
+
+def quota_wait() -> dict | None:
+    try:
+        w = json.loads(db.get_config("quota_wait", "") or "null")
+        return w if isinstance(w, dict) and w.get("until") else None
+    except ValueError:
+        return None
+
+
 def allow_retry(video_id: int):
     """Clear the 'do not retry' guard; a failed render goes back to the queue."""
     db.set_config(f"autopilot_retry_ok_{video_id}", db.now())
@@ -285,6 +302,13 @@ def tick(now: dt.datetime | None = None) -> str:
 
     if setting("enabled") != "1":
         return "paused"
+    wait = quota_wait()
+    if wait:
+        if now_ist < dt.datetime.fromisoformat(wait["until"]):
+            return "waiting for Google's daily limit"
+        db.set_config("quota_wait", "")
+        for vid in wait["videos"]:
+            allow_retry(vid)
     under_cap = renders_today() < int(setting("max_per_day"))
     from app import spend
     can_spend, _ = spend.can_continue()
@@ -391,7 +415,13 @@ def status_text() -> str:
         lines.append(f"Spend this month: ${spent:.2f} of ${cap:.0f} ({spend.inr(spent)}) · /cost")
     except Exception:
         pass
-    stuck = stopped_videos(lang)
+    wait = quota_wait()
+    if wait:
+        from pipeline.gemini import ist_text
+        at = ist_text(dt.datetime.fromisoformat(wait["until"]))
+        lines.append(f"⏳ Google's daily limit used up; renders wait until {at}"
+                     + (f" (#{', #'.join(map(str, wait['videos']))} continues by itself)" if wait["videos"] else ""))
+    stuck = [v for v in stopped_videos(lang) if not wait or v["id"] not in wait["videos"]]
     for v in stuck[-3:]:
         where = "failed" if v["stage"] == "failed" else f"stopped at '{v['stage']}'"
         lines.append(f"❌ #{v['id']} {where}: {v['why'][:300]}")

@@ -18,6 +18,7 @@ shows that message on the video card.
 """
 from __future__ import annotations
 
+import datetime as dt
 import re
 import time
 from pathlib import Path
@@ -29,6 +30,65 @@ from config import (GEMINI_API_KEY, GEMINI_FREE_API_KEY, GEMINI_TEXT_MODEL, GEMI
 
 class GeminiError(RuntimeError):
     code = None                 # HTTP status from Google, when there was one
+
+
+class DailyLimit(GeminiError):
+    """Google's per-day request limit for a model is used up (429). It resets at
+    midnight Pacific time; retrying before that only fails again."""
+    code = 429
+    resume_at = None            # aware UTC datetime of the reset
+
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def next_reset(now: dt.datetime | None = None) -> dt.datetime:
+    """When per-day limits reset: midnight Pacific time (Gemini API rate-limit docs)."""
+    now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        pt = ZoneInfo("America/Los_Angeles")
+        day = now.astimezone(pt).date() + dt.timedelta(days=1)
+        return dt.datetime.combine(day, dt.time(0), tzinfo=pt).astimezone(dt.timezone.utc)
+    except Exception:                           # no tz database: assume PST (the later one)
+        reset = now.replace(hour=8, minute=0, second=0, microsecond=0)
+        return reset if reset > now else reset + dt.timedelta(days=1)
+
+
+def ist_text(when: dt.datetime) -> str:
+    return when.astimezone(IST).strftime("%a %d %b %I:%M %p IST")
+
+
+def _quota(e) -> tuple[str, str, float | None]:
+    """(which quota, its limit, seconds Google asks to wait) from a 429's details."""
+    qid, value, delay = "", "", None
+    body = e.details if isinstance(getattr(e, "details", None), dict) else {}
+    body = body.get("error", body) if isinstance(body.get("error", body), dict) else {}
+    for d in body.get("details") or []:
+        if not isinstance(d, dict):
+            continue
+        kind = str(d.get("@type", ""))
+        if kind.endswith("QuotaFailure"):
+            for v in d.get("violations") or []:
+                if isinstance(v, dict):
+                    qid = qid or " ".join(str(v.get(k) or "") for k in ("quotaId", "quotaMetric")).strip()
+                    value = value or str(v.get("quotaValue") or "")
+        elif kind.endswith("RetryInfo"):
+            m = re.match(r"([\d.]+)s", str(d.get("retryDelay", "")))
+            if m:
+                delay = float(m.group(1))
+    return qid, value, delay
+
+
+def _per_day(qid: str) -> bool:
+    flat = qid.lower().replace("_", "")
+    return "perday" in flat or "daily" in flat
+
+
+def _short(e) -> str:
+    """Google's own sentence, without the raw JSON (which hid our hint when cut)."""
+    msg, status = getattr(e, "message", None), getattr(e, "status", None)
+    return f"{status}: {msg}".strip()[:300] if msg else str(e)[:300]
 
 
 _CLIENT = None
@@ -123,6 +183,14 @@ def _call(fn, what: str, attempts: int = 4):
             delay *= 2
         except errors.APIError as e:
             code = getattr(e, "code", None)
+            qid, limit, wait = _quota(e) if code == 429 else ("", "", None)
+            if code == 429 and _per_day(qid):
+                reset = next_reset()
+                err = DailyLimit(f"{what} failed (429): Google's DAILY limit for this model is used up "
+                                 f"({qid}{f', {limit} a day' if limit else ''}). It resets at midnight "
+                                 f"Pacific time = {ist_text(reset)}. Work already made is kept.")
+                err.resume_at = reset
+                raise err from e
             retryable = code in (429, 500, 502, 503, 504)
             if not retryable or i == attempts - 1:
                 hint = ""
@@ -130,15 +198,18 @@ def _call(fn, what: str, attempts: int = 4):
                     hint = (" Gemini prepaid credits are used up: AI Studio → Billing → Buy credits "
                             "(minimum $5), then /credits <balance> in Telegram and Retry.")
                 elif code == 429:
-                    hint = (" Free-tier daily limit reached; wait until tomorrow or enable "
-                            "billing on the key in Google AI Studio.")
+                    hint = (f" Google's rate limit{f' ({qid}, limit {limit})' if qid else ''}. "
+                            "It usually clears within minutes; then Retry. Your limits: "
+                            "aistudio.google.com/rate-limit")
                 elif code == 404 or (code == 400 and "not found" in str(e).lower()):
                     hint = " The model id may be retired; set a current one in toto.env."
-                err = GeminiError(f"{what} failed ({code}): {e}.{hint}")
+                text = _short(e) if code in (402, 429) else str(e)
+                err = GeminiError(f"{what} failed ({code}): {text}.{hint}")
                 err.code = code
                 raise err from e
-            print(f"   {what}: HTTP {code}, retrying in {delay}s...")
-            time.sleep(delay)
+            pause = min(max(wait, 1), 120) if wait else delay
+            print(f"   {what}: HTTP {code}{f' ({qid})' if qid else ''}, retrying in {pause:g}s...")
+            time.sleep(pause)
             delay *= 2
 
 
