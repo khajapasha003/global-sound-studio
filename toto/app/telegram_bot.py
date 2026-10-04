@@ -6,7 +6,7 @@ Telegram is the operator's only control surface for daily production:
   * finished video  -> thumbnail + 480p preview + [Approve] [Redo visuals] [Reject]
   * song needed     -> lyrics + style; reply to that message with the MP3
   * uploaded/failed -> a short message (failures get a [Retry] button)
-  * commands        -> /status /make /cost /budget /voice /songs /retry /pause /resume
+  * commands        -> /status /make /check /cost /budget /voice /songs /retry /pause /resume
                       /topic <text> /slots [new times] /help
 
 Only messages and button presses from TELEGRAM_CHAT_ID are acted on; anything
@@ -257,6 +257,7 @@ def _on_button(cb: dict):
 
 
 HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now\n"
+        "/check - test every service with the real keys (3 min, about $0.27)\n"
         "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
         "/voice - save the channel's voice (then send an old song)\n"
         "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
@@ -303,6 +304,14 @@ def _on_message(msg: dict):
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
         send(f"🔁 #{v['id']} will be retried within a minute.")
+    elif cmd == "/check":
+        from app import preflight
+        song = "song" in arg.lower()
+        if preflight.start_background(song=song):
+            send("🔎 Checking every service with the real keys (about 3 minutes, about "
+                 f"${0.35 if song else 0.27:.2f}). The report comes here.")
+        else:
+            send("A live check is already running; its report comes here in a few minutes.")
     elif cmd == "/make":
         vid, note = autopilot.make_now(arg.strip() or None)
         send(note)

@@ -20,6 +20,8 @@ Quality gates and the spend guard.
   16.9  /make starts a video past the daily cap; busy and budget still refuse
   16.10 FULL render (Lyria + Veo): review carries the QC report and the cost,
         and the ledger matches what was called
+  16.11 /check live check: every service once, Veo refusal of the child character
+        diagnosed with a Toto-only shot, runs in the background, respects the budget
 
 Offline, spends nothing.
 """
@@ -77,6 +79,10 @@ def _install(refuse_words=()):
                 {"singers": "a girl and a boy, about 6, unison and call-and-response",
                  "vocal_prompt": "TEST-VOICE: bright child voices, belted chorus",
                  "arrangement": "dhol, marimba, claps", "tempo_bpm": 106, "mood": "happy"})))
+        if 'Reply with {"ok": true' in text:
+            return t13._resp(t13._part(text='{"ok": true, "word": "Toto"}'))
+        if "How many seconds long is this sound" in text:
+            return t13._resp(t13._part(text='{"seconds": 5}'))
         if "official character sheet" in text:
             score = State.frame_scores.pop(0) if State.frame_scores else 9
             return t13._resp(t13._part(text=json.dumps(
@@ -537,6 +543,65 @@ def test_full_render():
               f"song retried, {q['overall']} report in review, ledger ${spend.video_total(vid):.2f} matches")
 
 
+# ── 16.11 ───────────────────────────────────────────────────────────────────
+
+def test_live_check():
+    """/check: every real service once; a Veo refusal of the Mimi shot is diagnosed."""
+    if not shutil.which("ffmpeg"):
+        return skip("16.11 live check", "ffmpeg not installed")
+    _db("preflight")
+    tg = _telegram()
+    from app import preflight, spend
+    from pipeline import upload
+    yt = SimpleNamespace(channels=lambda: SimpleNamespace(list=lambda **k: SimpleNamespace(
+        execute=lambda: {"items": [{"snippet": {"title": "Toto & Mimi"}}]})))
+    saved = upload._youtube_client
+    upload._youtube_client = lambda lang=None: yt
+    preflight.WORK = _TMP / "preflight"
+    problems = []
+    try:
+        _, veo = _install()
+        lines = []
+        r = preflight.run(say=lines.append)
+        if r["overall"] != "PASS" or len(r["results"]) != 6:
+            problems.append(f"all-good run: {r['overall']} {[(x['name'], x['status'], x['detail']) for x in r['results']]}")
+        if abs(r["cost_usd"] - 0.27) > 0.02 or "Toto & Mimi" not in " ".join(lines):
+            problems.append(f"cost {r['cost_usd']} / report {lines[-3:]}")
+        _, veo = _install(refuse_words=("Mimi",))
+        lines = []
+        r = preflight.run(say=lines.append)
+        v = next(x for x in r["results"] if x["name"] == "Veo animation")
+        if v["status"] != "WARN" or "Toto-only shot WAS animated" not in v["detail"]:
+            problems.append(f"Mimi refusal not diagnosed: {v}")
+        _, veo = _install(refuse_words=("Toto",))
+        r = preflight.run(say=lambda *_: None)
+        if r["overall"] != "FAIL":
+            problems.append("a refusal of every shot did not FAIL the check")
+        # /check from Telegram runs in the background and refuses a second one meanwhile
+        started = []
+        orig_popen = preflight.subprocess.Popen
+        preflight.subprocess.Popen = lambda *a, **k: started.append(a[0])
+        try:
+            n = len(SENT)
+            tg.handle_update(_msg("/check"))
+            tg.handle_update(_msg("/check"))
+        finally:
+            preflight.subprocess.Popen = orig_popen
+        texts = " ".join(_texts(n))
+        if len(started) != 1 or "about 3 minutes" not in texts or "already running" not in texts:
+            problems.append(f"/check: {started} {texts[:200]!r}")
+        spend.set_budget(1)
+        spend.record("veo", 20, 1.0)
+        r = preflight.run(say=lambda *_: None)
+        if r["overall"] != "FAIL" or r["results"][0]["name"] != "budget":
+            problems.append("live check ran past the budget")
+    finally:
+        upload._youtube_client = saved
+    if problems:
+        return bad("16.11 live check", "; ".join(problems))
+    return ok("16.11 live check", "6 real-service checks, ~$0.27; Mimi refusal diagnosed; /check in background")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -544,7 +609,7 @@ def run():
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
-                               test_full_render)]
+                               test_full_render, test_live_check)]
 
 
 if __name__ == "__main__":

@@ -257,6 +257,8 @@ class VeoFiltered(GeminiError):
 VEO_POLL_SECONDS = 10
 VEO_WAIT_SECONDS = 600          # one shot normally takes 1-3 minutes
 _UNSUPPORTED = re.compile(r"`(\w+)` isn't supported by this model")
+# API parameter name -> google-genai GenerateVideosConfig field, where they differ
+_API_NAMES = {"sampleCount": "number_of_videos", "numberOfVideos": "number_of_videos"}
 
 
 def _snake(name: str) -> str:
@@ -272,9 +274,11 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
     from google.genai import types
     image = types.Image(image_bytes=first_frame.read_bytes(), mime_type=_mime(first_frame))
     # Veo 3.1 Lite rejects `negativePrompt`, so what to avoid goes into the prompt text.
+    # Only settings the Veo docs list for Lite are sent (aspectRatio, resolution,
+    # durationSeconds); the number of videos is left at its default of 1.
     text = prompt + (f" Avoid: {negative}." if negative else "")
     settings = {"aspect_ratio": "16:9", "resolution": VEO_RESOLUTION,
-                "duration_seconds": int(seconds), "number_of_videos": 1}
+                "duration_seconds": int(seconds)}
     while True:
         try:
             op = _call(lambda: client().models.generate_videos(
@@ -284,7 +288,7 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
         except GeminiError as e:
             # "`fooBar` isn't supported by this model": send the shot without that setting
             m = _UNSUPPORTED.search(str(e))
-            key = _snake(m.group(1)) if m else ""
+            key = _API_NAMES.get(m.group(1), _snake(m.group(1))) if m else ""
             if e.code != 400 or key not in settings or key == "duration_seconds":
                 raise
             print(f"   Veo: {m.group(1)} is not supported by {VEO_MODEL}; sending without it")

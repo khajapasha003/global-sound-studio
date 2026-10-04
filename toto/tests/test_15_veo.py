@@ -262,15 +262,19 @@ def test_veo_call():
         problems.append(f"model {c.model}")
     if veo.rejected or c.config.negative_prompt is not None or "Avoid: face morphing" not in c.prompt:
         problems.append("negativePrompt sent to Veo (Lite rejects it) instead of the prompt text")
+    if c.config.number_of_videos is not None:
+        problems.append("sampleCount sent (not a documented Lite setting)")
     # a setting the model stops supporting later is dropped, the shot still goes out
-    veo.unsupported["number_of_videos"] = "numberOfVideos"
+    veo.unsupported["aspect_ratio"] = "aspectRatio"
     try:
         gemini.animate(frame, "Toto waves", 4, _TMP / "veo_drop.mp4")
-        if veo.rejected != ["numberOfVideos"] or veo.calls[-1].config.number_of_videos is not None:
+        if veo.rejected != ["aspectRatio"] or veo.calls[-1].config.aspect_ratio is not None:
             problems.append(f"unsupported setting not dropped ({veo.rejected})")
     except gemini.GeminiError as e:
         problems.append(f"unsupported setting failed the shot: {e}")
-    del veo.unsupported["number_of_videos"]
+    del veo.unsupported["aspect_ratio"]
+    if gemini._API_NAMES.get("sampleCount") != "number_of_videos":
+        problems.append("sampleCount is not mapped to number_of_videos")
     try:
         gemini.animate(frame, "REFUSE this", 4, _TMP / "veo_no.mp4")
         problems.append("a refused shot did not raise")
