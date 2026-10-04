@@ -88,8 +88,70 @@ def typical_video() -> float:
     return round(sum(float(r["t"]) for r in rows) / len(rows), 2)
 
 
+# ── prepaid credits (Gemini API "Prepay": Google stops every call at $0) ─────
+
+TOP_UP = "AI Studio → Billing → Buy credits (minimum $5), then send /credits <new balance>"
+
+
+def set_credits(usd: float):
+    """The prepaid balance AI Studio shows now; spending is counted down from it."""
+    if not 0 <= usd <= 5000:
+        raise ValueError("Credits must be between 0 and 5000 dollars")
+    with db.connect() as c:                    # count spend AFTER this row (timestamps are per second)
+        last = c.execute("SELECT COALESCE(MAX(id), 0) m FROM spend").fetchone()["m"]
+    db.set_config("prepaid_usd", f"{usd:g}")
+    db.set_config("prepaid_after_id", str(last))
+    db.set_config("prepaid_at", db.now())
+    db.set_config("credits_depleted_at", "")
+
+
+def credits_left() -> float | None:
+    """Estimated prepaid balance, or None if it was never entered (/credits)."""
+    if db.get_config("credits_depleted_at", ""):
+        return 0.0
+    raw, after = db.get_config("prepaid_usd", ""), db.get_config("prepaid_after_id", "")
+    if not raw or not after:
+        return None
+    with db.connect() as c:
+        used = c.execute("SELECT COALESCE(SUM(usd), 0) t FROM spend WHERE id > ?", (int(after),)).fetchone()["t"]
+    return round(float(raw) - float(used), 2)
+
+
+def mark_depleted(source: str = ""):
+    """Google answered 402: the prepaid balance is $0. Nothing starts until /credits."""
+    if not db.get_config("credits_depleted_at", ""):
+        db.set_config("credits_depleted_at", db.now())
+        notify.telegram(f"🛑 Gemini prepaid credits are used up{f' ({source})' if source else ''}. "
+                        f"Every Gemini call stops until you top up: {TOP_UP}.")
+
+
+def clear_depleted() -> bool:
+    """A paid call worked again, so credits were topped up. The new balance is not
+    known until /credits; the old count-down is dropped so it cannot block wrongly.
+    True if it was marked used up."""
+    if not db.get_config("credits_depleted_at", ""):
+        return False
+    for key in ("credits_depleted_at", "prepaid_usd", "prepaid_after_id", "prepaid_at"):
+        db.set_config(key, "")
+    return True
+
+
+def _credits_block(need: float) -> str:
+    left = credits_left()
+    if left is None or left >= need:
+        return ""
+    if db.get_config("credits_depleted_at", ""):
+        return f"Gemini prepaid credits are used up. {TOP_UP}."
+    return (f"Prepaid credits about ${left:.2f} left; this needs about ${need:.2f}. {TOP_UP}.")
+
+
 def can_start_new() -> tuple[bool, str]:
     spent, cap, nxt = month_total(), budget(), typical_video()
+    blocked = _credits_block(nxt)
+    if blocked:
+        _alert_once(f"credit_block_{db.get_config('prepaid_at', '')}_{db.get_config('credits_depleted_at', '')}",
+                    f"⛔ New videos paused. {blocked}")
+        return False, blocked
     if spent + nxt > cap:
         why = (f"Monthly budget: ${spent:.2f} spent of ${cap:.0f}; a new video costs about "
                f"${nxt:.2f}. Raise it with /budget {int(cap + 20)} or wait for next month.")
@@ -98,9 +160,13 @@ def can_start_new() -> tuple[bool, str]:
     return True, ""
 
 
-def can_continue(extra: float = 0.0) -> tuple[bool, str]:
-    """May a render spend `extra` more dollars now?"""
+def can_continue(extra: float = 0.0, credits: bool = True) -> tuple[bool, str]:
+    """May a render spend `extra` more dollars now? (credits=False: budget only,
+    for /check, which is how a top-up is proven to work)"""
     spent, cap = month_total(), budget()
+    blocked = _credits_block(max(extra, 0.01)) if credits else ""
+    if blocked:
+        return False, blocked + " Then Retry."
     if spent + extra > cap:
         return False, (f"Monthly budget reached: ${spent:.2f} spent, this step needs about ${extra:.2f}, "
                        f"budget ${cap:.0f}. /budget {int(cap + 20)} to raise it, then Retry.")
@@ -116,6 +182,11 @@ def _alert_once(key: str, text: str):
 
 def check_alerts():
     spent, cap, m = month_total(), budget(), month_key()
+    left = credits_left()
+    if left is not None and left < max(2.0, typical_video()):
+        _alert_once(f"credit_low_{db.get_config('prepaid_at', '')}",
+                    f"⚠️ Gemini prepaid credits low: about ${left:.2f} left ({inr(max(left, 0))}). "
+                    f"{TOP_UP}.")
     for pct in ALERT_STEPS:
         if spent >= cap * pct / 100:
             icon = "🛑" if pct == 100 else "⚠️"
@@ -140,5 +211,12 @@ def report_text() -> str:
     nxt = typical_video()
     lines.append(f"Next video about ${nxt:.2f} ({inr(nxt)}); room for {max(0, int((cap - spent) // nxt))} more "
                  f"this month. Change the budget: /budget 60")
-    lines.append("Google's own bill: aistudio.google.com → Spend (set a Monthly spend cap there too).")
+    left = credits_left()
+    if left is None:
+        lines.append("Prepaid credits: not entered. After buying credits send /credits 10 "
+                     "(the balance AI Studio shows), so videos never stop halfway.")
+    else:
+        lines.append(f"Prepaid credits left: about ${max(left, 0):.2f} ({inr(max(left, 0))})"
+                     + (" — USED UP" if db.get_config("credits_depleted_at", "") else ""))
+    lines.append("Google's own figures: aistudio.google.com → Billing.")
     return "\n".join(lines)

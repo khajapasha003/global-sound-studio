@@ -67,7 +67,7 @@ def run(song: bool = False, say=print) -> dict:
         return status
 
     before = spend.month_total()
-    ok, why = spend.can_continue(0.5)
+    ok, why = spend.can_continue(0.5, credits=False)
     if not ok:
         say(f"⛔ {why}")
         return {"overall": "FAIL", "results": [{"name": "budget", "status": "FAIL", "detail": why}]}
@@ -163,6 +163,13 @@ def run(song: bool = False, say=print) -> dict:
     step("YouTube upload token", youtube)
     if song:
         step("Lyria song", lyria)
+    if any("(402)" in r["detail"] or "prepayment credits" in r["detail"].lower() for r in results):
+        spend.mark_depleted("live check")
+        say(f"🛑 Cause: Gemini prepaid credits are used up. {spend.TOP_UP}. Then /check again.")
+    elif any(r["name"] == "First frame (image)" and r["status"] == "PASS" for r in results) \
+            and spend.clear_depleted():
+        say("💳 Google accepts paid calls again (credits topped up). New videos can start. "
+            "Send /credits <balance AI Studio shows> so I warn you before they run out.")
     statuses = {r["status"] for r in results}
     overall = "FAIL" if "FAIL" in statuses else "WARN" if "WARN" in statuses else "PASS"
     cost = spend.month_total() - before

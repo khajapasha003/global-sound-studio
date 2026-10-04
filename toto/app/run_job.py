@@ -43,6 +43,9 @@ def main(job_id: int) -> int:
         traceback.print_exc()
         msg = str(e) if isinstance(e, SystemExit) else f"{type(e).__name__}: {e}"
         db.update_job(job_id, status="failed", message=msg[:500])
+        if "(402)" in msg or "prepayment credits" in msg.lower():
+            from app import spend
+            spend.mark_depleted(f"{job['type']} of #{video_id}")
         v = db.get_video(video_id)
         if v is not None and job["type"] == "render":
             db.set_stage(video_id, "failed", error=msg[:500])

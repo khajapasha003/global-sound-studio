@@ -22,6 +22,9 @@ Quality gates and the spend guard.
         and the ledger matches what was called
   16.11 /check live check: every service once, Veo refusal of the child character
         diagnosed with a Toto-only shot, runs in the background, respects the budget
+  16.12 prepaid credits: /credits balance counted down, low alert once, no video
+        starts without enough, Google's 402 stops everything with one clear alert,
+        /check still runs at $0 and clears the stop once a top-up works
 
 Offline, spends nothing.
 """
@@ -602,6 +605,111 @@ def test_live_check():
     return ok("16.11 live check", "6 real-service checks, ~$0.27; Mimi refusal diagnosed; /check in background")
 
 
+# ── 16.12 ───────────────────────────────────────────────────────────────────
+
+def _depleted_402(models):
+    """Every paid call answers like Google does at a $0 prepaid balance."""
+    from google.genai import errors
+
+    def refuse(*a, **k):
+        raise errors.APIError(402, {"error": {"code": 402, "status": "PAYMENT_REQUIRED", "message":
+                              "Your prepayment credits are depleted. Please go to AI Studio at "
+                              "https://ai.studio/projects to manage your project and billing."}})
+    models.generate_content = refuse
+    models.generate_videos = refuse
+
+
+def test_credits():
+    """Prepaid credits: counted down, warned early, a 402 stops everything once, /check proves a top-up."""
+    db = _db("credits")
+    tg = _telegram()
+    from app import preflight, run_job, spend
+    from pipeline import gemini, runner, upload
+    problems = []
+    ALERTS.clear()
+    if "Prepaid credits: not entered" not in spend.report_text() or not spend.can_start_new()[0]:
+        problems.append("unknown balance must not block, and /cost must ask for /credits")
+    n = len(SENT)
+    tg.handle_update(_msg("/credits 10"))
+    if spend.credits_left() != 10 or "Prepaid credits set to $10" not in " ".join(_texts(n)):
+        problems.append(f"/credits 10 → {spend.credits_left()} {_texts(n)}")
+    spend.record("veo", 60, 3.0, video_id=1)
+    spend.record("image", 50, 3.5, video_id=1)        # $3.50 left, a video needs about $6
+    spend.record("image", 1, 0.07, video_id=1)
+    low = [a for a in ALERTS if "credits low" in a]
+    if len(low) != 1 or "$3.50" not in low[0]:
+        problems.append(f"low-credit alert not exactly once: {ALERTS}")
+    ok1, why = spend.can_start_new()
+    spend.can_start_new()
+    paused = [a for a in ALERTS if "New videos paused" in a]
+    if ok1 or "$3.43 left" not in why or len(paused) != 1:
+        problems.append(f"start with too few credits: {ok1} {why!r} alerts {len(paused)}")
+    if not spend.can_continue(0.5)[0] or spend.can_continue(4.0)[0] or \
+            "Then Retry" not in spend.can_continue(4.0)[1]:
+        problems.append("a render step was not checked against the credits left")
+
+    # Google's 402: a clear message, and a failed job marks the credits used up (alert once)
+    models, _ = _install()
+    _depleted_402(models)
+    try:
+        gemini.image("a frame", [], _TMP / "c402.jpg")
+        problems.append("402 did not raise")
+    except gemini.GeminiError as e:
+        if e.code != 402 or "Buy credits" not in str(e) or "/credits" not in str(e):
+            problems.append(f"402 message: {e}")
+    sid = db.create_song("credits", "credits test", "", ["te"])
+    vid = db.list_videos()[0]["id"]
+    saved_render = runner.render
+
+    def render_402(video_id, progress):
+        gemini.image("a frame", [], _TMP / "c402.jpg")
+    runner.render = render_402
+    try:
+        for _ in range(2):
+            run_job.main(db.create_job("render", vid))
+    finally:
+        runner.render = saved_render
+    used_up = [a for a in ALERTS if "prepaid credits are used up" in a]
+    if len(used_up) != 1 or spend.credits_left() != 0.0:
+        problems.append(f"402 in a job: alerts {len(used_up)}, left {spend.credits_left()}")
+    ok2, why = spend.can_start_new()
+    if ok2 or "used up" not in why or spend.can_continue(0.1)[0]:
+        problems.append(f"used-up credits did not stop new work: {why!r}")
+
+    # /check still runs while used up (it proves a top-up), names the cause, then clears it
+    yt = SimpleNamespace(channels=lambda: SimpleNamespace(list=lambda **k: SimpleNamespace(
+        execute=lambda: {"items": [{"snippet": {"title": "Toto & Mimi"}}]})))
+    saved_yt = upload._youtube_client
+    upload._youtube_client = lambda lang=None: yt
+    preflight.WORK = _TMP / "preflight_credits"
+    try:
+        if shutil.which("ffmpeg"):
+            lines = []
+            r = preflight.run(say=lines.append)
+            text = " ".join(lines)
+            if r["overall"] != "FAIL" or "Cause: Gemini prepaid credits are used up" not in text or \
+                    r["results"][0]["name"] == "budget":
+                problems.append(f"/check at $0: {r['overall']} {text[-300:]!r}")
+            _install()                                # topped up: Google answers again
+            lines = []
+            r = preflight.run(say=lines.append)
+            if r["overall"] != "PASS" or "accepts paid calls again" not in " ".join(lines) or \
+                    spend.credits_left() is not None or not spend.can_start_new()[0]:
+                problems.append(f"/check after top-up: {r['overall']} {lines[-3:]} {spend.credits_left()}")
+        else:
+            spend.clear_depleted()
+    finally:
+        upload._youtube_client = saved_yt
+    n = len(SENT)
+    tg.handle_update(_msg("/credits 12"))
+    tg.handle_update(_msg("/credits lots"))
+    if spend.credits_left() != 12 or "Example: /credits 10" not in " ".join(_texts(n)):
+        problems.append(f"/credits 12 then a bad value: {spend.credits_left()} {_texts(n)}")
+    if problems:
+        return bad("16.12 prepaid credits", "; ".join(problems))
+    return ok("16.12 prepaid credits", "counted down, low alert once, 402 stops all once, /check clears it")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -609,7 +717,7 @@ def run():
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
-                               test_full_render, test_live_check)]
+                               test_full_render, test_live_check, test_credits)]
 
 
 if __name__ == "__main__":

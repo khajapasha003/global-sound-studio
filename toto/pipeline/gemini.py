@@ -85,7 +85,7 @@ def _text_call(make, what: str, attempts: int = 4):
         try:
             return _call(lambda: make(free), what, attempts=2)
         except GeminiError as e:
-            if e.code not in (403, 429) and "quota" not in str(e).lower():
+            if e.code not in (402, 403, 429) and "quota" not in str(e).lower():
                 raise
             print(f"   {what}: free key busy ({e.code}); using the paid key")
     resp = _call(lambda: make(client()), what, attempts=attempts)
@@ -126,7 +126,10 @@ def _call(fn, what: str, attempts: int = 4):
             retryable = code in (429, 500, 502, 503, 504)
             if not retryable or i == attempts - 1:
                 hint = ""
-                if code == 429:
+                if code == 402:
+                    hint = (" Gemini prepaid credits are used up: AI Studio → Billing → Buy credits "
+                            "(minimum $5), then /credits <balance> in Telegram and Retry.")
+                elif code == 429:
                     hint = (" Free-tier daily limit reached; wait until tomorrow or enable "
                             "billing on the key in Google AI Studio.")
                 elif code == 404 or (code == 400 and "not found" in str(e).lower()):
