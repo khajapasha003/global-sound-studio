@@ -23,6 +23,7 @@ Continuous posting with Telegram as the only gateway.
   14.18 a crashed (zombie) or frozen render is failed, stopped and reported with Retry
   14.19 Gemini calls time out and are retried instead of hanging forever
   14.20 a render that stopped mid-way shows in /status and /retry resumes it
+  14.21 /pause stops new videos, but approved videos still upload
 
 Offline. Telegram, YouTube and the job processes are replaced by recorders.
 """
@@ -717,6 +718,29 @@ def test_retry_mid_stage(db, tg, ap):
     return ok("14.20 retry a stopped render", "shown in /status; /retry resumes from clips_done")
 
 
+def test_paused_still_uploads(db, tg, ap):
+    """/pause stops new videos, but an approved video still uploads."""
+    for v in db.list_videos():
+        if v["stage"] not in ("scheduled", "published", "rejected"):
+            db.set_stage(v["id"], "rejected")
+    with db.connect() as c:
+        c.execute("UPDATE jobs SET status='completed' WHERE status IN ('pending', 'running')")
+    vid = ap.queue_topic("paused upload test", source="test")
+    db.set_stage(vid, "approved")
+    ap.set_setting("enabled", "0")
+    try:
+        first = ap.tick()
+        with db.connect() as c:
+            c.execute("UPDATE jobs SET status='completed' WHERE status IN ('pending', 'running')")
+        db.set_stage(vid, "scheduled")
+        second = ap.tick()
+    finally:
+        ap.set_setting("enabled", "1")
+    if first != f"publish {vid}" or second != "paused":
+        return bad("14.21 paused still uploads", f"ticks {first!r}, {second!r}")
+    return ok("14.21 paused still uploads", "approved video uploaded while paused; nothing new started")
+
+
 def run():
     try:
         db, tg, ap = _setup()
@@ -725,7 +749,8 @@ def run():
     tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
-             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts, test_retry_mid_stage]
+             test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts, test_retry_mid_stage,
+             test_paused_still_uploads]
     return [timed(lambda t=t: t(db, tg, ap)) for t in tests]
 
 

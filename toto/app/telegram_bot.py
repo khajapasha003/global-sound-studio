@@ -6,7 +6,8 @@ Telegram is the operator's only control surface for daily production:
   * finished video  -> thumbnail + 480p preview + [Approve] [Redo visuals] [Reject]
   * song needed     -> lyrics + style; reply to that message with the MP3
   * uploaded/failed -> a short message (failures get a [Retry] button)
-  * commands        -> /status /retry /pause /resume /topic <text> /slots [new times] /help
+  * commands        -> /status /make /cost /budget /voice /songs /retry /pause /resume
+                      /topic <text> /slots [new times] /help
 
 Only messages and button presses from TELEGRAM_CHAT_ID are acted on; anything
 from any other chat is ignored. Long polling runs inside the API process
@@ -105,6 +106,21 @@ def _veo_line(v: dict) -> str:
     return line + f"\n⏱ Lyric timing {timing}\n💰 About ${r.get('cost_usd', 0):.2f}"
 
 
+def _qc_text(v: dict) -> str:
+    """Automatic quality check, song scores and what this video cost."""
+    try:
+        from pipeline import qc as qcmod, runner
+        from app import spend
+        q = runner._load(runner.job_dir_for(v)).get("qc")
+        if not q:
+            return ""
+        cost = q.get("cost_usd") or spend.video_total(v["id"])
+        return (qcmod.report_text(q) + f"\n💰 This video ${cost:.2f} ({spend.inr(cost)}); "
+                f"month ${spend.month_total():.2f} of ${spend.budget():.0f}")
+    except Exception as e:
+        return f"(quality report unavailable: {e})"
+
+
 def send_review(video_id: int):
     """Called by the job runner when a render finishes."""
     from config import OUTPUT, LANGUAGES
@@ -127,6 +143,9 @@ def send_review(video_id: int):
                  supports_streaming="true", caption="Preview (480p). YouTube gets full 1080p.")
     else:
         send("Preview too large for Telegram - watch it in the dashboard.")
+    qc_line = _qc_text(v)
+    if qc_line:
+        send(qc_line)
     send(f"Approve #{video_id}? Approving schedules it for the next free slot.",
          _review_buttons(video_id))
 
@@ -225,7 +244,9 @@ def _on_button(cb: dict):
         autopilot.redo_visuals(video_id)
         db.audit("telegram", "video_redo", f"video {video_id}")
         _answer(cb, "Redoing visuals")
-        send(f"🔁 #{video_id}: new images and clips will be rendered with the same song.")
+        from app import spend
+        send(f"🔁 #{video_id}: new pictures and animation with the same song "
+             f"(about ${spend.typical_video():.2f} again).")
     elif action == "rt":
         autopilot.allow_retry(video_id)
         db.audit("telegram", "video_retry", f"video {video_id}")
@@ -235,18 +256,27 @@ def _on_button(cb: dict):
         _answer(cb, "Unknown button")
 
 
-HELP = ("Commands:\n/status - what is in production\n/slots - next publish slots\n"
+HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now\n"
+        "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
+        "/voice - save the channel's voice (then send an old song)\n"
+        "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
+        "/slots - next publish slots\n"
         "/slots daily 20:00 - change the publish times (or: /slots Mon 18:00, Sat 20:00)\n"
         "/retry - try the last failed video again\n"
         "/pause - stop making new videos\n/resume - start again\n"
         "/topic <idea> - queue a song idea\n/help - this list")
+VOICE_WAIT_MINUTES = 30
 
 
 def _on_message(msg: dict):
     from app import autopilot
     text = (msg.get("text") or "").strip()
-    audio = msg.get("audio") or msg.get("document") or msg.get("voice")
+    audio = msg.get("audio") or msg.get("document") or msg.get("voice") or msg.get("video")
     if audio:
+        if _wants_voice(msg):
+            return _receive_voice(audio)
+        if msg.get("video"):
+            return send("For a song, send the MP3 as audio. To save the channel voice, send /voice first.")
         return _receive_song(msg, audio)
     cmd, _, arg = text.partition(" ")
     cmd = cmd.split("@")[0].lower()
@@ -273,6 +303,39 @@ def _on_message(msg: dict):
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
         send(f"🔁 #{v['id']} will be retried within a minute.")
+    elif cmd == "/make":
+        vid, note = autopilot.make_now(arg.strip() or None)
+        send(note)
+    elif cmd == "/cost":
+        from app import spend
+        send(spend.report_text())
+    elif cmd == "/budget":
+        from app import spend
+        try:
+            if arg.strip():
+                spend.set_budget(float(arg.strip().lstrip("$")))
+                db.audit("telegram", "budget_changed", arg.strip())
+        except ValueError as e:
+            return send(f"{e}. Example: /budget 60")
+        send(spend.report_text())
+    elif cmd == "/voice":
+        mid = send("🎤 Send ONE old Toto & Mimi song (MP3, or the video, under 20 MB) as a reply to "
+                   "this message. New songs will be made in that voice and checked against it.")
+        db.set_config("tg_voice_wait", db.now())
+        if mid:
+            db.set_config(f"tg_voice_msg_{mid}", "1")
+    elif cmd == "/songs":
+        mode = {"auto": "lyria", "lyria": "lyria", "suno": "manual", "manual": "manual"}.get(arg.strip().lower())
+        if not mode:
+            from pipeline import runner
+            now = "automatic (Lyria)" if runner.song_mode() == "lyria" else "Suno (you send the MP3)"
+            return send(f"Songs now: {now}.\n/songs auto - made and checked automatically\n"
+                        "/songs suno - I send lyrics + style, you reply with the Suno MP3")
+        db.set_config("song_mode", mode)
+        db.audit("telegram", "song_mode", mode)
+        send("✅ Songs: " + ("automatic (Lyria), checked for clarity and the channel voice."
+                             if mode == "lyria" else
+                             "Suno. For each video I send lyrics + style; reply with the MP3."))
     elif cmd == "/pause":
         autopilot.set_setting("enabled", "0")
         send("⏸ Autopilot paused. Videos already approved still upload.")
@@ -286,6 +349,51 @@ def _on_message(msg: dict):
         send(f"📝 Queued #{vid}: {arg.strip()}")
     elif text:
         send("I did not understand that.\n" + HELP)
+
+
+def _wants_voice(msg: dict) -> bool:
+    reply = (msg.get("reply_to_message") or {}).get("message_id")
+    if reply and db.get_config(f"tg_voice_msg_{reply}"):
+        return True
+    asked = db.get_config("tg_voice_wait", "")
+    if not asked or (reply and db.get_config(f"tg_song_msg_{reply}")):
+        return False
+    from app.jobs import _age_minutes
+    return _age_minutes(asked) <= VOICE_WAIT_MINUTES
+
+
+def _receive_voice(audio: dict):
+    """Save an old channel song as the voice every new song must match."""
+    import tempfile
+    from pathlib import Path
+    from pipeline import songqc
+    if (audio.get("file_size") or 0) > MAX_DOWNLOAD:
+        return send("That file is over 20 MB (Telegram's bot limit). Send the MP3 of the song.")
+    db.set_config("tg_voice_wait", "")
+    send("🎧 Listening to it…")
+    info = _api("getFile", file_id=audio["file_id"])
+    tmp = Path(tempfile.mkdtemp(prefix="toto_voice_")) / (audio.get("file_name") or "reference")
+    tmp.write_bytes(_download(info["file_path"]))
+    try:
+        prof = songqc.save_reference(tmp)
+    except Exception as e:
+        return send(f"❌ Could not use that file: {e}"[:600])
+    db.audit("telegram", "voice_reference", prof.get("singers", ""))
+    send(f"✅ Channel voice saved.\nSingers: {prof.get('singers', '')}\nVoice: {prof.get('vocal_prompt', '')}\n"
+         f"Music: {prof.get('arrangement', '')}\nEvery new song is made in this voice and scored "
+         "against it before any pictures are paid for.")
+
+
+def _forget_song_checks(job):
+    """A new song makes the old song check and lyric timing wrong."""
+    from pipeline import runner
+    if not (job / "job.json").exists():
+        return
+    p = runner._load(job)
+    for k in ("song_qc", "veo", "veo_report", "qc"):
+        p.pop(k, None)
+    runner._save(job, p)
+    (job / "final.mp4").unlink(missing_ok=True)
 
 
 def _receive_song(msg: dict, audio: dict):
@@ -310,6 +418,7 @@ def _receive_song(msg: dict, audio: dict):
     for n in runner.SONG_NAMES:
         (job / n).unlink(missing_ok=True)
     (job / f"song{ext}").write_bytes(data)
+    _forget_song_checks(job)
     if not v.get("job_dir"):
         db.update_video(video_id, job_dir=str(job))
     db.set_stage(video_id, "song_ready")

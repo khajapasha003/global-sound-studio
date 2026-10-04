@@ -31,6 +31,10 @@ YT_TOKEN          = ROOT / "token.json"        # legacy single-channel token
 # Pro *app* subscription does not pay for API calls - the API key has its own
 # free tier and its own billing.
 GEMINI_API_KEY    = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+# Optional second key from a project WITHOUT billing (AI Studio free tier). Used
+# first for text-only work (plan, lyric timing, shot plan, quality checks), so
+# that work costs nothing; the paid key is used when the free one is busy.
+GEMINI_FREE_API_KEY = os.getenv("GEMINI_FREE_API_KEY") or None
 
 # ---------- PROVIDERS (cheapest durable default first) ----------
 # Each step picks a provider. "auto" = the cheapest one whose key is present.
@@ -63,6 +67,21 @@ VEO_PRICE_PER_SEC  = float(os.getenv("VEO_PRICE_PER_SEC", "0.05"))
 VEO_MAX_SECONDS    = int(os.getenv("VEO_MAX_SECONDS", "120"))   # cost cap per video
 IMAGE_PRICE        = float(os.getenv("IMAGE_PRICE", "0.067"))
 SONG_PRICE         = float(os.getenv("SONG_PRICE", "0.08"))
+TEXT_PRICE_IN_PER_M  = float(os.getenv("TEXT_PRICE_IN_PER_M", "0.75"))    # paid key only
+TEXT_PRICE_OUT_PER_M = float(os.getenv("TEXT_PRICE_OUT_PER_M", "3.75"))
+
+# Spend guard: the autopilot stops starting renders when this month's estimated
+# Gemini spend would pass the budget (change it in Telegram: /budget 60).
+# Telegram alerts at 50 %, 80 % and 100 %.
+MONTHLY_BUDGET_USD = float(os.getenv("MONTHLY_BUDGET_USD", "80"))
+USD_TO_INR         = float(os.getenv("USD_TO_INR", "96"))
+
+# Song quality (Lyria): every song is listened to before any visuals are paid for.
+SONG_TRIES         = int(os.getenv("SONG_TRIES", "3"))       # Lyria attempts per video
+SONG_MIN_CLARITY   = float(os.getenv("SONG_MIN_CLARITY", "7"))   # 0-10, accept at once
+SONG_MIN_VOICE     = float(os.getenv("SONG_MIN_VOICE", "6"))     # 0-10 vs the channel voice
+SONG_HARD_MIN      = float(os.getenv("SONG_HARD_MIN", "5"))      # below: stop, pay nothing more
+FRAME_MIN_SCORE    = float(os.getenv("FRAME_MIN_SCORE", "7"))    # first frame vs character sheet
 
 
 def resolved_provider(step: str) -> str:
@@ -168,6 +187,8 @@ CHARACTER_REF = DATA / "master_reference.png"   # Toto+Mimi side-by-side image
 TOTO = ("the fluffy orange kitten boy with big amber eyes, white muzzle, "
         "blue kurta shirt")
 MIMI = ("the girl in pink bunny hood with mint green frock and yellow bow")
+AMMAMMA = ("Ammamma, the kind Indian grandmother with SILVER-WHITE hair in a neat bun "
+           "(never dark hair), gentle smile, soft cotton saree")
 
 STYLE_SUFFIX = ("3D Pixar-style kids animation, bright saturated colors, "
                 "soft studio lighting")

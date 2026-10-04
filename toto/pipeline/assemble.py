@@ -11,7 +11,8 @@ Each slot specifies:
 Everything is done with ffmpeg, one segment at a time:
   1. each slot -> one segment: speed-adjusted, looped to fill the slot,
      cut to an exact frame count (cumulative, so 40 slots never drift)
-  2. the segments are joined without re-encoding and the song is added
+  2. the segments are joined without re-encoding and the song is added,
+     mastered to -14 LUFS (YouTube's loudness), so every video is equally loud
   3. 30-second vertical Shorts are cut from the final video
 
 The old moviepy version opened one decoder process per slot at the same time;
@@ -75,12 +76,14 @@ def _usable(path: Path, duration: float, tolerance: float = 1.0) -> bool:
     return False
 
 
-def _segment(src: Path, frames: int, speed: float, dest: Path):
-    """One slot: the clip at `speed`, looped if short, exactly `frames` frames long."""
+def _segment(src: Path, frames: int, speed: float, dest: Path, offset: float = 0.0):
+    """One slot: the clip at `speed` from `offset` seconds in, looped if short,
+    exactly `frames` frames long."""
     vf = (f"setpts=PTS/{speed:.4f},fps={FPS},"
           f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
           f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p")
-    _ffmpeg(["-stream_loop", "-1", "-i", str(src), "-an", "-vf", vf,
+    seek = ["-ss", f"{offset:.3f}"] if offset > 0.01 else []
+    _ffmpeg([*seek, "-stream_loop", "-1", "-i", str(src), "-an", "-vf", vf,
              "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast",
              "-crf", "20", "-r", str(FPS), str(dest)], f"segment from {src.name}")
 
@@ -122,7 +125,7 @@ def build(slots: list, clips: dict, song_path: Path,
         if frames <= 0:
             continue
         seg = seg_dir / f"seg_{i:03d}.mp4"
-        _segment(Path(src), frames, float(slot.get("speed") or 1.0), seg)
+        _segment(Path(src), frames, float(slot.get("speed") or 1.0), seg, float(slot.get("offset") or 0))
         done_frames += frames
         listing.append(f"file '{seg.resolve()}'")
     if not listing:
@@ -133,6 +136,8 @@ def build(slots: list, clips: dict, song_path: Path,
     tmp = out_path.with_suffix(".part.mp4")
     _ffmpeg(["-f", "concat", "-safe", "0", "-i", str(concat), "-i", str(song_path),
              "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+             # mastered to YouTube's loudness (-14 LUFS) so every video plays at the same volume
+             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
              "-c:a", "aac", "-b:a", "192k", "-t", f"{done_frames / FPS:.3f}",
              "-movflags", "+faststart", str(tmp)], "joining segments and song")
     tmp.replace(out_path)

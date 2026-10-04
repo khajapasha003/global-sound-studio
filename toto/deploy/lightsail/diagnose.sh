@@ -43,6 +43,14 @@ printf '  songs: %s   images: %s   gemini key: %s\n' "$(env_get SONG_PROVIDER ||
   "$(env_get IMAGE_PROVIDER || true)" "$( [ -n "$(env_get GEMINI_API_KEY)" ] && echo set || echo MISSING )"
 q "SELECT key, value FROM config WHERE key IN ('autopilot_enabled','autopilot_slots','autopilot_max_per_day','tg_poll_status');" | sed 's/^/  /'
 
+section "Spend this month (estimate of the Gemini bill)"
+q "SELECT month, kind, ROUND(SUM(units), 1) AS units, ROUND(SUM(usd), 2) AS usd FROM spend
+   WHERE month = (SELECT MAX(month) FROM spend) GROUP BY kind ORDER BY usd DESC;" | sed 's/^/  /'
+q "SELECT COALESCE(value, '(default 80)') AS monthly_budget_usd FROM config WHERE key='monthly_budget_usd';" | sed 's/^/  /'
+for f in voice_profile.json signature.mp4; do
+  if [ -f "$APP/output/_brand/$f" ]; then echo "  $f: saved"; else echo "  $f: not yet"; fi
+done
+
 section "Videos in production"
 q "SELECT id, stage, substr(title,1,40) AS title, publish_at, substr(error,1,80) AS error
    FROM videos WHERE stage NOT IN ('rejected','published') ORDER BY id DESC LIMIT 6;" | sed 's/^/  /'

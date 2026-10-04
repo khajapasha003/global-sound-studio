@@ -246,6 +246,18 @@ CREATE TABLE IF NOT EXISTS milestone_logs (
 );
 
 
+CREATE TABLE IF NOT EXISTS spend (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts        TEXT NOT NULL,
+    month     TEXT NOT NULL,          -- YYYY-MM in IST
+    video_id  INTEGER,
+    kind      TEXT NOT NULL,          -- song | image | veo | text
+    units     REAL NOT NULL DEFAULT 0,
+    usd       REAL NOT NULL DEFAULT 0,
+    note      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_spend_month ON spend(month);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     ts           TEXT NOT NULL,

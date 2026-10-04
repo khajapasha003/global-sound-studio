@@ -23,7 +23,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from config import OUTPUT, CONTACT_EMAIL, LANGUAGES, resolved_provider
+from config import OUTPUT, CONTACT_EMAIL, LANGUAGES, SONG_PRICE, resolved_provider
 from app import db
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -34,6 +34,23 @@ Progress = Callable[[int, str], None]
 
 class NeedsInput(Exception):
     """The render cannot continue until the operator does something (e.g. uploads the song)."""
+
+
+class BudgetReached(RuntimeError):
+    """This month's Gemini budget would be passed; nothing more is spent."""
+
+
+def song_mode() -> str:
+    """'lyria' (automatic songs) or 'manual' (Suno upload). Telegram /songs overrides toto.env."""
+    override = db.get_config("song_mode", "")
+    return override if override in ("lyria", "manual") else resolved_provider("song")
+
+
+def _guard(usd: float):
+    from app import spend
+    ok, why = spend.can_continue(usd)
+    if not ok:
+        raise BudgetReached(why)
 
 
 def slug(s: str) -> str:
@@ -96,17 +113,29 @@ def plan(video_id: int, progress: Progress, scenes: int = 11) -> tuple[dict, Pat
 
 
 def render(video_id: int, progress: Progress) -> dict:
+    from app import spend
+    from pipeline import gemini
+    # every paid Gemini call of this render goes into the spend ledger
+    gemini.on_spend = lambda kind, units, usd, note="": spend.record(kind, units, usd, video_id, note)
+    _guard(0.0)
     p, job, v = plan(video_id, progress)
     lang = v["lang"]
 
-    # ---------- 2. SONG (Suno has no public API) ----------
+    # ---------- 2. SONG: Lyria, checked before anything else is paid for ----------
+    from pipeline import songqc
     song = song_file(job)
-    if song is None and resolved_provider("song") == "lyria":
-        song = _lyria_song(p, job, lang, progress)
+    if song is None and song_mode() == "lyria":
+        _guard(SONG_PRICE)
+        song, p["song_qc"] = songqc.make_song(p, job, lang, progress)
+        _save(job, p)
     if song is None:
         db.set_stage(video_id, "song_pending")
         raise NeedsInput("Song missing. Copy the lyrics and style into Suno, then upload "
                          "the WAV on this video and press Render again.")
+    if "song_qc" not in p:                      # an uploaded (Suno) song: checked, never replaced
+        progress(9, "Checking the song")
+        p["song_qc"] = songqc.check_only(song, p["lyrics"], lang, job / "work")
+        _save(job, p)
     db.set_stage(video_id, "song_ready")
 
     # ---------- 3. TIMING ----------
@@ -124,19 +153,20 @@ def render(video_id: int, progress: Progress) -> dict:
         # ---------- 4-5. ONE ANIMATED SHOT PER LYRIC LINE (Veo) ----------
         from pipeline import shots as shot_step
         slots, clips, frames, report = shot_step.build(
-            p, song, float(analysis["duration"]), job, progress, save=lambda: _save(job, p))
+            p, song, float(analysis["duration"]), job, progress, save=lambda: _save(job, p),
+            guard=_guard)
         db.set_stage(video_id, "images_done")
         db.set_stage(video_id, "clips_done")
-        planned = sum(int(n) for n in p["veo"]["lengths"].values())
-        from config import VEO_PRICE_PER_SEC, IMAGE_PRICE, SONG_PRICE
-        report["cost_usd"] = round(planned * VEO_PRICE_PER_SEC + len(p["veo"]["shots"]) * IMAGE_PRICE
-                                   + (SONG_PRICE if resolved_provider("song") == "lyria" else 0), 2)
         p["veo_report"] = report
         p["slots"] = slots
         _save(job, p)
-        hero_image = frames[shot_step.SPIKE_ID]
         sections = {ln["i"]: ln["section"] for ln in p["veo"]["lines"]}
         hero_slots = [s for s in slots if "chorus" in sections.get(s.get("line"), "")]
+        # thumbnail: this song's own chorus shot (the shared close-up would make every
+        # thumbnail look the same)
+        hero_id = hero_slots[0]["scene_id"] if hero_slots else next(
+            (s["scene_id"] for s in slots if s["scene_id"] != shot_step.SPIKE_ID), shot_step.SPIKE_ID)
+        hero_image = frames[hero_id]
     else:
         # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
         from pipeline import images
@@ -182,6 +212,21 @@ def render(video_id: int, progress: Progress) -> dict:
                       "ON CONFLICT(video_id, idx) DO UPDATE SET path=excluded.path",
                       (video_id, i, media_path(sh)))
 
+    # ---------- QUALITY GATE: a broken video never reaches the review ----------
+    from pipeline import qc
+    progress(96, "Quality check")
+    q = qc.check(final, float(analysis["duration"]), p, slots)
+    q["cost_usd"] = spend.video_total(video_id)
+    p["qc"] = q
+    if p.get("veo_report") is not None:
+        p["veo_report"]["cost_usd"] = q["cost_usd"]
+    _save(job, p)
+    if q["overall"] == "FAIL":
+        for f in [final, *job.glob("short_*.mp4")]:
+            f.unlink(missing_ok=True)           # Retry rebuilds them from a good final
+        raise RuntimeError("Quality check failed: " + "; ".join(
+            c["detail"] for c in q["checks"] if c["status"] == "FAIL"))
+
     db.update_video(video_id, video_path=media_path(final), thumb_path=media_path(thumb), error="")
     db.set_stage(video_id, "assembled")
 
@@ -190,23 +235,6 @@ def render(video_id: int, progress: Progress) -> dict:
     progress(100, "Rendered. Waiting for your approval in Telegram or the dashboard.")
     return {"video_path": media_path(final), "thumb_path": media_path(thumb),
             "shorts": len(shorts)}
-
-
-# Lyria pronounces these well; others (Telugu, Tamil) come out accented, so
-# the operator should listen before approving.
-LYRIA_STRONG_LANGS = {"en", "hi"}
-
-
-def _lyria_song(p: dict, job: Path, lang: str, progress: Progress) -> Path:
-    from pipeline import gemini
-    progress(6, "Generating the song with Lyria")
-    if lang not in LYRIA_STRONG_LANGS:
-        print(f"   [WARN] Lyria is not tuned for {LANGUAGES[lang]['name']} vocals; "
-              "listen carefully, or upload a Suno song instead.")
-    prompt = (f"A children's song for 3-5 year olds. Style: {p['suno_style']}. "
-              f"Sing these exact lyrics, in this order, with the section tags as structure:\n\n"
-              f"{p['lyrics']}")
-    return gemini.song(prompt, job / "song.mp3")
 
 
 def publish(video_id: int, progress: Progress) -> dict:

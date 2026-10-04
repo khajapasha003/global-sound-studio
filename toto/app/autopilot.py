@@ -182,13 +182,19 @@ def pick_topic() -> str:
 # ── operator actions from Telegram ──────────────────────────────────────────
 
 def redo_visuals(video_id: int):
-    """Keep the plan and song, throw away images/clips/final so they render again."""
+    """Keep the plan and song, throw away images/clips/final so they render again.
+    (The shared signature close-up in output/_brand is kept.)"""
     import shutil
     from pipeline import runner
     v = db.get_video(video_id)
     job = runner.job_dir_for(v)
-    for d in ("images", "clips", "work"):
+    for d in ("images", "clips", "work", "shots"):
         shutil.rmtree(job / d, ignore_errors=True)
+    if (job / "job.json").exists():
+        p = runner._load(job)
+        for k in ("veo", "veo_report", "qc"):
+            p.pop(k, None)
+        runner._save(job, p)
     for f in list(job.glob("final*.mp4")) + list(job.glob("short_*.mp4")) + \
             [job / "thumbnail.jpg", job / "preview_480p.mp4"]:
         f.unlink(missing_ok=True)
@@ -260,14 +266,13 @@ def in_flight(lang: str) -> int:
 
 def tick(now: dt.datetime | None = None) -> str:
     """One scheduling decision. Returns what it did (for logs and tests)."""
-    if setting("enabled") != "1":
-        return "paused"
     if jobs.busy():
-        return "busy"
+        return "busy" if setting("enabled") == "1" else "paused"
     lang = setting("lang")
     now_ist = (now or dt.datetime.now(IST)).astimezone(IST)
 
-    # 1. uploads first: approved work should never wait behind new renders
+    # 1. uploads first: approved work should never wait behind new renders.
+    # This runs even while paused: /pause stops NEW videos, not ones already approved.
     for v in db.list_videos(stage="approved"):
         if _blocked(v["id"], "publish"):
             continue
@@ -278,13 +283,18 @@ def tick(now: dt.datetime | None = None) -> str:
         jobs.start("publish", v["id"], "autopilot")
         return f"publish {v['id']}"
 
+    if setting("enabled") != "1":
+        return "paused"
     under_cap = renders_today() < int(setting("max_per_day"))
+    from app import spend
+    can_spend, _ = spend.can_continue()
 
     # 2. finish what is already started (song arrived, or render was interrupted).
     # With automatic songs (SONG_PROVIDER=lyria) a video still waiting for a manual
     # song can be finished too: the render makes the song itself.
     import config
-    song_auto = config.resolved_provider("song") == "lyria"
+    from pipeline import runner
+    song_auto = runner.song_mode() == "lyria"
     renderable = RENDER_READY + RENDER_MID + (("song_pending",) if song_auto else ())
     candidates = [v for v in db.list_videos(lang=lang) if v["stage"] in renderable]
     for v in sorted(candidates, key=lambda x: x["id"]):
@@ -299,6 +309,8 @@ def tick(now: dt.datetime | None = None) -> str:
                     or (v["stage"] == "song_ready" and last is not None))
         if not resuming and not under_cap:
             continue
+        if not can_spend:
+            return "budget reached"
         jobs.start("render", v["id"], "autopilot")
         return f"render {v['id']}"
 
@@ -307,6 +319,8 @@ def tick(now: dt.datetime | None = None) -> str:
         return "daily cap reached"
     if in_flight(lang) >= int(setting("buffer")):
         return "buffer full"
+    if not spend.can_start_new()[0]:
+        return "budget reached"
     topic = pick_topic()
     vid = queue_topic(topic)
     jobs.start("render", vid, "autopilot")
@@ -326,6 +340,24 @@ def daily_maintenance(now: dt.datetime | None = None):
         youtube_stats.sync_all_retention()
     except Exception as e:
         db.log(f"Daily YouTube sync failed: {e}", level="warn", stage="autopilot")
+
+
+def make_now(topic: str | None = None) -> tuple[int | None, str]:
+    """/make: start a new video right away (past the daily cap; the budget still applies)."""
+    from app import spend
+    busy = jobs.busy()
+    if busy:
+        return None, f"⏳ Busy with {busy['type']} #{busy['video_id']}. /status shows progress; try /make after it."
+    ok, why = spend.can_start_new()
+    if not ok:
+        return None, f"⛔ {why}"
+    topic = (topic or "").strip() or pick_topic()
+    vid = queue_topic(topic, source="telegram")
+    jobs.start("render", vid, "telegram")
+    db.audit("telegram", "make_now", f"video {vid}: {topic}")
+    return vid, (f"🎬 Making #{vid}: {topic}\nSong first (checked for clarity and the channel voice), then "
+                 f"animation. About ${spend.typical_video():.2f}. /status shows progress; the review "
+                 "comes here in about 30-60 minutes.")
 
 
 def _job_line(job: dict | None) -> str:
@@ -353,6 +385,12 @@ def status_text() -> str:
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",
     ]
+    try:
+        from app import spend
+        spent, cap = spend.month_total(), spend.budget()
+        lines.append(f"Spend this month: ${spent:.2f} of ${cap:.0f} ({spend.inr(spent)}) · /cost")
+    except Exception:
+        pass
     stuck = stopped_videos(lang)
     for v in stuck[-3:]:
         where = "failed" if v["stage"] == "failed" else f"stopped at '{v['stage']}'"
@@ -382,7 +420,7 @@ async def run_forever():
     while True:
         try:
             did = await asyncio.to_thread(tick)
-            if did not in ("paused", "busy", "buffer full", "daily cap reached"):
+            if did not in ("paused", "busy", "buffer full", "daily cap reached", "budget reached"):
                 db.log(f"Autopilot: {did}", stage="autopilot")
             await asyncio.to_thread(daily_maintenance)
         except Exception as e:

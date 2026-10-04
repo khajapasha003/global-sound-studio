@@ -322,6 +322,30 @@ if [ "$MODE" = setup ] && [ -n "$GEMINI" ] && [ "$GEMINI_RESULT" = ok ] \
   test_billing "$GEMINI"
 fi
 
+section "1b. Free Gemini key for text work (optional)"
+FREE=$(env_get GEMINI_FREE_API_KEY)
+echo "  saved now: $(mask "$FREE")  (a key from a project WITHOUT billing; plan, timing and checks use it free)"
+if [ "$MODE" = setup ]; then
+  read_secret "Paste the FREE-tier key (Enter = keep / skip)"
+  NEW=$REPLY_VALUE
+  if [ -n "$NEW" ]; then
+    out=$(gemini "$NEW" "models/$TEXT_MODEL:generateContent" -H 'Content-Type: application/json' \
+          -d '{"contents":[{"parts":[{"text":"Reply with the single word OK"}]}]}')
+    code=${out##*$'\n'}
+    if [ "$code" = 200 ] || [ "$code" = 429 ]; then
+      env_set GEMINI_FREE_API_KEY "$NEW"; FREE=$NEW; CHANGED=1; ok "free key saved (text work now costs nothing)"
+    else
+      warn "that key did not work (HTTP $code): $(api_error <<<"${out%$'\n'*}"); not saved"
+    fi
+  fi
+fi
+if [ -n "$FREE" ] && [ "$FREE" = "$GEMINI" ]; then
+  warn "the free key is the same as the paid key, so nothing is saved by it"
+  fix "aistudio.google.com -> Create API key -> 'Create in new project' (do not add billing to it)"
+elif [ -z "$FREE" ]; then
+  echo "  not set: text work uses the paid key (a few cents a video). Optional."
+fi
+
 section "2. Telegram bot token"
 echo "  saved now: $(mask "$TG_TOKEN")${TG_TOKEN:+ (in $TG_FROM)}"
 TOKEN_OK=0

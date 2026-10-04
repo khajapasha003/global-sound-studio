@@ -1,0 +1,554 @@
+"""
+tests/test_16_quality.py
+────────────────────────
+Quality gates and the spend guard.
+
+  16.1  spend ledger: alerts once each at 50/80/100 %, new videos stop at the
+        budget, /budget and /cost work from Telegram
+  16.2  free key: text work goes to the free key; when it is busy the paid key
+        is used and its cost recorded; images never use the free key
+  16.3  song check: an unclear Lyria song is replaced (best kept); a retry pays
+        for nothing again; if every try is unclear the render stops before a
+        single picture is paid for
+  16.4  channel voice: /voice + an old song saves a voice profile; new songs are
+        asked for in that voice and scored against the reference audio
+  16.5  frame check: an off-model first frame is redrawn once before Veo is paid
+  16.6  editing: cuts move to the beat (never out of order), repeated shots
+        start at different points of their clip
+  16.7  signature close-up: made once, reused by the next video at no cost
+  16.8  quality gate: a FAIL never reaches the review and the final is rebuilt
+  16.9  /make starts a video past the daily cap; busy and budget still refuse
+  16.10 FULL render (Lyria + Veo): review carries the QC report and the cost,
+        and the ledger matches what was called
+
+Offline, spends nothing.
+"""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from _harness import ok, bad, skip, timed  # noqa: E402
+import test_13_providers as t13  # noqa: E402
+import test_15_veo as t15  # noqa: E402
+
+_TMP = Path(tempfile.mkdtemp(prefix="totomimi_q_"))
+SENT: list = []
+ALERTS: list = []
+
+
+class State:
+    song_scores: list = []          # clarity per song check, in order
+    voice_scores: list = []
+    frame_scores: list = []         # per frame check, in order
+    lyria_calls = 0
+    image_calls = 0
+    score_parts = []                # how many audio parts each song check sent
+
+
+def _install(refuse_words=()):
+    models, veo = t15._install(refuse_words)
+    base = models.generate_content
+
+    def generate_content(model, contents, config=None):
+        prompt = contents[-1] if isinstance(contents, list) else contents
+        text = prompt if isinstance(prompt, str) else ""
+        if str(model).startswith("lyria"):
+            State.lyria_calls += 1
+        mods = getattr(config, "response_modalities", None) if config else None
+        if mods and "IMAGE" in mods:
+            State.image_calls += 1
+        if "Listen to the whole new song" in text:
+            State.score_parts.append(len(contents) - 1)
+            clarity = State.song_scores.pop(0) if State.song_scores else 9
+            voice = State.voice_scores.pop(0) if State.voice_scores else (8 if len(contents) > 2 else None)
+            heard = t15.LYRICS if clarity >= 7 else "la la la"
+            return t13._resp(t13._part(text=json.dumps(
+                {"heard": heard, "clarity": clarity, "voice_match": voice,
+                 "problems": [] if clarity >= 7 else ["words are slurred"]})))
+        if "must sound like the SAME singers" in text:
+            return t13._resp(t13._part(text=json.dumps(
+                {"singers": "a girl and a boy, about 6, unison and call-and-response",
+                 "vocal_prompt": "TEST-VOICE: bright child voices, belted chorus",
+                 "arrangement": "dhol, marimba, claps", "tempo_bpm": 106, "mood": "happy"})))
+        if "official character sheet" in text:
+            score = State.frame_scores.pop(0) if State.frame_scores else 9
+            return t13._resp(t13._part(text=json.dumps(
+                {"score": score, "problems": [] if score >= 7 else ["Mimi's hood is blue"]})))
+        return base(model, contents, config)
+
+    models.generate_content = generate_content
+    State.song_scores, State.voice_scores, State.frame_scores = [], [], []
+    State.lyria_calls = State.image_calls = 0
+    State.score_parts = []
+    return models, veo
+
+
+def _db(name):
+    from app import db
+    db.DB_PATH = _TMP / f"{name}.db"
+    db.init(db.DB_PATH)
+    return db
+
+
+def _telegram():
+    from app import notify, telegram_bot
+    notify.telegram_config = lambda: ("token", "555")
+    notify.telegram = lambda text: ALERTS.append(text) or True
+
+    def fake_api(method, files=None, timeout=60, **payload):
+        SENT.append((method, payload))
+        if method == "getFile":
+            return {"file_path": "music/old_song.mp3"}
+        return {"message_id": 5000 + len(SENT)}
+    telegram_bot._api = fake_api
+    return telegram_bot
+
+
+def _msg(text="", reply_to=None, **extra):
+    m = {"message_id": 90, "chat": {"id": 555}, "text": text}
+    if reply_to:
+        m["reply_to_message"] = {"message_id": reply_to}
+    m.update(extra)
+    return {"update_id": 1, "message": m}
+
+
+def _texts(since=0):
+    return [p.get("text", "") + p.get("caption", "") for m, p in SENT[since:]]
+
+
+# ── 16.1 ────────────────────────────────────────────────────────────────────
+
+def test_spend():
+    db = _db("spend")
+    tg = _telegram()
+    from app import spend
+    problems = []
+    ALERTS.clear()
+    spend.set_budget(10)
+    for _ in range(6):                       # 6 x $1 = 60 %
+        spend.record("image", 1, 1.0, video_id=1)
+    if [a for a in ALERTS if "50%" in a] == [] or any("80%" in a for a in ALERTS):
+        problems.append(f"50% alert wrong: {ALERTS}")
+    for _ in range(5):                       # 110 %
+        spend.record("veo", 8, 1.0, video_id=2)
+    pcts = [p for p in (50, 80, 100) if sum(f"{p}%" in a for a in ALERTS) != 1]
+    if pcts:
+        problems.append(f"alerts not exactly once at {pcts}: {ALERTS}")
+    if spend.can_start_new()[0] or spend.can_continue(0.5)[0]:
+        problems.append("spending allowed past the budget")
+    if spend.month_total() != 11.0 or spend.video_total(2) != 5.0:
+        problems.append(f"totals {spend.month_total()} / {spend.video_total(2)}")
+    n = len(SENT)
+    tg.handle_update(_msg("/budget 50"))
+    if spend.budget() != 50 or not spend.can_start_new()[0]:
+        problems.append("/budget did not raise the budget")
+    tg.handle_update(_msg("/cost"))
+    report = " ".join(_texts(n))
+    if "$11.00 of $50" not in report or "Veo seconds" not in report or "aistudio" not in report:
+        problems.append(f"/cost report: {report[:300]!r}")
+    tg.handle_update(_msg("/budget lots"))
+    if "Example: /budget 60" not in " ".join(_texts(n)):
+        problems.append("bad /budget value not explained")
+    if problems:
+        return bad("16.1 spend ledger and budget", "; ".join(problems))
+    return ok("16.1 spend ledger and budget", "alerts 50/80/100 once each, hard stop, /budget, /cost")
+
+
+# ── 16.2 ────────────────────────────────────────────────────────────────────
+
+def test_free_key():
+    _db("freekey")
+    from app import spend
+    from google.genai import errors
+    from pipeline import gemini
+    models, _ = _install()
+    usage = SimpleNamespace(prompt_token_count=200_000, candidates_token_count=100_000,
+                            thoughts_token_count=0)
+    paid_calls, free_calls = [], []
+
+    def paid_gc(model, contents, config=None):
+        paid_calls.append(model)
+        r = models.generate_content(model, contents, config)
+        r.usage_metadata = usage
+        return r
+
+    busy = {"on": False}
+
+    def free_gc(model, contents, config=None):
+        free_calls.append(model)
+        if busy["on"]:
+            raise errors.APIError(429, {"error": {"code": 429, "message": "quota", "status": "RESOURCE_EXHAUSTED"}})
+        return t13._resp(t13._part(text='{"ok": true}'))
+
+    saved = (gemini._CLIENT, gemini._FREE_CLIENT, gemini.GEMINI_FREE_API_KEY, gemini.on_spend)
+    gemini._CLIENT = SimpleNamespace(models=SimpleNamespace(generate_content=paid_gc))
+    gemini._FREE_CLIENT = SimpleNamespace(models=SimpleNamespace(generate_content=free_gc))
+    gemini.GEMINI_FREE_API_KEY = "free-key"
+    gemini.on_spend = lambda kind, units, usd, note="": spend.record(kind, units, usd, 7, note)
+    problems = []
+    try:
+        gemini.json_reply("sys", "hello", what="t1")
+        if free_calls != [gemini.GEMINI_TEXT_MODEL] or paid_calls or spend.video_total(7):
+            problems.append(f"free key not used first ({free_calls}, {paid_calls})")
+        busy["on"] = True
+        gemini.json_reply("sys", "hello", what="t2")
+        if not paid_calls:
+            problems.append("busy free key did not fall back to the paid key")
+        cost = spend.video_total(7)
+        if abs(cost - (0.2 * 0.75 + 0.1 * 3.75)) > 0.01:
+            problems.append(f"paid text cost recorded {cost}")
+        gemini.image("a frame", [], _TMP / "free_img.jpg")
+        if any("image" in str(m) for m in free_calls):
+            problems.append("an image went to the free key")
+    finally:
+        gemini._CLIENT, gemini._FREE_CLIENT, gemini.GEMINI_FREE_API_KEY, gemini.on_spend = saved
+    if problems:
+        return bad("16.2 free key for text", "; ".join(problems))
+    return ok("16.2 free key for text", "free first, paid when busy (cost recorded), images always paid")
+
+
+# ── 16.3 ────────────────────────────────────────────────────────────────────
+
+def _plan():
+    return {"title": "Clap Song", "lyrics": t15.LYRICS, "suno_style": "kids pop", "scenes": []}
+
+
+def test_song_check():
+    _install()
+    from pipeline import songqc
+    problems = []
+    job = _TMP / "songjob"
+    shutil.rmtree(job, ignore_errors=True)
+    job.mkdir(parents=True)
+    State.song_scores = [4, 8]
+    song, rep = songqc.make_song(_plan(), job, "te", lambda *a: None)
+    if rep.get("chosen") != 2 or State.lyria_calls != 2 or not song.exists():
+        problems.append(f"unclear first song not replaced: chosen {rep.get('chosen')}, "
+                        f"{State.lyria_calls} songs")
+    song.unlink()
+    State.song_scores = []
+    songqc.make_song(_plan(), job, "te", lambda *a: None)
+    if State.lyria_calls != 2:
+        problems.append(f"retry paid for {State.lyria_calls - 2} more songs")
+
+    # every try unclear -> stop before any picture
+    _db("songfail")
+    from app import db
+    import config
+    from pipeline import runner
+    db.create_song("unclear-song", "unclear song", "Unclear", ["te"])
+    vid = db.list_videos()[0]["id"]
+    vjob = runner.job_dir_for(db.get_video(vid))
+    shutil.rmtree(vjob, ignore_errors=True)
+    saved = (config.SONG_PROVIDER, config.VIDEO_PROVIDER, dict(t13.PLAN))
+    config.SONG_PROVIDER, config.VIDEO_PROVIDER = "lyria", "veo"
+    t13.PLAN["lyrics"] = t15.LYRICS
+    State.song_scores = [3, 4, 2]
+    images_before, lyria_before = State.image_calls, State.lyria_calls
+    try:
+        runner.render(vid, lambda *a: None)
+        problems.append("render went on with an unclear song")
+    except songqc.SongNotClear as e:
+        if "Nothing else was paid for" not in str(e) or "/songs suno" not in str(e):
+            problems.append(f"message: {e}")
+    finally:
+        config.SONG_PROVIDER, config.VIDEO_PROVIDER = saved[0], saved[1]
+        t13.PLAN.clear()
+        t13.PLAN.update(saved[2])
+    if State.image_calls != images_before:
+        problems.append("pictures were paid for after the song failed")
+    if State.lyria_calls - lyria_before != 3:
+        problems.append(f"{State.lyria_calls - lyria_before} songs tried, expected 3")
+    if (vjob / "song.mp3").exists() or list(vjob.glob("song_try*.mp3")) or not list(vjob.glob("song_rejected_*")):
+        problems.append("failed tries not moved aside (a retry must make new ones)")
+    shutil.rmtree(vjob, ignore_errors=True)
+    if problems:
+        return bad("16.3 song check", "; ".join(problems))
+    return ok("16.3 song check", "unclear song replaced, retry free, 3 unclear tries stop before pictures")
+
+
+# ── 16.4 ────────────────────────────────────────────────────────────────────
+
+def test_voice():
+    _install()
+    _db("voice")
+    tg = _telegram()
+    from pipeline import songqc
+    problems = []
+    ref = _TMP / "old_song.mp3"
+    t13._song_mp3(ref, seconds=20)
+    tg._download = lambda path: ref.read_bytes()
+    n = len(SENT)
+    tg.handle_update(_msg("/voice"))
+    prompt_id = 5000 + len(SENT)
+    tg.handle_update(_msg("", reply_to=prompt_id,
+                          audio={"file_id": "f1", "file_size": ref.stat().st_size, "file_name": "old.mp3"}))
+    texts = " ".join(_texts(n))
+    if not songqc.VOICE_REF.exists() or not (songqc.profile() or {}).get("vocal_prompt"):
+        problems.append("reference or profile not saved")
+    if "Channel voice saved" not in texts or "TEST-VOICE" not in texts:
+        problems.append(f"reply: {texts[-300:]!r}")
+    if "TEST-VOICE" not in songqc.lyria_prompt(_plan(), "te"):
+        problems.append("new songs are not asked for in the saved voice")
+    job = _TMP / "voicejob"
+    shutil.rmtree(job, ignore_errors=True)
+    job.mkdir(parents=True)
+    songqc.make_song(_plan(), job, "te", lambda *a: None)
+    if not State.score_parts or State.score_parts[-1] != 2:
+        problems.append(f"song check did not hear the reference ({State.score_parts})")
+    # an audio file that is NOT a reply to /voice (and long after it) is still a song upload
+    from app import db
+    db.set_config("tg_voice_wait", "2000-01-01T00:00:00+00:00")
+    if tg._wants_voice(_msg("", audio={"file_id": "x"})["message"]):
+        problems.append("a later audio file was taken as the voice")
+    if problems:
+        return bad("16.4 channel voice", "; ".join(problems))
+    return ok("16.4 channel voice", "/voice saves the profile; songs asked in it and scored against it")
+
+
+# ── 16.5 ────────────────────────────────────────────────────────────────────
+
+def test_frame_check():
+    _install()
+    from pipeline import shots
+    problems = []
+    out = _TMP / "frames"
+    shutil.rmtree(out, ignore_errors=True)
+    shot_list = [{"id": 1, "action": "Toto and Mimi clap in a garden", "camera": "medium"},
+                 {"id": 2, "action": "Ammamma claps with them", "camera": "wide"}]
+    State.frame_scores = [4, 9, 3, 2]          # shot 1: bad then good; shot 2: bad, still bad
+    clips, frames, rep = shots.make_shots(shot_list, {1: 4, 2: 4}, out)
+    if rep["frames_redrawn"] != 2 or rep["images"] != 4:
+        problems.append(f"redraws {rep['frames_redrawn']}, images {rep['images']}")
+    if rep["frames_off"] != [2]:
+        problems.append(f"off-model list {rep['frames_off']}")
+    qc = json.loads((out / "frame_qc.json").read_text())
+    if qc["1"]["score"] != 9 or qc["2"]["score"] != 3:
+        problems.append(f"kept the wrong frame: {qc}")
+    if "SILVER-WHITE" not in shots._frame_prompt("Ammamma claps", "wide") or \
+            "SILVER" in shots._frame_prompt("Toto claps", "wide"):
+        problems.append("Ammamma not cast only when needed")
+    if problems:
+        return bad("16.5 frame check", "; ".join(problems))
+    return ok("16.5 frame check", "off-model frame redrawn once, better one kept, still-bad flagged")
+
+
+# ── 16.6 ────────────────────────────────────────────────────────────────────
+
+def test_editing():
+    from pipeline import shots
+    problems = []
+    timed = [{"i": 1, "start": 1.9, "end": 3.0}, {"i": 2, "start": 2.6, "end": 4.0},
+             {"i": 3, "start": 2.65, "end": 5.0}, {"i": 4, "start": 6.1, "end": 7.0}]
+    cut = shots.snap(timed, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+    got = [c["cut"] for c in cut]
+    if got[0] != 2.0 or got[1] != 2.6 or got[2] < got[1] + 0.3 or got[3] != 6.0:
+        problems.append(f"cuts {got}")
+    if [c["start"] for c in cut] != [1.9, 2.6, 2.65, 6.1]:
+        problems.append("sung times were changed")
+    slots = [{"scene_id": 5, "duration": 2.0}, {"scene_id": 6, "duration": 2.0},
+             {"scene_id": 5, "duration": 2.0}, {"scene_id": 5, "duration": 2.0}]
+    offs = [s["offset"] for s in shots.set_speeds(slots, {5: 6, 6: 4}) if s["scene_id"] == 5]
+    if offs[0] != 0 or len(set(offs)) != 3:
+        problems.append(f"repeat offsets {offs}")
+    if problems:
+        return bad("16.6 beat cuts and varied repeats", "; ".join(problems))
+    return ok("16.6 beat cuts and varied repeats", f"cuts {got}; repeats start at {offs}")
+
+
+# ── 16.7 ────────────────────────────────────────────────────────────────────
+
+def test_signature():
+    _, veo = _install()
+    from pipeline import shots
+    spike = {"id": shots.SPIKE_ID, "action": shots.SPIKE_ACTION, "camera": "close-up"}
+    a, b = _TMP / "sigA", _TMP / "sigB"
+    shots.make_shots([spike, {"id": 1, "action": "Toto jumps", "camera": "wide"}], {0: 8, 1: 4}, a)
+    calls = len(veo.calls)
+    _, frames, rep = shots.make_shots([spike, {"id": 1, "action": "Mimi spins", "camera": "close"}],
+                                      {0: 8, 1: 4}, b)
+    problems = []
+    if len(veo.calls) - calls != 1:
+        problems.append(f"second video made {len(veo.calls) - calls} Veo calls, expected 1")
+    if not rep["signature_reused"] or frames[shots.SPIKE_ID] != shots.SIGNATURE_FRAME:
+        problems.append("signature not reused")
+    if rep["veo_seconds"] != 4:
+        problems.append(f"veo seconds {rep['veo_seconds']}")
+    if problems:
+        return bad("16.7 signature close-up", "; ".join(problems))
+    return ok("16.7 signature close-up", "made once; next video reuses it free")
+
+
+# ── 16.8 ────────────────────────────────────────────────────────────────────
+
+def test_quality_gate():
+    if not shutil.which("ffmpeg"):
+        return skip("16.8 quality gate", "ffmpeg not installed")
+    _install()
+    _db("gate")
+    import config
+    from app import db
+    from pipeline import qc, runner
+    db.create_song("gate-song", "gate song", "Gate", ["te"])
+    vid = db.list_videos()[0]["id"]
+    job = runner.job_dir_for(db.get_video(vid))
+    shutil.rmtree(job, ignore_errors=True)
+    saved = (config.SONG_PROVIDER, config.VIDEO_PROVIDER, qc.check)
+    config.SONG_PROVIDER, config.VIDEO_PROVIDER = "lyria", "kenburns"
+    qc.check = lambda *a, **k: {"overall": "FAIL", "checks": [
+        {"name": "length", "status": "FAIL", "detail": "12.0s for a 30.0s song (mismatch)"}]}
+    problems = []
+    try:
+        orig = runner.plan
+        runner.plan = lambda video_id, progress, scenes=11: orig(video_id, progress, scenes=4)
+        runner.render(vid, lambda *a: None)
+        problems.append("a FAIL reached the review")
+    except RuntimeError as e:
+        if "Quality check failed" not in str(e) or "mismatch" not in str(e):
+            problems.append(f"message {e}")
+    finally:
+        runner.plan = orig
+        config.SONG_PROVIDER, config.VIDEO_PROVIDER, qc.check = saved
+    if (job / "final.mp4").exists():
+        problems.append("the failed final was kept (Retry would reuse it)")
+    if db.get_video(vid)["stage"] == "awaiting_approval":
+        problems.append("video marked for approval")
+    shutil.rmtree(job, ignore_errors=True)
+    if problems:
+        return bad("16.8 quality gate", "; ".join(problems))
+    return ok("16.8 quality gate", "FAIL stops before review and the final is rebuilt on Retry")
+
+
+# ── 16.9 ────────────────────────────────────────────────────────────────────
+
+def test_make_now():
+    db = _db("make")
+    tg = _telegram()
+    from app import autopilot, jobs, spend
+    import config
+    config.GEMINI_API_KEY = None                 # topic bank, no network
+    started = []
+
+    def fake_start(kind, video_id, created_by):
+        jid = db.create_job(kind, video_id, created_by=created_by)
+        db.update_job(jid, status="running", pid=0)
+        started.append((kind, video_id, created_by))
+        return jid
+    saved = (jobs.start, autopilot.jobs.start, jobs.busy)
+    jobs.start = autopilot.jobs.start = fake_start
+    problems = []
+    try:
+        autopilot.set_setting("max_per_day", "1")
+        jid = db.create_job("render", None, created_by="autopilot")   # today's render is used up
+        db.update_job(jid, status="completed")
+        jobs.busy = autopilot.jobs.busy = lambda: None
+        n = len(SENT)
+        tg.handle_update(_msg("/make counting mangoes"))
+        if not started or started[-1][2] != "telegram" or "Making #" not in " ".join(_texts(n)):
+            problems.append(f"/make did not start past the daily cap ({started}, {_texts(n)})")
+        jobs.busy = autopilot.jobs.busy = lambda: {"type": "render", "video_id": 9}
+        k = len(started)
+        tg.handle_update(_msg("/make"))
+        if len(started) != k or "Busy" not in " ".join(_texts(n)):
+            problems.append("/make started while busy")
+        jobs.busy = autopilot.jobs.busy = lambda: None
+        spend.set_budget(5)
+        spend.record("veo", 60, 3.0)
+        tg.handle_update(_msg("/make"))
+        if len(started) != k or "⛔" not in " ".join(_texts(n)):
+            problems.append("/make started past the budget")
+        for v in db.list_videos():                  # nothing in flight, autopilot on, cap free
+            db.set_stage(v["id"], "rejected")
+        autopilot.set_setting("enabled", "1")
+        autopilot.set_setting("max_per_day", "10")
+        did = autopilot.tick()
+        if did != "budget reached":
+            problems.append(f"autopilot tick ignored the budget ({did!r})")
+    finally:
+        jobs.start, autopilot.jobs.start, jobs.busy = saved
+        autopilot.jobs.busy = saved[2]
+    if problems:
+        return bad("16.9 /make", "; ".join(problems))
+    return ok("16.9 /make", "starts now past the daily cap; busy and budget refuse")
+
+
+# ── 16.10 ───────────────────────────────────────────────────────────────────
+
+def test_full_render():
+    if not shutil.which("ffmpeg"):
+        return skip("16.10 full render with checks", "ffmpeg not installed")
+    _, veo = _install()
+    db = _db("full")
+    tg = _telegram()
+    import config
+    from app import spend
+    from pipeline import runner
+    saved = (config.SONG_PROVIDER, config.VIDEO_PROVIDER, dict(t13.PLAN))
+    config.SONG_PROVIDER, config.VIDEO_PROVIDER = "lyria", "veo"
+    config.GEMINI_API_KEY = "test-key"
+    t13.PLAN["lyrics"] = t15.LYRICS
+    db.create_song("clap-full", "clap song", "Clap Song", ["te"])
+    vid = db.list_videos()[0]["id"]
+    job = runner.job_dir_for(db.get_video(vid))
+    shutil.rmtree(job, ignore_errors=True)
+    State.song_scores = [5, 9]                  # first song unclear
+    problems = []
+    try:
+        runner.render(vid, lambda *a: None)
+        p = runner._load(job)
+        q = p.get("qc") or {}
+        if q.get("overall") not in ("PASS", "WARN"):
+            problems.append(f"qc {q}")
+        names = {c["name"] for c in q.get("checks", [])}
+        need = {"length", "sound", "loudness", "black frames", "frozen picture", "lyric sync", "song",
+                "animation", "characters"}
+        if not need <= names:
+            problems.append(f"qc misses {need - names}")
+        if p["song_qc"].get("chosen") != 2:
+            problems.append("unclear song kept")
+        expect = round(2 * config.SONG_PRICE + State.image_calls * config.IMAGE_PRICE
+                       + sum(c.config.duration_seconds for c in veo.calls) * config.VEO_PRICE_PER_SEC, 2)
+        if abs(spend.video_total(vid) - expect) > 0.02:
+            problems.append(f"ledger ${spend.video_total(vid)} vs calls ${expect}")
+        n = len(SENT)
+        tg.send_review(vid)
+        texts = " ".join(_texts(n))
+        if "Quality check" not in texts or "This video $" not in texts or "lyric sync" not in texts:
+            problems.append(f"review lacks the QC report: {texts[-400:]!r}")
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        problems.append(f"{type(e).__name__}: {e}")
+    finally:
+        config.SONG_PROVIDER, config.VIDEO_PROVIDER = saved[0], saved[1]
+        t13.PLAN.clear()
+        t13.PLAN.update(saved[2])
+        shutil.rmtree(job, ignore_errors=True)
+    if problems:
+        return bad("16.10 full render with checks", "; ".join(problems))
+    return ok("16.10 full render with checks",
+              f"song retried, {q['overall']} report in review, ledger ${spend.video_total(vid):.2f} matches")
+
+
+def run():
+    try:
+        import google.genai  # noqa: F401
+    except Exception as e:
+        return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
+    return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
+                               test_editing, test_signature, test_quality_gate, test_make_now,
+                               test_full_render)]
+
+
+if __name__ == "__main__":
+    from run_all import report
+    rs = run()
+    report("Quality gates and spend guard", rs)
+    sys.exit(1 if any(r.status == "FAIL" for r in rs) else 0)

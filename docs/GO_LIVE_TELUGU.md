@@ -223,12 +223,20 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
 | `/slots` | తర్వాతి publish times |
 | `/pause` / `/resume` | కొత్త videos ఆపడం / మళ్ళీ మొదలుపెట్టడం (approve చేసినవి upload అవుతూనే ఉంటాయి) |
 | `/topic Bathukamma flowers song` | మీ idea ని queue లో పెడుతుంది (తర్వాతి video అదే అవుతుంది) |
+| `/make` లేదా `/make Bathukamma song` | ఇప్పుడే కొత్త video మొదలుపెడుతుంది (daily limit దాటి; budget మాత్రం check చేస్తుంది) |
+| `/cost` | ఈ నెల Gemini ఖర్చు, ప్రతి video ఖర్చు, ఇంకా ఎన్ని videos కి budget ఉంది |
+| `/budget 60` | నెల budget ($). 50%, 80%, 100% దాటితే Telegram alert; 100% దాటితే కొత్త videos ఆగిపోతాయి |
+| `/voice` | Channel పాత song (MP3) ఒకసారి పంపితే, కొత్త songs అదే voice లో చేసి compare చేస్తుంది |
+| `/songs auto` / `/songs suno` | Songs automatic (Lyria) లేదా మీరు Suno లో చేసి MP3 పంపడం |
+| `/retry` | Fail / ఆగిపోయిన video ని మళ్ళీ మొదలుపెడుతుంది (ఇప్పటికే చేసినవి మళ్ళీ pay చేయదు) |
 
 ### ఖర్చు control (default, dashboard → Autopilot లో మార్చుకోవచ్చు)
 - **Publish slots:** Mon, Wed, Fri సాయంత్రం 6:00 IST (వారానికి 3 videos).
 - **రోజుకు గరిష్టం 1 కొత్త render.**
 - **Pipeline లో గరిష్టం 3 videos** (review లో ఉన్నవి, schedule అయినవి కలిపి). మీరు approve చేయకపోతే ఇంకా కొత్తవి తయారు చేయదు, కాబట్టి డబ్బు వృథా కాదు.
 - **Fail అయితే:** Telegram లో **🔁 Retry** button వస్తుంది. మీరు నొక్కే వరకు మళ్ళీ try చేయదు.
+- **Quality gates (automatic):** song ని Gemini విని Telugu clarity, channel voice score ఇస్తుంది (బాగోలేకపోతే 3 సార్లు వరకు కొత్త song; అయినా బాగోలేకపోతే pictures కి pay చేయకుండా ఆగుతుంది). ప్రతి first frame ని character sheet తో compare చేసి, తేడా ఉంటే ఒకసారి మళ్ళీ గీస్తుంది. చివరి video కి length, sound, loudness (-14 LUFS), black/frozen frames, lyric sync check; FAIL అయితే review కి రాదు.
+- **AI Studio spend cap:** aistudio.google.com → **Spend** → **Monthly spend cap** → **Edit spend cap** లో కూడా limit పెట్టండి (Google ~10 నిమిషాల ఆలస్యంతో ఆపుతుంది).
 
 ### మీ రోజువారీ పని
 Telegram లో వచ్చిన preview చూసి **Approve / Redo / Reject** నొక్కడం. Manual song mode లో అయితే Suno MP3 reply గా పంపడం కూడా. ఇంకేమీ లేదు.

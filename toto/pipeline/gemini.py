@@ -21,15 +21,30 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from config import (GEMINI_API_KEY, GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL, LYRIA_MODEL,
-                    VEO_MODEL, VEO_RESOLUTION)
+from config import (GEMINI_API_KEY, GEMINI_FREE_API_KEY, GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL,
+                    LYRIA_MODEL, VEO_MODEL, VEO_RESOLUTION, VEO_PRICE_PER_SEC, IMAGE_PRICE,
+                    SONG_PRICE, TEXT_PRICE_IN_PER_M, TEXT_PRICE_OUT_PER_M)
 
 
 class GeminiError(RuntimeError):
-    pass
+    code = None                 # HTTP status from Google, when there was one
 
 
 _CLIENT = None
+_FREE_CLIENT = None
+
+# Called as on_spend(kind, units, usd, note) after every paid call; the render
+# points it at the spend ledger (app/spend.py). Never allowed to break a call.
+on_spend = None
+
+
+def _spend(kind: str, units: float, usd: float, note: str = ""):
+    if on_spend is None:
+        return
+    try:
+        on_spend(kind, units, usd, note)
+    except Exception as e:
+        print(f"   [WARN] spend not recorded: {e}")
 
 # The SDK waits forever by default; one stalled connection then froze a render
 # for hours with no error. Every call now gives up after this and is retried.
@@ -48,6 +63,46 @@ def client():
         _CLIENT = genai.Client(api_key=GEMINI_API_KEY,
                                http_options=types.HttpOptions(timeout=TIMEOUT_MS))
     return _CLIENT
+
+
+def free_client():
+    """Client for the optional free-tier key (text-only work), or None."""
+    global _FREE_CLIENT
+    if _FREE_CLIENT is None and GEMINI_FREE_API_KEY:
+        from google import genai
+        from google.genai import types
+        _FREE_CLIENT = genai.Client(api_key=GEMINI_FREE_API_KEY,
+                                    http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+    return _FREE_CLIENT
+
+
+def _text_call(make, what: str, attempts: int = 4):
+    """Text-only work: the free key first (costs nothing), the paid key if it is busy.
+    `make(c)` builds the request for client c. Paid text use is recorded."""
+    free = free_client()
+    if free is not None:
+        try:
+            return _call(lambda: make(free), what, attempts=2)
+        except GeminiError as e:
+            if e.code not in (403, 429) and "quota" not in str(e).lower():
+                raise
+            print(f"   {what}: free key busy ({e.code}); using the paid key")
+    resp = _call(lambda: make(client()), what, attempts=attempts)
+    _text_cost(resp, what)
+    return resp
+
+
+def _text_cost(resp, what: str):
+    u = getattr(resp, "usage_metadata", None)
+    if u is None:
+        return
+    tin = getattr(u, "prompt_token_count", 0) or 0
+    tout = (getattr(u, "candidates_token_count", 0) or 0) + (getattr(u, "thoughts_token_count", 0) or 0)
+    if not isinstance(tin, (int, float)) or not isinstance(tout, (int, float)):
+        return
+    usd = tin * TEXT_PRICE_IN_PER_M / 1e6 + tout * TEXT_PRICE_OUT_PER_M / 1e6
+    if usd > 0:
+        _spend("text", 1, usd, what)
 
 
 def _call(fn, what: str, attempts: int = 4):
@@ -75,7 +130,9 @@ def _call(fn, what: str, attempts: int = 4):
                             "billing on the key in Google AI Studio.")
                 elif code in (400, 404) and "model" in str(e).lower():
                     hint = " The model id may be retired; set a current one in toto.env."
-                raise GeminiError(f"{what} failed ({code}): {e}.{hint}") from e
+                err = GeminiError(f"{what} failed ({code}): {e}.{hint}")
+                err.code = code
+                raise err from e
             print(f"   {what}: HTTP {code}, retrying in {delay}s...")
             time.sleep(delay)
             delay *= 2
@@ -90,7 +147,7 @@ def _parts(response):
 def plan_json(system: str, prompt: str) -> str:
     """Return the model's JSON text for the lyrics/scene plan."""
     from google.genai import types
-    resp = _call(lambda: client().models.generate_content(
+    resp = _text_call(lambda c: c.models.generate_content(
         model=GEMINI_TEXT_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
@@ -126,6 +183,7 @@ def image(prompt: str, references: list[Path], dest: Path) -> Path:
             image_config=types.ImageConfig(aspect_ratio="16:9"),
         ),
     ), "Gemini image")
+    _spend("image", 1, IMAGE_PRICE, dest.name)       # billed per generated image
     for p in _parts(resp):
         if p.inline_data and (p.inline_data.mime_type or "").startswith("image/"):
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +208,7 @@ def song(prompt: str, dest: Path) -> Path:
         model=LYRIA_MODEL, contents=prompt,
         config=types.GenerateContentConfig(http_options=types.HttpOptions(timeout=SONG_TIMEOUT_MS)),
     ), "Lyria song", attempts=3)
+    _spend("song", 1, SONG_PRICE, dest.name)
     for p in _parts(resp):
         if p.inline_data and (p.inline_data.mime_type or "").startswith("audio/"):
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -162,7 +221,7 @@ def json_reply(system: str, prompt: str, parts: list | None = None, what: str = 
     """JSON text from the text model; `parts` can carry audio or images to look at."""
     from google.genai import types
     contents = list(parts or []) + [prompt]
-    resp = _call(lambda: client().models.generate_content(
+    resp = _text_call(lambda c: c.models.generate_content(
         model=GEMINI_TEXT_MODEL,
         contents=contents,
         config=types.GenerateContentConfig(
@@ -176,6 +235,11 @@ def json_reply(system: str, prompt: str, parts: list | None = None, what: str = 
     if not text.strip():
         raise GeminiError(f"{what}: no answer from Gemini")
     return text
+
+
+def image_part(path: Path):
+    from google.genai import types
+    return types.Part.from_bytes(data=path.read_bytes(), mime_type=_mime(path))
 
 
 def audio_part(path: Path):
@@ -213,6 +277,8 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
         time.sleep(VEO_POLL_SECONDS)
         waited += VEO_POLL_SECONDS
         op = _call(lambda: client().operations.get(op), "Veo status")
+    # Counted even when Veo then refuses the shot: over-counting keeps the budget safe.
+    _spend("veo", int(seconds), int(seconds) * VEO_PRICE_PER_SEC, dest.name)
     if op.error:
         msg = str(op.error.get("message") if isinstance(op.error, dict) else op.error)
         if any(w in msg.lower() for w in ("safety", "filter", "blocked", "responsible ai", "rai")):

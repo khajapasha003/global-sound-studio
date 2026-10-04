@@ -88,9 +88,22 @@ class FakeVeo:
         return _clip_bytes(file._secs)
 
 
+def _isolate_brand():
+    """The shared signature shot and channel voice live in output/_brand on the server;
+    tests use a throwaway folder so they never touch (or depend on) real ones."""
+    from pipeline import shots, songqc
+    brand = Path(tempfile.mkdtemp(prefix="totomimi_brand_"))
+    shots.BRAND, shots.SIGNATURE_FRAME, shots.SIGNATURE_CLIP = (
+        brand, brand / "signature.jpg", brand / "signature.mp4")
+    songqc.BRAND, songqc.VOICE_REF, songqc.VOICE_PROFILE = (
+        brand, brand / "voice_reference.mp3", brand / "voice_profile.json")
+    return brand
+
+
 def _install(refuse_words=()):
     """Fake Gemini (text, images, Lyria, timing, shot plan) + fake Veo."""
     models = t13._install_fake()
+    _isolate_brand()
     from pipeline import gemini
     veo = FakeVeo(refuse_words)
     base = models.generate_content
@@ -285,8 +298,10 @@ def test_full_render_veo():
         if r.get("timing") != "audio":
             problems.append("timing did not come from the audio")
         starts = {s.get("line"): s["start"] for s in p["slots"] if s.get("line")}
-        if any(abs(starts.get(i, -9) - a) > 0.01 for i, (a, _) in enumerate(TIMES, 1)
+        from pipeline import shots as shot_mod
+        if any(abs(starts.get(i, -9) - a) > shot_mod.SNAP_WINDOW + 0.01 for i, (a, _) in enumerate(TIMES, 1)
                if i not in (4, 8)):          # 4 and 8 repeat 3 and 7: the same shot plays on
+                                             # (cuts may move to the beat, at most SNAP_WINDOW)
             problems.append(f"shots not cut on line starts: {starts}")
         # Telegram review mentions the animation and the refused shot
         notify.telegram_config = lambda: ("token", "555")
