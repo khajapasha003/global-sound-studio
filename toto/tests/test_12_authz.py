@@ -20,7 +20,10 @@ from test_11_auth import _client, GOOD, EMAIL  # noqa: E402
 VIEWER = "viewer@totomimi.com"
 PUBLIC_ALLOWED = {"/api/auth/login", "/api/auth/me", "/api/health/live",
                   "/api/auth/forgot-password", "/api/auth/reset-password",
-                  "/api/docs", "/api/openapi.json", "/api/docs/oauth2-redirect"}
+                  "/api/docs", "/api/openapi.json", "/api/docs/oauth2-redirect",
+                  # Instagram's servers download a Short here: no session, but only a
+                  # signed, unexpired link to one Short works (checked in z1 below, 16.16)
+                  "/api/share/{exp}/{sig}/{path:path}"}
 
 
 def run():
@@ -49,6 +52,10 @@ def run():
                 # 401 = no session, 403 = session-less CSRF rejection: both closed.
                 if r.status_code not in (401, 403):
                     leaks.append(f"{m} {probe} -> {r.status_code}")
+        for probe in ("/api/share/9999999999/0000/x/short_1_0s.mp4", "/api/share/1/abc/../totomimi.db"):
+            r = c.get(probe)
+            if r.status_code != 404:
+                leaks.append(f"GET {probe} (unsigned share link) -> {r.status_code}")
         if leaks:
             return bad("Z1 every /api route needs a session", "; ".join(leaks[:6]),
                        "add Depends(auth.require_user) or require_admin to those routes")

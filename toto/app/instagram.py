@@ -28,7 +28,7 @@ from app import db
 
 # Meta versions the Graph API and retires old versions on a schedule.
 # Override with IG_GRAPH_VERSION in .env when Meta deprecates this one.
-GRAPH_VERSION = os.getenv("IG_GRAPH_VERSION", "v21.0")
+from config import META_GRAPH_VERSION as GRAPH_VERSION   # v25.0 unless toto.env says otherwise
 _BASE = f"https://graph.facebook.com/{GRAPH_VERSION}"
 
 # Reels specs Meta enforces on upload

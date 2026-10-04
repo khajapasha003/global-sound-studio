@@ -23,6 +23,17 @@ def main(job_id: int) -> int:
         print(f"[{pct:3d}%] {msg}", flush=True)
         db.update_job(job_id, status="running", progress=int(pct), message=msg)
 
+    if job["type"] == "social":               # Reels on Instagram/Facebook; each post handles its own errors
+        from app import social
+        try:
+            done = social.run_due()
+        except Exception as e:
+            traceback.print_exc()
+            db.update_job(job_id, status="failed", message=f"{type(e).__name__}: {e}"[:500])
+            return 1
+        db.update_job(job_id, status="completed", progress=100, result=json.dumps(done))
+        return 0
+
     from pipeline import runner
     video_id = job["video_id"]
     try:

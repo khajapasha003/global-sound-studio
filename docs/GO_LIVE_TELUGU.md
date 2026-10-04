@@ -241,6 +241,7 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
 - **Google daily limit (429, ⏳):** ప్రతి model కి రోజుకు ఇన్ని requests అని Google limit ఉంటుంది (మీ limits: aistudio.google.com/rate-limit). అది అయిపోతే bot "⏳ #N paused for today" అని చెప్పి, midnight Pacific time (IST మధ్యాహ్నం 12:30, నవంబర్–మార్చి లో 1:30) తర్వాత ఆ video ని తనే continue చేస్తుంది. అప్పటికే తయారైన shots మళ్ళీ pay చేయదు. మీరు ఏమీ చేయనక్కర్లేదు.
 - **YouTube API audit:** audit pass అయ్యే వరకు server upload చేసిన video ని YouTube Private గా lock చేస్తుంది (appeal లేదు). అందుకే Approve తర్వాత bot Telegram కి upload pack పంపుతుంది (video, thumbnail, 3 Shorts, title/description/tags, schedule times); YouTube Studio లో upload చేయండి. Audit approve అయ్యాక: `echo 'YOUTUBE_API_AUDITED=1' | sudo tee -a /etc/toto.env` → deploy.sh → అప్పటి నుండి upload automatic.
 - **Shorts:** ప్రతి video కి 3 Shorts (song లో వేర్వేరు భాగాలు), video తర్వాతి రోజు నుండి 07:30 / 17:30 IST కి.
+- **Instagram + Facebook Reels:** ప్రతి Short, YouTube Short time కే Instagram Reel + Facebook Page Reel గా auto post అవుతుంది (📱 Telegram లో). ఒకసారి setup: Meta app (developers.facebook.com) → `bash /srv/toto/app/toto/deploy/lightsail/setup_meta.sh` (App ID, App Secret, Graph API Explorer token).
 - **Veo limit:** Google రోజుకు 10 Veo shots ఇస్తుంది; కొత్త video కి గరిష్టం 9 shots, కాబట్టి ఒక video ఒక రోజులో పూర్తవుతుంది.
 - **AI Studio spend cap:** aistudio.google.com → **Spend** → **Monthly spend cap** → **Edit spend cap** లో కూడా limit పెట్టండి (Google ~10 నిమిషాల ఆలస్యంతో ఆపుతుంది).
 

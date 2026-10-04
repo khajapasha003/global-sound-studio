@@ -166,6 +166,16 @@ def run(song: bool = False, say=print) -> dict:
                     "Telugu: 'Toto Mimi, randi randi, aadukundam!'", dest)
         return "PASS", f"{config.LYRIA_MODEL} made a song ({dest.stat().st_size // 1024} KB)"
 
+    def meta():
+        from app import social
+        res = social.check()
+        bad = [f"{n}: {d}" for n, st, d in res if st == "FAIL"]
+        good = [f"{n} {d}" for n, st, d in res if st == "PASS"]
+        if bad:
+            return "FAIL", "; ".join(bad)
+        skipped = [n for n, st, _ in res if st == "SKIP"]
+        return "PASS", "; ".join(good) + (f"; {', '.join(skipped)} not connected yet" if skipped else "")
+
     say("🔎 Live check with the real keys…")
     step("Gemini text", text)
     step("Gemini listening (song timing and checks)", audio)
@@ -173,6 +183,9 @@ def run(song: bool = False, say=print) -> dict:
     step("Character check", frame_check)
     step("Veo animation", veo)
     step("YouTube upload token", youtube)
+    from app import social
+    if any(social.ready(pf, config.DEFAULT_LANG) for pf in social.PLATFORMS):
+        step("Instagram + Facebook Reels", meta)       # only once connected (setup_meta.sh)
     if song:
         step("Lyria song", lyria)
     if any("(402)" in r["detail"] or "prepayment credits" in r["detail"].lower() for r in results):

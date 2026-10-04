@@ -108,7 +108,13 @@ def resolved_provider(step: str) -> str:
 # Instagram Graph API (Business/Creator account linked to a Facebook Page)
 IG_APP_ID         = os.getenv("IG_APP_ID")
 IG_APP_SECRET     = os.getenv("IG_APP_SECRET")
-IG_ACCESS_TOKEN   = os.getenv("IG_ACCESS_TOKEN")     # long-lived page token
+# One long-lived Facebook Page token posts the Shorts as Reels on the Page AND on
+# the Instagram account linked to it (deploy/lightsail/setup_meta.sh fills these).
+META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", os.getenv("IG_GRAPH_VERSION", "v25.0"))
+META_PAGE_ID      = os.getenv("META_PAGE_ID", "")
+META_PAGE_TOKEN   = os.getenv("META_PAGE_TOKEN", "")
+IG_ACCESS_TOKEN   = os.getenv("IG_ACCESS_TOKEN") or META_PAGE_TOKEN or None   # long-lived page token
+YOUTUBE_CHANNEL_URL = os.getenv("YOUTUBE_CHANNEL_URL", "")     # "Full song" link in Reel captions
 
 # ---------- MODEL ----------
 # One place to change the Claude model. Retired IDs return 404, so this is

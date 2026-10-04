@@ -358,6 +358,14 @@ def _migrate(c):
         if col not in cols:
             c.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
 
+    # each Short is also posted as an Instagram Reel and a Facebook Reel (app/social.py)
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(shorts)")}
+    for key in ("ig", "fb"):
+        for col, ddl in ((f"{key}_id", "TEXT"), (f"{key}_error", "TEXT"),
+                         (f"{key}_tries", "INTEGER NOT NULL DEFAULT 0"), (f"{key}_at", "TEXT")):
+            if col not in cols:
+                c.execute(f"ALTER TABLE shorts ADD COLUMN {col} {ddl}")
+
     # older code re-inserted the milestone seed on every init(); collapse dupes
     c.execute("DELETE FROM milestones WHERE id NOT IN "
               "(SELECT MIN(id) FROM milestones GROUP BY phase, task)")

@@ -34,6 +34,8 @@ Quality gates and the spend guard.
         while the YouTube API project is not audited nothing is uploaded (it would
         be locked Private) and the upload pack comes to Telegram; a retry never
         uploads the video twice; a video needs at most one day of Veo
+  16.16 Reels: each Short goes to Instagram and Facebook at its time, once; the
+        signed link serves only that Short; retry after 30 min, ❌ after 3 tries
 
 Offline, spends nothing.
 """
@@ -1094,6 +1096,191 @@ def test_posting():
               "unaudited; no double upload; ≤9 Veo shots per video")
 
 
+# ── 16.16 ───────────────────────────────────────────────────────────────────
+
+class _Resp:
+    def __init__(self, body, status=200):
+        self._body, self.status_code, self.text = body, status, json.dumps(body)
+
+    def json(self):
+        return self._body
+
+
+def test_reels():
+    """Each Short goes to Instagram and Facebook as a Reel at its time, once; failures retry, then alert."""
+    import datetime as dt
+    import os
+    import time
+    import config
+    import requests
+    db = _db("reels")
+    _telegram()
+    from app import autopilot, instagram, jobs, server, social
+    from pipeline import runner
+    problems = []
+    ALERTS.clear()
+    utc = dt.timezone.utc
+
+    # the signed link Instagram downloads from: only this Short, only until it expires
+    db.create_song("reels", "reels test", "", ["te"])
+    vid = db.list_videos()[0]["id"]
+    v = db.get_video(vid)
+    job = runner.job_dir_for(v)
+    job.mkdir(parents=True, exist_ok=True)
+    (job / "job.json").write_text(json.dumps({"title": "Colours Song | Telugu", "tags": ["colours"],
+                                              "shorts": [{"idx": 1, "label": "Chorus"}]}))
+    short = job / "short_1_29s.mp4"
+    short.write_bytes(b"\0" * 4096)
+    (job / "final.mp4").write_bytes(b"\0" * 10)
+    rel = runner.media_path(short)
+    url = social.share_url(rel)
+    exp, sig = url.split("/api/share/")[1].split("/")[:2]
+    if social.shared_file(int(exp), sig, rel) != short.resolve() or \
+            social.shared_file(int(exp), "0" * 32, rel) is not None or \
+            social.shared_file(int(time.time()) - 5, social._sig(int(time.time()) - 5, rel), rel) is not None:
+        problems.append("share link accepted a wrong or expired signature")
+    other = runner.media_path(job / "final.mp4")
+    if social.shared_file(int(exp), social._sig(int(exp), other), other) is not None or \
+            social.shared_file(int(exp), social._sig(int(exp), "../x.mp4"), "../x.mp4") is not None:
+        problems.append("share link served a file that is not a Short")
+    try:
+        server.share(int(exp), "bad", rel)
+        problems.append("/api/share served a bad signature")
+    except Exception as e:
+        if getattr(e, "status_code", None) != 404:
+            problems.append(f"/api/share bad signature: {e}")
+    if Path(server.share(int(exp), sig, rel).path).resolve() != short.resolve():
+        problems.append("/api/share did not serve the Short")
+
+    # a scheduled video whose Short's time has come
+    db.set_stage(vid, "scheduled")
+    at = dt.datetime.now(utc) - dt.timedelta(minutes=1)
+    with db.connect() as c:
+        c.execute("INSERT INTO shorts (video_id, idx, path, publish_at) VALUES (?,?,?,?)",
+                  (vid, 1, rel, at.isoformat()))
+    calls, fail = [], {"fb_finish": 0}
+
+    def fake_post(u, data=None, json=None, headers=None, timeout=None, params=None):
+        calls.append(("POST", u, dict(data or {}) if not isinstance(data, bytes) else {"bytes": len(data)},
+                      dict(headers or {})))
+        if u.endswith("/media"):
+            return _Resp({"id": "C1"})
+        if u.endswith("/media_publish"):
+            return _Resp({"id": "M1"})
+        if "rupload.facebook.com" in u:
+            return _Resp({"success": True})
+        if u.endswith("/video_reels") and (data or {}).get("upload_phase") == "start":
+            return _Resp({"video_id": "V1", "upload_url": "https://rupload.facebook.com/video-upload/v25.0/V1"})
+        if u.endswith("/video_reels") and (data or {}).get("upload_phase") == "finish":
+            if fail["fb_finish"]:
+                fail["fb_finish"] -= 1
+                return _Resp({"error": {"code": 100, "message": "Invalid parameter"}}, 400)
+            return _Resp({"success": True})
+        return _Resp({"error": {"message": f"unexpected POST {u}"}}, 400)
+
+    def fake_get(u, params=None, timeout=None):
+        calls.append(("GET", u, dict(params or {}), {}))
+        if u.endswith("/C1"):
+            return _Resp({"status_code": "FINISHED"})
+        if u.endswith("/M1"):
+            return _Resp({"permalink": "https://www.instagram.com/reel/abc/"})
+        if u.endswith("/oauth/access_token"):
+            return _Resp({"access_token": "LONGUSER"})
+        if u.endswith("/me/accounts"):
+            return _Resp({"data": [{"id": "9", "name": "Other page", "access_token": "P9"},
+                                   {"id": "111", "name": "Toto & Mimi", "access_token": "PAGETOKEN",
+                                    "instagram_business_account": {"id": "178", "username": "totomimikids"}}]})
+        return _Resp({"error": {"message": f"unexpected GET {u}"}}, 400)
+
+    saved = (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN, instagram.IG_ACCESS_TOKEN,
+             os.environ.get("IG_USER_ID_TE"), jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy)
+    requests.post, requests.get = fake_post, fake_get
+    try:
+        if social.due():
+            problems.append("posted before Instagram/Facebook were connected")
+        config.META_PAGE_ID, config.META_PAGE_TOKEN = "111", "PAGETOKEN"
+        instagram.IG_ACCESS_TOKEN = "PAGETOKEN"
+        os.environ["IG_USER_ID_TE"] = "178"
+        if sorted(p for _, p in social.due()) != ["facebook", "instagram"]:
+            problems.append(f"due: {social.due()}")
+
+        # the autopilot starts one Reels job even while a render is running
+        started = []
+        jobs.start = autopilot.jobs.start = lambda kind, v, by: started.append(kind) or 0
+        jobs.busy = autopilot.jobs.busy = lambda: {"id": 1, "type": "render", "video_id": 5}
+        if autopilot.tick() not in ("busy", "paused") or started != ["social"]:
+            problems.append(f"tick with a Short due started {started}")
+        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[6:10]
+
+        fail["fb_finish"] = 1
+        done = social.run_due()
+        ig = next((c for c in calls if c[1].endswith("/media")), None)
+        if len(done) != 1 or not done[0].startswith("instagram "):
+            problems.append(f"first run posted {done}")
+        if not ig or ig[2].get("media_type") != "REELS" or "/api/share/" not in ig[2].get("video_url", "") \
+                or "#totomimi" not in ig[2].get("caption", ""):
+            problems.append(f"Instagram container request {ig}")
+        up = next((c for c in calls if "rupload" in c[1]), None)
+        if not up or up[2].get("bytes") != 4096 or up[3].get("Authorization") != "OAuth PAGETOKEN":
+            problems.append(f"Facebook upload request {up}")
+        with db.connect() as c:
+            row = dict(c.execute("SELECT * FROM shorts WHERE video_id=?", (vid,)).fetchone())
+        if row["ig_id"] != "M1" or row["fb_id"] or row["fb_tries"] != 1 or "Invalid parameter" not in row["fb_error"]:
+            problems.append(f"after a Facebook failure: {row}")
+        if not any("📱 Short 1" in a and "Instagram" in a and "instagram.com/reel" in a for a in ALERTS):
+            problems.append(f"Instagram post not told: {ALERTS}")
+        if social.due():
+            problems.append("a failed post was retried within 30 minutes")
+        later = dt.datetime.now(utc) + dt.timedelta(minutes=31)
+        if [p for _, p in social.due(later)] != ["facebook"]:
+            problems.append(f"retry after 30 min: {social.due(later)}")
+        social.run_due(later)
+        with db.connect() as c:
+            row = dict(c.execute("SELECT * FROM shorts WHERE video_id=?", (vid,)).fetchone())
+        if row["fb_id"] != "V1" or not any("Facebook" in a and "facebook.com/reel/V1" in a for a in ALERTS):
+            problems.append(f"Facebook retry: {row['fb_id']} {ALERTS[-1:]}")
+        if social.due(later + dt.timedelta(hours=1)):
+            problems.append("a posted Short was posted again")
+
+        # three failures: one ❌ in Telegram, then it stops trying
+        with db.connect() as c:
+            c.execute("UPDATE shorts SET fb_id=NULL, fb_tries=0, fb_at=NULL WHERE video_id=?", (vid,))
+        fail["fb_finish"] = 5
+        t = dt.datetime.now(utc)
+        for k in range(4):
+            social.run_due(t + dt.timedelta(minutes=31 * k))
+        if sum("could not be posted on Facebook" in a for a in ALERTS) != 1 or \
+                social.due(t + dt.timedelta(hours=5)):
+            problems.append("3 failed Facebook tries did not end with exactly one ❌")
+
+        # too late (3 days) or not scheduled: nothing
+        with db.connect() as c:
+            c.execute("UPDATE shorts SET ig_id=NULL, ig_tries=0, publish_at=? WHERE video_id=?",
+                      ((dt.datetime.now(utc) - dt.timedelta(days=3)).isoformat(), vid))
+        if social.due():
+            problems.append("a Short from 3 days ago would be posted now")
+
+        # setup: Explorer token → long-lived Page token, Page id, Instagram id
+        r = social.exchange("app", "secret", "short")
+        if (r["page_id"], r["page_token"], r["ig_id"], r["ig_username"]) != ("111", "PAGETOKEN", "178", "totomimikids"):
+            problems.append(f"exchange picked {r}")
+        checks = social.check()
+        if [s for _, s, _ in checks] != ["FAIL", "FAIL"] and not all(s in ("PASS", "FAIL") for _, s, _ in checks):
+            problems.append(f"check {checks}")
+    finally:
+        (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN, instagram.IG_ACCESS_TOKEN) = saved[:5]
+        if saved[5] is None:
+            os.environ.pop("IG_USER_ID_TE", None)
+        else:
+            os.environ["IG_USER_ID_TE"] = saved[5]
+        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[6:10]
+        shutil.rmtree(job, ignore_errors=True)
+    if problems:
+        return bad("16.16 Instagram + Facebook Reels", "; ".join(problems))
+    return ok("16.16 Instagram + Facebook Reels", "signed link only to the Short; posted once each at its "
+              "time; retry after 30 min, ❌ after 3; setup turns the Explorer token into the Page token")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -1102,7 +1289,7 @@ def run():
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
                                test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free,
-                               test_posting)]
+                               test_posting, test_reels)]
 
 
 if __name__ == "__main__":

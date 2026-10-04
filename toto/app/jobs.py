@@ -25,7 +25,7 @@ from pathlib import Path
 from config import OUTPUT, ROOT
 from app import db
 
-JOB_TYPES = ("render", "publish")
+JOB_TYPES = ("render", "publish", "social")   # social: Reels posting, may run beside a render
 LOG_DIR = OUTPUT / "_jobs"
 
 
@@ -101,6 +101,8 @@ def _fail(job: dict, message: str):
         elif job["type"] == "publish":
             db.update_video(vid, error=message[:500])
     db.log(f"{job['type']} job {job['id']} for video {vid}: {message}", level="error", stage="jobs")
+    if vid is None:                           # a Reels job: the next tick simply starts another
+        return
     try:
         from app import telegram_bot
         telegram_bot.notify_failed(vid, job["type"].capitalize(), message)
@@ -142,10 +144,18 @@ def busy() -> dict | None:
     return dict(row) if row else None
 
 
-def start(job_type: str, video_id: int, created_by: str) -> int:
+def social_running() -> dict | None:
+    reap_stale()
+    with db.connect() as c:
+        row = c.execute("SELECT * FROM jobs WHERE status IN ('pending', 'running') AND type='social' "
+                        "ORDER BY id LIMIT 1").fetchone()
+    return dict(row) if row else None
+
+
+def start(job_type: str, video_id: int | None, created_by: str) -> int:
     if job_type not in JOB_TYPES:
         raise ValueError(f"unknown job type {job_type!r}")
-    running = busy()
+    running = busy() if job_type != "social" else social_running()
     if running:
         raise JobConflict(f"Job {running['id']} ({running['type']} of video "
                           f"{running['video_id']}) is still running. Wait for it to finish.")

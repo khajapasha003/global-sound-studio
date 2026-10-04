@@ -351,8 +351,20 @@ def in_flight(lang: str) -> int:
     return n
 
 
+def _social(now: dt.datetime | None = None):
+    """Shorts whose time has come go to Instagram/Facebook in a background job,
+    beside whatever render is running."""
+    try:
+        from app import social
+        if social.due(now) and not jobs.social_running():
+            jobs.start("social", None, "autopilot")
+    except Exception as e:
+        db.log(f"Reels posting not started: {type(e).__name__}: {e}", level="warn", stage="social")
+
+
 def tick(now: dt.datetime | None = None) -> str:
     """One scheduling decision. Returns what it did (for logs and tests)."""
+    _social(now)
     if jobs.busy():
         return "busy" if setting("enabled") == "1" else "paused"
     lang = setting("lang")
@@ -525,7 +537,8 @@ async def run_forever():
     while True:
         try:
             did = await asyncio.to_thread(tick)
-            if did not in ("paused", "busy", "buffer full", "daily cap reached", "budget reached"):
+            if did not in ("paused", "busy", "buffer full", "daily cap reached", "budget reached",
+                           "waiting for Google's daily limit"):
                 db.log(f"Autopilot: {did}", stage="autopilot")
             await asyncio.to_thread(daily_maintenance)
         except Exception as e:

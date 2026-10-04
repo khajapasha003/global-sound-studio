@@ -727,6 +727,17 @@ def media(path: str, user: dict = Depends(require_user)):
     return FileResponse(target)
 
 
+@app.get("/api/share/{exp}/{sig}/{path:path}")
+def share(exp: int, sig: str, path: str):
+    """No login: Instagram's servers download a Short from here. Only a signed,
+    unexpired link to one Short file works (app/social.py share_url)."""
+    from app import social
+    target = social.shared_file(exp, sig, path)
+    if target is None:
+        raise HTTPException(404, "Not found")
+    return FileResponse(target, media_type="video/mp4")
+
+
 @app.get("/api/calendar")
 def calendar(user: dict = Depends(require_user)):
     return db.upcoming(limit=50)
