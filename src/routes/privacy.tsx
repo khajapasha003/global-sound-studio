@@ -109,11 +109,15 @@ function Privacy() {
             </ul>
           </Section>
 
-          <Section title="Our YouTube and Google connection">
+          <Section title="Our YouTube and Google connection (YouTube API Services)">
             <p>
-              We use the YouTube API Services only to upload videos to our own Toto &amp; Mimi
-              channel and to read that channel's statistics. We do not ask visitors to sign in with
-              Google and we do not access any visitor's Google or YouTube account. See the{" "}
+              Our publishing tool, Toto &amp; Mimi Studio, uses the YouTube API Services. It is
+              used only by the owner of the Toto &amp; Mimi channel, to upload our own videos to
+              that channel and to read that channel&apos;s own statistics. We do not ask visitors to
+              sign in with Google and we do not access any visitor&apos;s Google or YouTube account.
+            </p>
+            <p className="mt-3">
+              By using our videos and this site you are also bound by the{" "}
               <a
                 className="text-primary font-bold"
                 href="https://www.youtube.com/t/terms"
@@ -122,7 +126,35 @@ function Privacy() {
               >
                 YouTube Terms of Service
               </a>
+              , and Google&apos;s handling of data is described in the{" "}
+              <a
+                className="text-primary font-bold"
+                href="https://policies.google.com/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Google Privacy Policy
+              </a>
               .
+            </p>
+            <p className="mt-3">
+              The only YouTube data our tool stores is about our own channel: video IDs, titles,
+              publish times and view statistics. Statistics are refreshed regularly and are not
+              kept for longer than 30 days without being refreshed. Access given to our tool can be
+              revoked at any time on the{" "}
+              <a
+                className="text-primary font-bold"
+                href="https://security.google.com/settings/security/permissions"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Google security settings page
+              </a>
+              ; to have any stored data deleted, email{" "}
+              <a className="text-primary font-bold" href={`mailto:${EMAIL}`}>
+                {EMAIL}
+              </a>{" "}
+              and we delete it within 7 days.
             </p>
           </Section>
 

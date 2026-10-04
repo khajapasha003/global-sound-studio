@@ -66,7 +66,8 @@ function Terms() {
 
           <Section title="YouTube">
             <p>
-              Videos shown on this site are played by YouTube and are also subject to the{" "}
+              Our videos are published on YouTube, and our publishing tool uses the YouTube API
+              Services. By watching our videos or using this site you agree to be bound by the{" "}
               <a
                 className="text-primary font-bold"
                 href="https://www.youtube.com/t/terms"
