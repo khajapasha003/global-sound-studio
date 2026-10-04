@@ -383,6 +383,8 @@ def test_full_loop(db, tg, ap):
     uploads = []
     orig_upload = upload.upload
     upload.upload = lambda *a, **k: uploads.append(a) or f"YT{len(uploads)}"
+    audited = config.YOUTUBE_API_AUDITED
+    config.YOUTUBE_API_AUDITED = True             # the server uploads (16.15 covers the unaudited pack)
     steps, vid = [], None
     try:
         SENT.clear()
@@ -411,6 +413,7 @@ def test_full_loop(db, tg, ap):
     finally:
         runner.plan = orig_plan
         upload.upload = orig_upload
+        config.YOUTUBE_API_AUDITED = audited
         if made_token:
             token.unlink(missing_ok=True)
         if vid:

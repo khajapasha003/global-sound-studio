@@ -65,6 +65,11 @@ VEO_MODEL          = os.getenv("VEO_MODEL", "veo-3.1-lite-generate-preview")
 VEO_RESOLUTION     = os.getenv("VEO_RESOLUTION", "720p")
 VEO_PRICE_PER_SEC  = float(os.getenv("VEO_PRICE_PER_SEC", "0.05"))
 VEO_MAX_SECONDS    = int(os.getenv("VEO_MAX_SECONDS", "120"))   # cost cap per video
+# Google allows this many Veo requests a day on the account (measured 5 Oct 2026:
+# 10, then 429 until midnight Pacific). New videos are planned with at most
+# VEO_MAX_SHOTS animated shots so one video fits in one day's limit.
+VEO_DAILY_LIMIT    = int(os.getenv("VEO_DAILY_LIMIT", "10"))
+VEO_MAX_SHOTS      = int(os.getenv("VEO_MAX_SHOTS", str(max(1, VEO_DAILY_LIMIT - 1))))
 IMAGE_PRICE        = float(os.getenv("IMAGE_PRICE", "0.067"))
 SONG_PRICE         = float(os.getenv("SONG_PRICE", "0.08"))
 TEXT_PRICE_IN_PER_M  = float(os.getenv("TEXT_PRICE_IN_PER_M", "0.75"))    # paid key only
@@ -181,6 +186,18 @@ STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "sqlite") # "sqlite" or "supabase
 # ---------- BRAND CONSTANTS ----------
 CHANNEL_NAME = "Toto & Mimi"
 CONTACT_EMAIL = "totomimi.official@gmail.com"
+
+# YouTube locks every video uploaded through an API project that has not passed
+# Google's YouTube API audit as Private, with no appeal (support.google.com/youtube/
+# answer/7300965). Until the audit passes, an approved video is NOT uploaded by the
+# server: the bot sends the files and texts to Telegram to upload in YouTube Studio.
+# Set YOUTUBE_API_AUDITED=1 in toto.env once Google approves the audit.
+YOUTUBE_API_AUDITED = os.getenv("YOUTUBE_API_AUDITED", "0") == "1"
+PUBLIC_URL          = os.getenv("PUBLIC_URL", "https://totomimi.com").rstrip("/")
+# Shorts go out at these times (IST), never two at once, starting the day after
+# their video; 3 Shorts per video.
+SHORT_TIMES         = os.getenv("SHORT_TIMES", "07:30, 17:30")
+SHORTS_PER_VIDEO    = int(os.getenv("SHORTS_PER_VIDEO", "3"))
 
 CHARACTER_REF = DATA / "master_reference.png"   # Toto+Mimi side-by-side image
 

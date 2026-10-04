@@ -14,7 +14,8 @@ and do what the song says ("clap" -> they clap). So:
                     its shot), written in English for the image/video models,
                     plus a "spike" close-up: Toto and Mimi on bright yellow,
                     looking at the viewer (the 1:05 retention spike)
-  4. fit_budget()   merges neighbouring verse lines until Veo seconds <= cap
+  4. fit_budget()   merges neighbouring verse lines until Veo seconds <= cap and
+                    shots <= VEO_MAX_SHOTS (one video per day of Google's Veo limit)
   5. make_shots()   first frame per shot (Gemini image, character sheet as
                     reference) -> Veo animates it; cached per shot on disk;
                     a shot Veo refuses falls back to camera moves on its frame
@@ -42,7 +43,7 @@ import subprocess
 from pathlib import Path
 
 from config import (AMMAMMA, CHARACTER_REF, FRAME_MIN_SCORE, IMAGE_NEGATIVE, IMAGE_PRICE, MIMI,
-                    OUTPUT, STYLE_SUFFIX, TOTO, VEO_MAX_SECONDS, VEO_PRICE_PER_SEC,
+                    OUTPUT, STYLE_SUFFIX, TOTO, VEO_MAX_SECONDS, VEO_MAX_SHOTS, VEO_PRICE_PER_SEC,
                     VIDEO_NEGATIVE)
 
 VEO_LENGTHS = (4, 6, 8)          # seconds Veo can make
@@ -270,16 +271,34 @@ def plan_shots(topic: str, lines: list[dict], scenes: list[dict]) -> dict:
     return shots
 
 
-def fit_budget(shots: dict, need: dict, cap: int = VEO_MAX_SECONDS) -> dict:
-    """Merge neighbouring non-chorus shots (one shot covers both lines) until the
-    Veo seconds fit the cap. `need` = {shot id: seconds}. Returns the new shots."""
+def fit_budget(shots: dict, need: dict, cap: int = VEO_MAX_SECONDS,
+               max_shots: int = VEO_MAX_SHOTS) -> dict:
+    """Merge neighbouring shots (one shot covers both lines) until the Veo seconds
+    fit the cap AND there are at most `max_shots` shots, so a video fits in one
+    day of Google's Veo limit. Verse lines merge before chorus lines, and a merged
+    shot stays within one clip (8 s, played down to 80 % speed) while possible.
+    `need` = {shot id: seconds}. Returns the new shots."""
+    longest = 8 / MIN_SPEED + 0.01
+
     def total():
         return 8 + sum(_veo_len(need.get(s["id"], 4)) for s in shots.values())
+
+    def verse(k):
+        return "chorus" not in shots[k]["section"]
+
+    def fits(a, b):
+        return need.get(shots[a]["id"], 4) + need.get(shots[b]["id"], 4) <= longest
+
     keys = sorted(shots, key=lambda k: shots[k]["id"])
-    while total() > cap:
-        pair = next(((a, b) for a, b in zip(keys, keys[1:])
-                     if "chorus" not in shots[a]["section"] and shots[a]["section"] == shots[b]["section"]),
-                    None) or next(((a, b) for a, b in zip(keys, keys[1:])), None)
+    while total() > cap or len(keys) > max_shots:
+        pairs = list(zip(keys, keys[1:]))
+        pair = (next(((a, b) for a, b in pairs if verse(a) and verse(b) and fits(a, b)
+                      and shots[a]["section"] == shots[b]["section"]), None)
+                or next(((a, b) for a, b in pairs if verse(a) and verse(b) and fits(a, b)), None)
+                or next(((a, b) for a, b in pairs if fits(a, b)), None)
+                or next(((a, b) for a, b in pairs if verse(a) and shots[a]["section"] == shots[b]["section"]),
+                        None)
+                or (pairs[0] if pairs else None))
         if pair is None:
             break
         a, b = pair

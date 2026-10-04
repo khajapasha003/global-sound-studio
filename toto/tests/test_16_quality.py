@@ -30,6 +30,10 @@ Quality gates and the spend guard.
   16.14 hands-free: Google's real 429 (no quota name) becomes a daily wait after
         2 minutes; stops for limits, credits or a restart continue by themselves
         (3 a day), real faults do not; /credits ₹2000
+  16.15 posting: 3 Shorts from different parts of the song, each at its own time;
+        while the YouTube API project is not audited nothing is uploaded (it would
+        be locked Private) and the upload pack comes to Telegram; a retry never
+        uploads the video twice; a video needs at most one day of Veo
 
 Offline, spends nothing.
 """
@@ -953,6 +957,136 @@ def test_hands_free():
               "limits/credits/restarts continue by themselves (3 a day), faults do not, /credits ₹")
 
 
+# ── 16.15 ───────────────────────────────────────────────────────────────────
+
+def test_posting():
+    """3 different Shorts on their own times; no locked Private uploads; one video a day of Veo."""
+    import datetime as dt
+    import config
+    db = _db("posting")
+    _telegram()
+    from app import autopilot, run_job, telegram_bot
+    from pipeline import runner, shots, upload
+    problems = []
+    IST = autopilot.IST
+
+    # Shorts are cut from different parts of the song, the chorus first
+    sections = {1: "verse", 2: "chorus", 3: "verse 2", 4: "chorus", 5: "bridge"}
+    slots = [{"start": 30.0 * (i - 1), "end": 30.0 * i, "line": i, "scene_id": i} for i in range(1, 6)]
+    wins = runner.short_windows(slots, 150.0, [slots[1]], sections)
+    starts = [w["start"] for w in wins]
+    if len(wins) != 3 or wins[0]["label"] != "Chorus" or wins[0]["start"] != 29.0 or \
+            any(abs(a - b) < 30 for i, a in enumerate(starts) for b in starts[i + 1:]) or \
+            len({w["label"] for w in wins}) != 3:
+        problems.append(f"short windows {wins}")
+    titles = {runner.short_title("Colours Song | Telugu", w["label"]) for w in wins}
+    if len(titles) != 3 or any(len(t) > 100 or "#shorts" not in t or "|" in t for t in titles):
+        problems.append(f"short titles {titles}")
+
+    # their times: SHORT_TIMES, from the day after the video, never two at once
+    mon = dt.datetime(2026, 10, 5, 20, 0, tzinfo=IST)
+    first = autopilot.short_slots(mon, 3)
+    want = [dt.datetime(2026, 10, 6, 17, 30, tzinfo=IST), dt.datetime(2026, 10, 7, 7, 30, tzinfo=IST),
+            dt.datetime(2026, 10, 7, 17, 30, tzinfo=IST)]
+    if first != want:
+        problems.append(f"Monday video's Shorts at {first}")
+    db.create_song("taken", "an earlier video", "", ["te"])
+    other = db.list_videos()[0]["id"]
+    with db.connect() as c:
+        for i, t in enumerate(first, 1):
+            c.execute("INSERT INTO shorts (video_id, idx, path, publish_at) VALUES (?, ?, '', ?)",
+                      (other, i, t.isoformat()))
+    second = autopilot.short_slots(dt.datetime(2026, 10, 6, 20, 0, tzinfo=IST), 3)
+    if set(second) & set(first) or len(second) != 3:
+        problems.append(f"Shorts of two videos share a time: {first} / {second}")
+
+    # one video's animated shots fit one day of Google's Veo limit (10 a day)
+    many = {f"l{i}": {"id": i, "lines": [i], "section": "chorus" if i in (5, 6) else "verse",
+                      "action": f"line {i}", "camera": ""} for i in range(1, 15)}
+    need = {i: 4.0 for i in range(1, 15)}
+    fitted = shots.fit_budget(many, need)
+    if len(fitted) > config.VEO_MAX_SHOTS or config.VEO_MAX_SHOTS != config.VEO_DAILY_LIMIT - 1 or \
+            any(need[s["id"]] > 8 / shots.MIN_SPEED + 0.01 for s in fitted.values()):
+        problems.append(f"{len(fitted)} shots for one video (max {config.VEO_MAX_SHOTS}), "
+                        f"needs {[need[s['id']] for s in fitted.values()]}")
+
+    # an approved video, its thumbnail and 3 Shorts on disk
+    db.create_song("posting", "posting test", "", ["te"])
+    vid = max(v["id"] for v in db.list_videos())
+    v = db.get_video(vid)
+    job = runner.job_dir_for(v)
+    job.mkdir(parents=True, exist_ok=True)
+    (job / "job.json").write_text(json.dumps({
+        "title": "Colours Song | Telugu", "youtube_title": "Colours Song for Kids | Toto & Mimi",
+        "description": "Sing the colours with Toto and Mimi.", "tags": ["kids", "telugu"],
+        "shorts": [{"idx": w["idx"], "label": w["label"]} for w in wins]}))
+    for name in ("final.mp4", "thumbnail.jpg", "short_1_29s.mp4", "short_2_59s.mp4", "short_3_120s.mp4"):
+        (job / name).write_bytes(b"\0" * 2048)
+    with db.connect() as c:
+        for i, name in enumerate(("short_1_29s.mp4", "short_2_59s.mp4", "short_3_120s.mp4"), 1):
+            c.execute("INSERT INTO shorts (video_id, idx, path) VALUES (?,?,?)",
+                      (vid, i, runner.media_path(job / name)))
+    when = dt.datetime.now(IST).replace(microsecond=0) + dt.timedelta(days=1)
+    db.update_video(vid, video_path=runner.media_path(job / "final.mp4"),
+                    thumb_path=runner.media_path(job / "thumbnail.jpg"), publish_at=when.isoformat())
+    db.set_stage(vid, "approved")
+    calls = []
+    saved = (upload.upload, upload.token_path_for, config.YOUTUBE_API_AUDITED, telegram_bot.MAX_UPLOAD)
+    upload.upload = lambda path, title, desc, tags, at, *a, **k: calls.append((Path(path).name, title, desc, at)) \
+        or f"YT{len(calls)}"
+    try:
+        # not audited: nothing goes to YouTube (it would be locked Private); the pack comes to Telegram
+        config.YOUTUBE_API_AUDITED = False
+        telegram_bot.MAX_UPLOAD = 1024             # the main video is "too big": it gets a link
+        n = len(SENT)
+        run_job.main(db.create_job("publish", vid))
+        texts = " ".join(_texts(n))
+        docs = [m for m, p in SENT[n:] if m == "sendDocument"]
+        if calls or db.get_video(vid)["stage"] != "scheduled":
+            problems.append(f"unaudited: uploads {calls}, stage {db.get_video(vid)['stage']}")
+        for want in ("YouTube Studio", "made for kids", "Altered or synthetic content: Yes", "Schedule →",
+                     "Colours Song for Kids | Toto & Mimi", "Sing the colours", "kids, telugu",
+                     "/api/media/", "Short 3 →"):
+            if want not in texts:
+                problems.append(f"upload pack lacks {want!r}")
+        with db.connect() as c:
+            times = [r["publish_at"] for r in c.execute("SELECT publish_at FROM shorts WHERE video_id=? "
+                                                        "ORDER BY idx", (vid,))]
+        if None in times or len(set(times)) != 3 or min(times) <= when.isoformat():
+            problems.append(f"Shorts times {times} (video {when.isoformat()})")
+
+        # audited: the server uploads; a retry after a failed Short never uploads the video twice
+        config.YOUTUBE_API_AUDITED = True
+        upload.token_path_for = lambda lang: job / "final.mp4"     # "a token exists"
+        db.set_stage(vid, "approved")
+        boom = {"left": 1}
+
+        def flaky(path, title, desc, tags, at, *a, **k):
+            if Path(path).name.startswith("short_2") and boom["left"]:
+                boom["left"] -= 1
+                raise RuntimeError("upload interrupted")
+            calls.append((Path(path).name, title, desc, at))
+            return f"YT{len(calls)}"
+        upload.upload = flaky
+        run_job.main(db.create_job("publish", vid))
+        db.set_stage(vid, "approved")
+        run_job.main(db.create_job("publish", vid))
+        names = [c[0] for c in calls]
+        short_calls = [c for c in calls if c[0].startswith("short_")]
+        if names.count("final.mp4") != 1 or len(short_calls) != 3 or len({c[1] for c in short_calls}) != 3 \
+                or not all("Full song: https://youtu.be/YT1" in c[2] for c in short_calls):
+            problems.append(f"audited uploads: {[(c[0], c[1]) for c in calls]}")
+        if db.get_video(vid)["stage"] != "scheduled":
+            problems.append("audited publish did not finish")
+    finally:
+        upload.upload, upload.token_path_for, config.YOUTUBE_API_AUDITED, telegram_bot.MAX_UPLOAD = saved
+        shutil.rmtree(job, ignore_errors=True)
+    if problems:
+        return bad("16.15 Shorts and posting", "; ".join(problems))
+    return ok("16.15 Shorts and posting", "3 different Shorts at their own times; upload pack while "
+              "unaudited; no double upload; ≤9 Veo shots per video")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -960,7 +1094,8 @@ def run():
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
-                               test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free)]
+                               test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free,
+                               test_posting)]
 
 
 if __name__ == "__main__":

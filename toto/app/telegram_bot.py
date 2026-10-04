@@ -166,6 +166,55 @@ def ask_for_song(video_id: int):
         db.set_config(f"tg_song_msg_{mid}", str(video_id))
 
 
+def send_upload_pack(video_id: int, r: dict):
+    """No audited YouTube API project yet (YouTube would lock server uploads as
+    Private): everything to upload in YouTube Studio comes here - each text as its
+    own message to copy, every file, and when each one goes live."""
+    from config import OUTPUT
+    if not configured():
+        return
+    lines = [f"📤 #{video_id} approved. Please upload it yourself in YouTube Studio (studio.youtube.com) "
+             "or the YouTube app: a video uploaded by the server would be locked Private until "
+             "Google's YouTube API audit passes.",
+             "",
+             "MAIN VIDEO (the file and thumbnail are below):",
+             "• Title, description, tags: the next 3 messages (long-press → Copy)",
+             "• Thumbnail: the picture below",
+             "• Audience: Yes, it's made for kids",
+             "• Altered or synthetic content: Yes",
+             f"• Visibility: Schedule → {_ist(r['when'])} IST",
+             "",
+             "SHORTS (the same description; Audience and Altered content as above):"]
+    lines += [f"• Short {sh['idx']}: Schedule → {_ist(sh['at'])} IST" for sh in r["shorts"]]
+    send("\n".join(lines))
+    send(r["title"])
+    send(r["description"][:4000])
+    send(", ".join(r["tags"])[:4000])
+    _send_file(OUTPUT, r["video"], f"#{video_id} main video → Schedule {_ist(r['when'])} IST")
+    if r.get("thumb"):
+        _send_file(OUTPUT, r["thumb"], "Thumbnail for the main video")
+    for sh in r["shorts"]:
+        _send_file(OUTPUT, sh["path"], f"Short {sh['idx']} → Schedule {_ist(sh['at'])} IST\n"
+                                       f"Title: {sh['title']}")
+    send("Nothing to send back. /status shows it as scheduled.")
+
+
+def _send_file(root, rel: str, caption: str):
+    """A file as a document (no Telegram re-compression); a link when it is over 49 MB."""
+    from config import PUBLIC_URL
+    path = root / rel
+    try:
+        if path.exists() and path.stat().st_size <= MAX_UPLOAD:
+            with path.open("rb") as f:
+                _api("sendDocument", files={"document": f}, timeout=600, chat_id=_chat(),
+                     caption=caption[:1000])
+            return
+    except Exception as e:                     # the link below still gets it to the operator
+        print(f"telegram file not sent: {e}")
+    size = f"{path.stat().st_size / 1e6:.0f} MB" if path.exists() else "missing"
+    send(f"{caption}\nDownload ({size}): {PUBLIC_URL}/api/media/{rel}\n(log in to the dashboard first)")
+
+
 def notify_published(video_id: int, youtube_id: str):
     v = db.get_video(video_id)
     send(f"✅ Uploaded #{video_id}: {v['title']}\nhttps://youtu.be/{youtube_id}\n"
@@ -234,7 +283,12 @@ def _on_button(cb: dict):
         db.set_stage(video_id, "approved")
         db.audit("telegram", "video_approved", f"video {video_id}, slot {slot.isoformat()}")
         _answer(cb, "Approved")
-        send(f"👍 #{video_id} approved. Uploading now; it goes live {_ist(slot.isoformat())} IST.")
+        import config
+        if config.YOUTUBE_API_AUDITED:
+            send(f"👍 #{video_id} approved. Uploading now; it goes live {_ist(slot.isoformat())} IST.")
+        else:
+            send(f"👍 #{video_id} approved for {_ist(slot.isoformat())} IST. The files and texts to "
+                 "upload in YouTube Studio (video + 3 Shorts) come here in a minute.")
     elif action == "rj":
         db.set_stage(video_id, "rejected", error="Rejected in Telegram")
         db.audit("telegram", "video_rejected", f"video {video_id}")

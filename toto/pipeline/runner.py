@@ -70,6 +70,43 @@ def song_file(job: Path) -> Path | None:
     return None
 
 
+def short_windows(slots: list[dict], duration: float, hero_slots: list[dict],
+                  sections: dict | None = None, n: int = 3, length: float = 30.0) -> list[dict]:
+    """Where the Shorts are cut: up to n windows of `length` s that do NOT overlap,
+    so each Short shows a different part of the song. The first chorus comes first
+    (the hook), then the start of each other part, then evenly spaced moments."""
+    length = min(length, duration)
+    last = max(0.0, duration - length)
+    prefs = [(s["start"] - 1.0, "Chorus") for s in hero_slots[:1]]
+    seen = set()
+    for s in slots:
+        sec = (sections or {}).get(s.get("line"), "")
+        if sec and sec not in seen:
+            seen.add(sec)
+            prefs.append((s["start"] - 1.0, sec.strip().title()))
+    prefs += [(last * k / 12, "") for k in range(13)]
+    picks: list[tuple[float, str]] = []
+    for start, label in prefs:
+        start = round(min(max(0.0, start), last), 2)
+        if len(picks) < n and all(abs(start - a) >= length - 0.01 for a, _ in picks):
+            picks.append((start, label))
+    if len(picks) < n and last > 0:              # song too short for n separate parts
+        picks = [(round(last * k / (n - 1), 2), "") for k in range(n)]
+    out, used = [], set()
+    for i, (start, label) in enumerate(picks[:n], 1):
+        label = label or f"Part {i}"
+        if label in used:
+            label = f"{label} {i}"
+        used.add(label)
+        out.append({"idx": i, "start": start, "length": round(length, 2), "label": label})
+    return out
+
+
+def short_title(base: str, label: str) -> str:
+    tail = " #shorts #kidssongs"
+    return f"{base.split('|')[0].strip()[:100 - len(tail) - len(label) - 3]} - {label}{tail}"
+
+
 def media_path(p: Path) -> str:
     """Path relative to OUTPUT - what /api/media/<path> serves."""
     return str(Path(p).resolve().relative_to(OUTPUT.resolve()))
@@ -201,16 +238,22 @@ def render(video_id: int, progress: Progress) -> dict:
                             f"{LANGUAGES[lang]['name']} Song", job / "thumbnail.jpg")
 
     progress(92, "Cutting shorts")
-    picks = hero_slots[:1] + slots[2:4]
+    import config
+    sections = ({ln["i"]: ln["section"] for ln in p["veo"]["lines"]} if p.get("veo") else None)
+    windows = short_windows(slots, assemble.probe(final)["duration"], hero_slots, sections,
+                            n=config.SHORTS_PER_VIDEO)
     shorts = []
-    for i, s in enumerate(picks[:3], 1):
-        shorts.append(assemble.make_short(final, max(0, s["start"] - 6), 30,
-                                          job / f"short_{i}.mp4"))
+    for w in windows:                      # the start is in the name: a new cut never reuses an old file
+        shorts.append(assemble.make_short(final, w["start"], w["length"],
+                                          job / f"short_{w['idx']}_{int(w['start'])}s.mp4"))
+    p["shorts"] = windows
+    _save(job, p)
     with db.connect() as c:
-        for i, sh in enumerate(shorts, 1):
+        for w, sh in zip(windows, shorts):
             c.execute("INSERT INTO shorts (video_id, idx, path) VALUES (?,?,?) "
                       "ON CONFLICT(video_id, idx) DO UPDATE SET path=excluded.path",
-                      (video_id, i, media_path(sh)))
+                      (video_id, w["idx"], media_path(sh)))
+        c.execute("DELETE FROM shorts WHERE video_id=? AND idx>?", (video_id, len(shorts)))
 
     # ---------- QUALITY GATE: a broken video never reaches the review ----------
     from pipeline import qc
@@ -238,8 +281,12 @@ def render(video_id: int, progress: Progress) -> dict:
 
 
 def publish(video_id: int, progress: Progress) -> dict:
-    """Upload an approved video (and its shorts) to YouTube, scheduled at publish_at."""
-    from pipeline import upload as yt
+    """An approved video and its Shorts, scheduled: the video at publish_at, each
+    Short at its own free time after it. With an audited YouTube API project the
+    server uploads them; without one (YouTube would lock them Private) it returns
+    the pack for the operator to upload in YouTube Studio (app/run_job.py sends it)."""
+    import config
+    from app import autopilot
 
     v = db.get_video(video_id)
     if v is None:
@@ -251,32 +298,54 @@ def publish(video_id: int, progress: Progress) -> dict:
     when = dt.datetime.fromisoformat(v["publish_at"])
     if when <= dt.datetime.now(IST):
         raise RuntimeError("The publish time is in the past; YouTube would publish immediately.")
-    if not yt.token_path_for(v["lang"]).exists():
-        raise NeedsInput(f"YouTube is not authorised for {LANGUAGES[v['lang']]['channel']}. "
-                         "Upload the token file under Integrations first.")
 
     job = job_dir_for(v)
     p = _load(job)
     final = OUTPUT / v["video_path"]
     thumb = OUTPUT / v["thumb_path"] if v.get("thumb_path") else None
     desc = p["description"] + f"\n\nFor business enquiries: {CONTACT_EMAIL}"
+    labels = {w["idx"]: w["label"] for w in p.get("shorts") or []}
 
-    progress(10, f"Uploading to {LANGUAGES[v['lang']]['channel']}")
-    yt_id = yt.upload(final, p["youtube_title"], desc, p["tags"], when, thumb, None, lang=v["lang"])
-    db.update_video(video_id, youtube_id=yt_id)
-
+    # every Short gets its own time once; a retry keeps the times already given
     with db.connect() as c:
-        shorts = [dict(r) for r in c.execute(
-            "SELECT * FROM shorts WHERE video_id=? AND (youtube_id IS NULL OR youtube_id='') "
-            "ORDER BY idx", (video_id,))]
-    for n, sh in enumerate(shorts, 1):
-        progress(50 + n * 10, f"Uploading short {sh['idx']}")
-        at = when + dt.timedelta(days=sh["idx"] * 2, hours=10, minutes=30)
-        sid = yt.upload(OUTPUT / sh["path"], f"{p['title']} #shorts #kidssongs", desc,
-                        p["tags"] + ["shorts"], at, lang=v["lang"])
+        shorts = [dict(r) for r in c.execute("SELECT * FROM shorts WHERE video_id=? ORDER BY idx",
+                                             (video_id,))]
+    need = [sh for sh in shorts if not sh.get("publish_at")]
+    for sh, at in zip(need, autopilot.short_slots(when, len(need))):
+        sh["publish_at"] = at.isoformat()
         with db.connect() as c:
-            c.execute("UPDATE shorts SET youtube_id=?, publish_at=? WHERE id=?",
-                      (sid, at.isoformat(), sh["id"]))
+            c.execute("UPDATE shorts SET publish_at=? WHERE id=?", (sh["publish_at"], sh["id"]))
+    for sh in shorts:
+        sh["title"] = short_title(p["title"], labels.get(sh["idx"], f"Part {sh['idx']}"))
+
+    if not config.YOUTUBE_API_AUDITED:
+        db.set_stage(video_id, "scheduled")
+        db.log(f"Video {video_id} ready for upload in YouTube Studio, scheduled {when.isoformat()} "
+               "(API project not audited).", stage="scheduled", lang=v["lang"], song_id=v["song_id"])
+        progress(100, "Sent to Telegram for upload in YouTube Studio.")
+        return {"manual": True, "when": when.isoformat(), "title": p["youtube_title"],
+                "description": desc, "tags": p["tags"],
+                "video": media_path(final), "thumb": media_path(thumb) if thumb else "",
+                "shorts": [{"idx": sh["idx"], "title": sh["title"], "path": sh["path"],
+                            "at": sh["publish_at"]} for sh in shorts]}
+
+    from pipeline import upload as yt
+    if not yt.token_path_for(v["lang"]).exists():
+        raise NeedsInput(f"YouTube is not authorised for {LANGUAGES[v['lang']]['channel']}. "
+                         "Upload the token file under Integrations first.")
+    yt_id = v.get("youtube_id") or ""
+    if not yt_id:                           # a retry after a failed Short never uploads the video twice
+        progress(10, f"Uploading to {LANGUAGES[v['lang']]['channel']}")
+        yt_id = yt.upload(final, p["youtube_title"], desc, p["tags"], when, thumb, None, lang=v["lang"])
+        db.update_video(video_id, youtube_id=yt_id)
+    short_desc = f"Full song: https://youtu.be/{yt_id}\n\n{desc}"
+    for n, sh in enumerate([sh for sh in shorts if not sh.get("youtube_id")], 1):
+        progress(50 + n * 10, f"Uploading short {sh['idx']}")
+        at = dt.datetime.fromisoformat(sh["publish_at"])
+        sid = yt.upload(OUTPUT / sh["path"], sh["title"], short_desc, p["tags"] + ["shorts"], at,
+                        lang=v["lang"])
+        with db.connect() as c:
+            c.execute("UPDATE shorts SET youtube_id=? WHERE id=?", (sid, sh["id"]))
 
     db.set_stage(video_id, "scheduled")
     db.log(f"Video {video_id} uploaded as {yt_id}, scheduled {when.isoformat()}.",

@@ -76,7 +76,9 @@ def main(job_id: int) -> int:
 
     db.update_job(job_id, status="completed", progress=100,
                   result=json.dumps(result, default=str))
-    if job["type"] == "publish":
+    if job["type"] == "publish" and result.get("manual"):
+        _tell(lambda: telegram_bot.send_upload_pack(video_id, result))
+    elif job["type"] == "publish":
         _tell(lambda: telegram_bot.notify_published(video_id, result["youtube_id"]))
     else:
         _tell(lambda: telegram_bot.send_review(video_id))

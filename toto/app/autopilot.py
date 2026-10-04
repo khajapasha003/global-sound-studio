@@ -135,6 +135,38 @@ def next_free_slot(now: dt.datetime | None = None) -> dt.datetime:
 
 # ── topics ──────────────────────────────────────────────────────────────────
 
+def short_times() -> list[tuple[int, int]]:
+    import config
+    try:
+        out = sorted({(int(h), int(m)) for h, m in
+                      (t.strip().split(":") for t in config.SHORT_TIMES.split(",") if t.strip())})
+        if out and all(0 <= h < 24 and 0 <= m < 60 for h, m in out):
+            return out
+    except ValueError:
+        pass
+    return [(7, 30), (17, 30)]
+
+
+def short_slots(after: dt.datetime, n: int) -> list[dt.datetime]:
+    """The next n free Shorts times (SHORT_TIMES, IST) at least 12 h after the video,
+    never two Shorts at the same time (taken times are read from the shorts table)."""
+    with db.connect() as c:
+        taken = {dt.datetime.fromisoformat(r["publish_at"]).astimezone(IST).replace(second=0, microsecond=0)
+                 for r in c.execute("SELECT publish_at FROM shorts WHERE publish_at IS NOT NULL "
+                                    "AND publish_at != ''")}
+    start = after.astimezone(IST) + dt.timedelta(hours=12)
+    out, day = [], start.date()
+    for _ in range(400):
+        for h, m in short_times():
+            t = dt.datetime.combine(day, dt.time(h, m), tzinfo=IST)
+            if t >= start and t not in taken and len(out) < n:
+                out.append(t)
+        if len(out) >= n:
+            break
+        day += dt.timedelta(days=1)
+    return out
+
+
 def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40]
 
