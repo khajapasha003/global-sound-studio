@@ -546,6 +546,15 @@ def record_channel_stats(lang: str, subscribers: int, total_views: int, video_co
             "video_count=excluded.video_count",
             (lang, day or today(), int(subscribers), int(total_views), int(video_count)))
 
+def prune_stats(days: int = 30, path=None) -> int:
+    """YouTube API data (our own channel's statistics) is not kept longer than 30
+    days without being refreshed (YouTube Developer Policies; stated on /privacy)."""
+    cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    with connect(path) as c:
+        n = c.execute("DELETE FROM video_stats WHERE day < ?", (cutoff,)).rowcount
+        n += c.execute("DELETE FROM channel_stats WHERE day < ?", (cutoff,)).rowcount
+    return n
+
 def channel_series(lang: str, days: int = 30, path=None) -> list[dict]:
     with connect(path) as c:
         rows = c.execute(

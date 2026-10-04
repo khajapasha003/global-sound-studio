@@ -1010,6 +1010,13 @@ def test_posting():
         problems.append(f"{len(fitted)} shots for one video (max {config.VEO_MAX_SHOTS}), "
                         f"needs {[need[s['id']] for s in fitted.values()]}")
 
+    # YouTube statistics older than 30 days are deleted (what /privacy promises)
+    old_day = (dt.date.today() - dt.timedelta(days=31)).isoformat()
+    db.record_channel_stats("te", 10, 100, day=old_day)
+    db.record_channel_stats("te", 12, 120)
+    if db.prune_stats(30) != 1 or len(db.channel_series("te")) != 1:
+        problems.append("statistics older than 30 days were not deleted")
+
     # an approved video, its thumbnail and 3 Shorts on disk
     db.create_song("posting", "posting test", "", ["te"])
     vid = max(v["id"] for v in db.list_videos())

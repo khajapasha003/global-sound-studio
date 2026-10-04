@@ -435,6 +435,10 @@ def daily_maintenance(now: dt.datetime | None = None):
         youtube_stats.sync_all_retention()
     except Exception as e:
         db.log(f"Daily YouTube sync failed: {e}", level="warn", stage="autopilot")
+    try:
+        db.prune_stats(30)
+    except Exception as e:
+        db.log(f"Old statistics not pruned: {e}", level="warn", stage="autopilot")
 
 
 def make_now(topic: str | None = None) -> tuple[int | None, str]:
