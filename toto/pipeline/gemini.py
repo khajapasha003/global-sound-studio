@@ -356,6 +356,15 @@ _UNSUPPORTED = re.compile(r"`(\w+)` isn't supported by this model")
 _API_NAMES = {"sampleCount": "number_of_videos", "numberOfVideos": "number_of_videos"}
 
 
+# A Veo operation can finish with "high demand, try again later" (Google overloaded).
+# That is not a fault of the shot: it is sent again after these waits.
+VEO_BUSY_WAITS = (60, 180)
+_BUSY_CODES = (4, 13, 14)                     # DEADLINE_EXCEEDED, INTERNAL, UNAVAILABLE
+_BUSY_WORDS = ("high demand", "overloaded", "try again later", "temporarily", "unavailable",
+               "internal error", "deadline exceeded")
+_FILTERED = re.compile(r"safety|filter|blocked|responsible ai|\brai\b", re.I)
+
+
 def _snake(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
@@ -374,32 +383,49 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
     text = prompt + (f" Avoid: {negative}." if negative else "")
     settings = {"aspect_ratio": "16:9", "resolution": VEO_RESOLUTION,
                 "duration_seconds": int(seconds)}
-    while True:
-        try:
-            op = _call(lambda: client().models.generate_videos(
-                model=VEO_MODEL, prompt=text, image=image,
-                config=types.GenerateVideosConfig(**settings)), "Veo shot")
+    def once():
+        while True:
+            try:
+                op = _call(lambda: client().models.generate_videos(
+                    model=VEO_MODEL, prompt=text, image=image,
+                    config=types.GenerateVideosConfig(**settings)), "Veo shot")
+                break
+            except GeminiError as e:
+                # "`fooBar` isn't supported by this model": send the shot without that setting
+                m = _UNSUPPORTED.search(str(e))
+                key = _API_NAMES.get(m.group(1), _snake(m.group(1))) if m else ""
+                if e.code != 400 or key not in settings or key == "duration_seconds":
+                    raise
+                print(f"   Veo: {m.group(1)} is not supported by {VEO_MODEL}; sending without it")
+                settings.pop(key)
+        waited = 0
+        while not op.done:
+            if waited >= VEO_WAIT_SECONDS:
+                raise GeminiError(f"Veo shot not ready after {VEO_WAIT_SECONDS // 60} minutes "
+                                  "(Google busy); try again later")
+            time.sleep(VEO_POLL_SECONDS)
+            waited += VEO_POLL_SECONDS
+            op = _call(lambda: client().operations.get(op), "Veo status")
+        # Counted even when Veo then refuses the shot: over-counting keeps the budget safe.
+        _spend("veo", int(seconds), int(seconds) * VEO_PRICE_PER_SEC, dest.name)
+        return op
+
+    for attempt in range(len(VEO_BUSY_WAITS) + 1):
+        op = once()
+        if not op.error:
             break
-        except GeminiError as e:
-            # "`fooBar` isn't supported by this model": send the shot without that setting
-            m = _UNSUPPORTED.search(str(e))
-            key = _API_NAMES.get(m.group(1), _snake(m.group(1))) if m else ""
-            if e.code != 400 or key not in settings or key == "duration_seconds":
-                raise
-            print(f"   Veo: {m.group(1)} is not supported by {VEO_MODEL}; sending without it")
-            settings.pop(key)
-    waited = 0
-    while not op.done:
-        if waited >= VEO_WAIT_SECONDS:
-            raise GeminiError(f"Veo shot not ready after {VEO_WAIT_SECONDS // 60} minutes")
-        time.sleep(VEO_POLL_SECONDS)
-        waited += VEO_POLL_SECONDS
-        op = _call(lambda: client().operations.get(op), "Veo status")
-    # Counted even when Veo then refuses the shot: over-counting keeps the budget safe.
-    _spend("veo", int(seconds), int(seconds) * VEO_PRICE_PER_SEC, dest.name)
-    if op.error:
         msg = str(op.error.get("message") if isinstance(op.error, dict) else op.error)
-        if any(w in msg.lower() for w in ("safety", "filter", "blocked", "responsible ai", "rai")):
+        code = op.error.get("code") if isinstance(op.error, dict) else None
+        # "This model is currently experiencing high demand ... try again later" arrives
+        # inside the finished operation, not as an HTTP error: wait and send the shot again
+        busy = code in _BUSY_CODES or any(w in msg.lower() for w in _BUSY_WORDS)
+        if busy and attempt < len(VEO_BUSY_WAITS):
+            print(f"   Veo busy ({msg[:80]}); trying the shot again in {VEO_BUSY_WAITS[attempt]}s")
+            time.sleep(VEO_BUSY_WAITS[attempt])
+            continue
+        if busy:
+            raise GeminiError(f"Veo shot failed (Google busy): {msg[:300]}")
+        if _FILTERED.search(msg):
             raise VeoFiltered(f"Veo refused the shot: {msg[:200]}")
         raise GeminiError(f"Veo shot failed: {msg[:300]}")
     res = op.response or op.result

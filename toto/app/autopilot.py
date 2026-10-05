@@ -257,7 +257,9 @@ def quota_wait() -> dict | None:
 # Stops that are not a fault of the video: Google's limits, the prepaid credits
 # running out, a server restart. These are retried by themselves (at most a few
 # times a day each); finished steps are files on disk, so nothing is paid twice.
-TRANSIENT = ("(429)", "(402)", "DailyLimit", "prepayment credits", "stopped unexpectedly")
+TRANSIENT = ("(429)", "(402)", "DailyLimit", "prepayment credits", "stopped unexpectedly",
+             "Google busy", "high demand", "try again later", "(500)", "(502)", "(503)", "(504)",
+             "no answer from Google")
 AUTO_RETRIES_PER_DAY = 3
 
 
@@ -329,11 +331,16 @@ def _blocked(video_id: int, kind: str) -> bool:
 
 
 def renders_today() -> int:
+    """NEW videos the autopilot started today (IST). Retries and continues of a video
+    started earlier do not count: the cap limits new videos, not finishing old ones."""
     start = dt.datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0)
     with db.connect() as c:
-        return c.execute("SELECT COUNT(*) n FROM jobs WHERE type='render' AND created_by='autopilot' "
-                         "AND created_at >= ?", (start.astimezone(dt.timezone.utc).isoformat(),)
-                         ).fetchone()["n"]
+        return c.execute(
+            "SELECT COUNT(*) n FROM (SELECT video_id, MIN(created_at) AS first FROM jobs "
+            "WHERE type='render' GROUP BY video_id) f WHERE f.first >= ? AND EXISTS ("
+            "SELECT 1 FROM jobs j WHERE j.video_id=f.video_id AND j.type='render' "
+            "AND j.created_at=f.first AND j.created_by='autopilot')",
+            (start.astimezone(dt.timezone.utc).isoformat(),)).fetchone()["n"]
 
 
 def in_flight(lang: str) -> int:
@@ -492,7 +499,7 @@ def status_text() -> str:
     lines = [
         f"Autopilot: {'▶️ running' if s['enabled'] == '1' else '⏸ paused'}",
         f"Job now: {_job_line(busy)}",
-        f"In flight: {in_flight(lang)}/{s['buffer']} · renders today {renders_today()}/{s['max_per_day']}",
+        f"In flight: {in_flight(lang)}/{s['buffer']} · new videos today {renders_today()}/{s['max_per_day']}",
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",
     ]

@@ -36,6 +36,8 @@ Quality gates and the spend guard.
         uploads the video twice; a video needs at most one day of Veo
   16.16 Reels: each Short goes to Instagram and Facebook at its time, once; the
         signed link serves only that Short; retry after 30 min, ❌ after 3 tries
+  16.17 Veo "high demand, try again later": the shot is sent again after a wait;
+        if Google stays busy the video continues by itself later
 
 Offline, spends nothing.
 """
@@ -1281,6 +1283,65 @@ def test_reels():
               "time; retry after 30 min, ❌ after 3; setup turns the Explorer token into the Page token")
 
 
+# ── 16.17 ───────────────────────────────────────────────────────────────────
+
+def test_veo_busy():
+    """'High demand, try again later' inside a finished Veo operation: the shot is sent
+    again after a wait; if Google stays busy the video continues by itself later."""
+    import datetime as dt
+    db = _db("busy")
+    _telegram()
+    from app import autopilot, jobs
+    from pipeline import gemini
+    problems = []
+    models, veo = _install()
+    real = models.generate_videos
+    busy_op = SimpleNamespace(done=True, response=None, result=None, error={
+        "code": 14, "message": "This model is currently experiencing high demand. Spikes in demand are "
+                               "usually temporary. Please try again later."})
+    left = {"n": 1}
+
+    def flaky(*a, **k):
+        if left["n"]:
+            left["n"] -= 1
+            return busy_op
+        return real(*a, **k)
+    models.generate_videos = flaky
+    frame = _TMP / "busy_frame.jpg"
+    from PIL import Image
+    Image.new("RGB", (64, 36), "white").save(frame)
+    slept, nap = [], gemini.time.sleep
+    gemini.time.sleep = slept.append
+    try:
+        gemini.animate(frame, "Toto waves", 4, _TMP / "busy.mp4")
+        if 60 not in slept or not (_TMP / "busy.mp4").exists():
+            problems.append(f"busy once: waits {slept}")
+        left["n"], slept[:] = 9, []
+        try:
+            gemini.animate(frame, "Toto waves", 4, _TMP / "busy2.mp4")
+            problems.append("always busy did not raise")
+        except gemini.GeminiError as e:
+            if "Google busy" not in str(e) or [w for w in slept if w >= 60] != [60, 180] \
+                    or isinstance(e, gemini.VeoFiltered):
+                problems.append(f"always busy: {e} waits {slept}")
+    finally:
+        gemini.time.sleep = nap
+
+    # the exact message #3 stopped with continues by itself
+    db.create_song("busy", "busy test", "", ["te"])
+    vid = db.list_videos()[0]["id"]
+    msg = ("GeminiError: Veo shot failed: This model is currently experiencing high demand. "
+           "Spikes in demand are usually temporary. Please try again later.")
+    jid = db.create_job("render", vid, created_by="autopilot")
+    db.update_job(jid, status="failed", message=msg)
+    db.set_stage(vid, "failed", error=msg)
+    if autopilot.auto_retry(dt.datetime.now(autopilot.IST)) != [vid]:
+        problems.append("a 'high demand' stop was not continued by itself")
+    if problems:
+        return bad("16.17 Veo busy", "; ".join(problems))
+    return ok("16.17 Veo busy", "shot sent again after 60 s; still busy → continues by itself later")
+
+
 def run():
     try:
         import google.genai  # noqa: F401
@@ -1289,7 +1350,7 @@ def run():
     return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
                                test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free,
-                               test_posting, test_reels)]
+                               test_posting, test_reels, test_veo_busy)]
 
 
 if __name__ == "__main__":
