@@ -87,7 +87,7 @@ its own channel using `tokens/token_<lang>.json`.
 |---|---|---|
 | 1. Lyrics + scene plan | `pipeline/lyrics.py` | ✅ Claude, per language |
 | 2. Song | Suno | ⚠️ manual (no public API) — **once per language** |
-| 3. **Timing map** | `pipeline/timing.py` | ✅ librosa energy analysis |
+| 3. **Timing map** | `pipeline/timing.py` | ✅ lyric/audio alignment; estimated timings are reported |
 | 4. Scene images | `pipeline/images.py` | ✅ Leonardo |
 | 5. Clips | `pipeline/video.py` | ✅ Kling image-to-video |
 | 6. Assembly | `pipeline/assemble.py` | ✅ FFmpeg, retimed per slot |
@@ -137,21 +137,35 @@ The uploaded reference id and the scene-1 anchor id are cached in
 or re-anchor. Delete that file to force a fresh anchor.
 
 Put the Toto + Mimi character sheet at `data/master_reference.png`. If it is
-missing, the bot warns loudly and falls back to text-only prompts rather than
-failing the run.
+missing or cannot be uploaded, image generation stops before spending credits;
+text-only generation is not used because it causes character drift.
 
 Reference strength is `Mid` (`_REFERENCE_STRENGTH` in `pipeline/images.py`).
 `High` locks the design harder but fights the scene composition.
+
+Every visual scene is matched to the audio-timed lyric line. Shorts preserve
+the complete 16:9 frame inside a 9:16 canvas, using a blurred enlarged copy as
+the background instead of cutting off characters at the left or right edges.
+The render gate checks each Short's portrait dimensions and audio before review.
+Updated renders use versioned `*_v2` assets so existing cached images, clips,
+and landscape crops cannot silently override the corrected pipeline.
+
+`VIDEO_PROVIDER=kenburns` moves the camera over a still image; it does not
+animate character actions. Use `VIDEO_PROVIDER=kling` or `VIDEO_PROVIDER=veo`
+when character animation is required. Veo also creates lyric-specific shots;
+Kling animates the lyric-matched scene images and may still need human review.
 
 ## Known limits
 
 - Kling occasionally morphs faces or duplicates props. Check every clip; the
   bot skips regeneration if a clip file already exists, so delete the bad one
   and re-run to retry just that scene.
-- The energy-dip section detector is good, not perfect. `--dry-run` prints the
-  slot map so you can eyeball it before spending any credits.
-- **Scenes you pay for may never appear.** The number of song sections — not
-  `--scenes` — decides how many slots exist. Check the dry-run map first.
+- `--dry-run` prints the inexpensive audio-energy slot estimate. A full render
+  aligns scene cuts to sung lyrics and reports whether timings came from audio
+  or were estimated.
+- A visual scene whose lyric does not match any sung line is assigned by
+  sequence as a fallback; the quality report flags these lines as
+  `scene meaning` warnings so they can be corrected before approval.
 - Costs roughly ₹500–700 per video in Leonardo + Kling credits, **per
   language**.
 - Instagram allows 25 published posts per account per 24 hours.

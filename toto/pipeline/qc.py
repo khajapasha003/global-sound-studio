@@ -47,7 +47,8 @@ def picture_problems(final: Path, frozen_seconds: float = 4.0) -> tuple[list, li
 
 def lyric_sync(p: dict, slots: list[dict]) -> tuple[int, int, float]:
     """(lines whose own shot starts within 0.3 s of the line, lines that start a shot, worst error)."""
-    lines = {ln["i"]: ln for ln in (p.get("veo") or {}).get("lines", [])}
+    timed = (p.get("veo") or {}).get("lines") or (p.get("lyric_timing") or {}).get("lines", [])
+    lines = {ln["i"]: ln for ln in timed}
     good = total = 0
     worst = 0.0
     for s in slots:
@@ -61,7 +62,8 @@ def lyric_sync(p: dict, slots: list[dict]) -> tuple[int, int, float]:
     return good, total, round(worst, 2)
 
 
-def check(final: Path, song_seconds: float, p: dict, slots: list[dict]) -> dict:
+def check(final: Path, song_seconds: float, p: dict, slots: list[dict],
+          shorts: list[Path] | None = None) -> dict:
     from config import SONG_MIN_CLARITY, SONG_MIN_VOICE
     checks = []
 
@@ -92,9 +94,10 @@ def check(final: Path, song_seconds: float, p: dict, slots: list[dict]) -> dict:
     if p.get("veo"):
         good, total, worst = lyric_sync(p, slots)
         if total:
+            source = p["veo"].get("timing", "estimate")
             add("lyric sync", "PASS" if good == total else "WARN",
                 f"{good}/{total} cuts within 0.3 s of the sung line (worst {worst}s)"
-                + ("" if p["veo"].get("timing") == "audio" else "; timing ESTIMATED, not heard"))
+                + ("" if source == "audio" else "; timing ESTIMATED, not heard"))
         r = p.get("veo_report") or {}
         shots = r.get("shots") or 0
         if shots:
@@ -107,6 +110,42 @@ def check(final: Path, song_seconds: float, p: dict, slots: list[dict]) -> dict:
             scored = [v for v in r["frame_scores"].values() if v is not None]
             if scored:
                 add("characters", "PASS", f"{len(scored)} frames checked, lowest {min(scored):g}/10")
+    elif p.get("lyric_timing"):
+        good, total, worst = lyric_sync(p, slots)
+        source = p["lyric_timing"].get("source", "estimate")
+        if total:
+            add("lyric sync", "PASS" if good == total and source == "audio" else "WARN",
+                f"{good}/{total} scene cuts within 0.3 s of the sung line (worst {worst}s)"
+                + ("" if source == "audio" else "; timing ESTIMATED, not heard"))
+        unmatched = (p.get("lyric_timing") or {}).get("unmatched_lines", [])
+        if unmatched:
+            add("scene meaning", "WARN",
+                f"lines {unmatched[:12]} had no matching scene lyric and used ordered fallback")
+        from config import resolved_provider
+        provider = resolved_provider("video")
+        if provider == "kenburns":
+            add("animation", "WARN", "Ken Burns moves the camera only; characters remain still")
+            add("characters", "WARN", "Character reference is used, but generated scene images are not independently scored")
+        elif provider == "kling":
+            add("characters", "WARN", "Character identity is prompt/reference-guided; review every animated clip")
+
+    if shorts is not None:
+        from config import SHORTS_PER_VIDEO
+        issues = []
+        for index, short in enumerate(shorts, 1):
+            short_info = assemble.probe(Path(short))
+            if not short_info:
+                issues.append(f"Short {index} unreadable")
+            elif (short_info["width"], short_info["height"]) != (1080, 1920):
+                issues.append(f"Short {index} is {short_info['width']}x{short_info['height']}, not 1080x1920")
+            elif not short_info["audio"]:
+                issues.append(f"Short {index} has no audio")
+            elif short_info["duration"] > 180:
+                issues.append(f"Short {index} exceeds 180 seconds")
+        if SHORTS_PER_VIDEO > 0 and not shorts:
+            issues.append("no Shorts generated")
+        add("Shorts format", "FAIL" if issues else "PASS",
+            "; ".join(issues) if issues else f"{len(shorts)} portrait Shorts, 1080x1920 with audio")
 
     sq = p.get("song_qc") or {}
     if sq.get("checked"):

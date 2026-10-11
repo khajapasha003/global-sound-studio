@@ -98,6 +98,17 @@ def _download(url: str, dest: Path) -> Path:
     return dest
 
 
+def _motion_prompt(scene: dict) -> str:
+    return (
+        f"Keep the exact Toto and Mimi designs, faces, colours, outfits, size and positions "
+        f"from the source image. Animate only the action already shown in this scene: "
+        f"{scene['prompt']}. Character motion and camera direction: {scene['motion']}. "
+        "Exactly one Toto and one Mimi; each described prop appears once and stays the "
+        "same throughout the clip. Smooth, gentle, readable children's animation; no "
+        "new characters, duplicate props, scene cuts, morphing, or object appearance/disappearance."
+    )
+
+
 # ── Public interface ──────────────────────────────────────────────────────
 def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
     """
@@ -123,7 +134,7 @@ def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
 
         print(f"   Scene {sid}: {scene['title']!r} – submitting to Kling...")
         try:
-            task_id = _submit_clip(img_path, scene["motion"])
+            task_id = _submit_clip(img_path, _motion_prompt(scene))
             clip_url = _wait_for_clip(task_id)
             _download(clip_url, dest)
             print(f"   Scene {sid}: ✓ saved {dest.name}")

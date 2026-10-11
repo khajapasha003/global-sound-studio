@@ -217,7 +217,8 @@ STYLE_SUFFIX = ("3D Pixar-style kids animation, bright saturated colors, "
                 "soft studio lighting")
 
 IMAGE_NEGATIVE = (
-    "extra limbs, extra fingers, deformed hands, duplicate objects, face "
+    "extra limbs, extra fingers, deformed hands, duplicate objects, duplicated "
+    "characters, cloned characters, extra copies of props, repeated objects, face "
     "distortion, blurry, human face on kitten, different character design, "
     "adult proportions, dull colors, dark lighting, realistic photo, text, "
     "watermark, creepy"
@@ -226,6 +227,8 @@ IMAGE_NEGATIVE = (
 VIDEO_NEGATIVE = (
     "face morphing, character changing, distortion, extra limbs, extra "
     "fingers, blurry, objects appearing or disappearing, duplicate items, "
+    "duplicated characters, cloned characters, extra copies of props, repeated "
+    "objects, "
     "fast chaotic motion, background flickering, color shifting"
 )
 

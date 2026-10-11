@@ -124,15 +124,28 @@ def main():
         print("\nDry run - stopping before any paid API calls.")
         return
 
+    from pipeline import shots as lyric_shots
+    print("\n3.1 Aligning scene cuts to sung lyrics...")
+    timed_lines, timing_source = lyric_shots.align(
+        song, lyric_shots.lyric_lines(plan["lyrics"]), float(analysis["duration"]), job / "work")
+    slots = timing.build_lyric_slots(timed_lines, plan["scenes"], float(analysis["duration"]))
+    unmatched_lines = [s["line"] for s in slots if s.get("line") is not None
+                       and not s.get("lyric_match")]
+    plan["lyric_timing"] = {"source": timing_source, "lines": timed_lines,
+                            "unmatched_lines": unmatched_lines}
+    plan["slots"] = slots
+    timing.print_map(analysis, slots)
+    save(job, plan)
+
     # ---------- 4-5. VISUALS ----------
     print("\n4. Generating scene images...")
-    imgs = images.generate_all(plan["scenes"], job / "images")
+    imgs = images.generate_all(plan["scenes"], job / "images_v2")
     print("\n5. Animating clips...")
-    clips = video.animate_all(plan["scenes"], imgs, job / "clips")
+    clips = video.animate_all(plan["scenes"], imgs, job / "clips_v2")
 
     # ---------- 6-7. ASSEMBLE ----------
     print("\n6. Assembling video...")
-    final = assemble.build(slots, clips, song, job / "final.mp4", job / "work")
+    final = assemble.build(slots, clips, song, job / "final_v2.mp4", job / "work_v2")
     print("\n7. Thumbnail...")
     hero = next((s for s in plan["scenes"] if s["role"] == "chorus_hero"), None)
     if hero is None:
@@ -141,7 +154,7 @@ def main():
     thumb = thumbnail.build(imgs[hero["id"]],
                             plan["title"].split("|")[0].strip(),
                             f"{LANGUAGES[lang_code]['name']} Song",
-                            job / "thumbnail.jpg")
+                            job / "thumbnail_v2.jpg")
 
     # shorts: hero chorus + two other high-energy moments
     print("   Cutting shorts...")
@@ -149,7 +162,7 @@ def main():
     picks = [s for s in slots if s["scene_id"] == hero["id"]][:1] + slots[2:4]
     for i, s in enumerate(picks[:3], 1):
         shorts.append(assemble.make_short(
-            final, max(0, s["start"] - 6), 30, job / f"short_{i}.mp4"))
+            final, max(0, s["start"] - 6), 30, job / f"short_v2_{i}.mp4"))
 
     # ---------- 8. APPROVAL GATE ----------
     print("\n8. Sending to Telegram for approval...")

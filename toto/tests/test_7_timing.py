@@ -147,11 +147,41 @@ def test_hero_reuse():
     return ok("7.3  hero reuse", notes + "; every scene used at least once")
 
 
+def test_lyric_slots():
+    from pipeline import timing
+    scenes = [
+        {"id": 1, "lyric": "Toto finds a red apple"},
+        {"id": 2, "lyric": "Mimi claps beside the apple"},
+        {"id": 3, "lyric": "Toto finds a red apple"},
+    ]
+    timed = [
+        {"i": 1, "text": "Toto finds a red apple", "start": 2.0, "end": 3.5},
+        {"i": 2, "text": "Mimi claps beside the apple", "start": 4.0, "end": 5.5},
+        {"i": 3, "text": "Toto finds a red apple", "start": 7.0, "end": 8.5},
+    ]
+    slots = timing.build_lyric_slots(timed, scenes, 20.0)
+    starts = {s["line"]: s["start"] for s in slots if s.get("line") is not None}
+    problems = []
+    if starts != {1: 2.0, 2: 4.0, 3: 7.0}:
+        problems.append(f"line cuts not on sung starts: {starts}")
+    if [s["scene_id"] for s in slots if s.get("line") is not None] != [1, 2, 1]:
+        problems.append("scene lyrics were not matched to their exact sung lines")
+    if any(not s.get("lyric_match") for s in slots if s.get("line") is not None):
+        problems.append("an exact scene lyric was reported as an ordered fallback")
+    if slots[0]["start"] != 0 or abs(slots[-1]["end"] - 20.0) > 0.01:
+        problems.append("slots do not cover intro through song end")
+    if any(abs(left["end"] - right["start"]) > 0.02 for left, right in zip(slots, slots[1:])):
+        problems.append("lyric slots have a gap or overlap")
+    if problems:
+        return bad("7.4  lyric-to-scene timing", "; ".join(problems))
+    return ok("7.4  lyric-to-scene timing", "three line starts matched, lyric scenes selected, full song covered")
+
+
 def run():
     from _harness import timed
     results = [timed(test_analyse)]
     if results[0].status == "PASS":
-        results += [timed(test_slots_legal), timed(test_hero_reuse)]
+        results += [timed(test_slots_legal), timed(test_hero_reuse), timed(test_lyric_slots)]
     return results
 
 

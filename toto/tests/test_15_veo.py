@@ -341,7 +341,7 @@ def test_full_render_veo():
         if "Animated shots 5/6" not in caption or "still" not in caption or "$" not in caption:
             problems.append(f"review caption: {caption!r}")
         # a retry (e.g. after a crash in assembly) pays for nothing again
-        (job_dir / "final.mp4").unlink()
+        (job_dir / "final_v2.mp4").unlink()
         db.set_stage(vid, "song_ready")
         runner.render(vid, lambda pct, msg: None)
         if len(veo.calls) != first_calls:

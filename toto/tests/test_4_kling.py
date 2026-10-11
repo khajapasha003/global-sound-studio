@@ -9,6 +9,9 @@ NO CLIP IS GENERATED. This test spends zero credits.
 Run alone:  python tests/test_4_kling.py
 """
 import base64, hashlib, hmac, json, time
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 import requests
 from _harness import ok, bad, skip, is_placeholder
 
@@ -97,25 +100,43 @@ def test_api_accepts_jwt():
 
 
 def test_request_body():
-    """Offline: build the exact body _submit_clip would post, minus the network call."""
+    """Offline: capture the exact body _submit_clip posts, with no network call."""
+    from pipeline import video
     from config import VIDEO_NEGATIVE, CLIP_SECONDS
-    from pipeline.video import _BASE as base
-    body = {
-        "model_name": "kling-v1",
-        "image": "data:image/jpeg;base64,<...>",
-        "prompt": "slow push in, Toto waves",
-        "negative_prompt": VIDEO_NEGATIVE,
-        "cfg_scale": 0.5,
-        "mode": "std",
-        "duration": str(CLIP_SECONDS),
-    }
+    prompt = video._motion_prompt({
+        "prompt": "Toto and Mimi clap beside one mango",
+        "motion": "they clap once, medium shot, gentle push in",
+    })
+    response = type("Response", (), {
+        "raise_for_status": lambda self: None,
+        "json": lambda self: {"code": 0, "data": {"task_id": "test-task"}},
+    })()
     problems = []
-    if base != _BASE:
-        problems.append(f"base URL is {base}")
+    with tempfile.TemporaryDirectory() as directory:
+        image = Path(directory) / "frame.jpg"
+        image.write_bytes(b"test frame")
+        with patch.object(video, "_headers", return_value={}), \
+                patch.object(video.requests, "post", return_value=response) as post:
+            task_id = video._submit_clip(image, prompt)
+    body = post.call_args.kwargs["json"]
+    if video._BASE != _BASE:
+        problems.append(f"base URL is {video._BASE}")
+    if task_id != "test-task":
+        problems.append(f"unexpected task id {task_id}")
+    if body["prompt"] != prompt:
+        problems.append("character/action constraints were not sent to Kling")
+    if body["negative_prompt"] != VIDEO_NEGATIVE:
+        problems.append("negative prompt was not sent to Kling")
     if not isinstance(body["duration"], str):
         problems.append("duration must be a string")
     if CLIP_SECONDS not in (5, 10):
         problems.append(f"CLIP_SECONDS={CLIP_SECONDS}; Kling accepts 5 or 10")
+    for required in ("exact Toto and Mimi designs", "Exactly one Toto and one Mimi",
+                     "each described prop appears once", "duplicate props"):
+        if required.lower() not in prompt.lower():
+            problems.append(f"motion prompt misses {required!r}")
+    if "duplicate items" not in body["negative_prompt"] or "duplicated characters" not in body["negative_prompt"]:
+        problems.append("negative prompt does not exclude duplicate objects and characters")
     if problems:
         return bad("4.3  request body", "; ".join(problems),
                    "Fix config.py / pipeline/video.py")

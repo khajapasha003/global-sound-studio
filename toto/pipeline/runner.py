@@ -190,7 +190,7 @@ def render(video_id: int, progress: Progress) -> dict:
         # ---------- 4-5. ONE ANIMATED SHOT PER LYRIC LINE (Veo) ----------
         from pipeline import shots as shot_step
         slots, clips, frames, report = shot_step.build(
-            p, song, float(analysis["duration"]), job, progress, save=lambda: _save(job, p),
+            p, song, float(analysis["duration"]), job / "shots_v2", progress, save=lambda: _save(job, p),
             guard=_guard)
         db.set_stage(video_id, "images_done")
         db.set_stage(video_id, "clips_done")
@@ -205,10 +205,25 @@ def render(video_id: int, progress: Progress) -> dict:
             (s["scene_id"] for s in slots if s["scene_id"] != shot_step.SPIKE_ID), shot_step.SPIKE_ID)
         hero_image = frames[hero_id]
     else:
+        from pipeline import shots as lyric_shots
+        p.pop("veo", None)
+        p.pop("veo_report", None)
+        progress(12, "Aligning scene cuts to sung lyrics")
+        lyric_lines = lyric_shots.lyric_lines(p["lyrics"])
+        timed_lines, timing_source = lyric_shots.align(song, lyric_lines, float(analysis["duration"]),
+                                                        job / "work")
+        slots = timing.build_lyric_slots(timed_lines, p["scenes"], float(analysis["duration"]))
+        unmatched_lines = [s["line"] for s in slots if s.get("line") is not None
+                           and not s.get("lyric_match")]
+        p["lyric_timing"] = {"source": timing_source, "lines": timed_lines,
+                             "unmatched_lines": unmatched_lines}
+        p["slots"] = slots
+        _save(job, p)
+
         # ---------- 4. IMAGES (Leonardo, skips scenes already on disk) ----------
         from pipeline import images
         progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
-        imgs = images.generate_all(p["scenes"], job / "images", on_scene=lambda done, total:
+        imgs = images.generate_all(p["scenes"], job / "images_v2", on_scene=lambda done, total:
                                    progress(20 + 25 * done // total, f"Scene image {done}/{total}"))
         db.set_stage(video_id, "images_done")
 
@@ -219,7 +234,7 @@ def render(video_id: int, progress: Progress) -> dict:
         else:
             from pipeline import kenburns as video_step
             progress(45, "Animating clips (camera moves on the server)")
-        clips = video_step.animate_all(p["scenes"], imgs, job / "clips", on_clip=lambda done, total:
+        clips = video_step.animate_all(p["scenes"], imgs, job / "clips_v2", on_clip=lambda done, total:
                                        progress(45 + 30 * done // total, f"Clip {done}/{total}"))
         db.set_stage(video_id, "clips_done")
         hero = next((s for s in p["scenes"] if s.get("role") == "chorus_hero"), None)
@@ -231,11 +246,11 @@ def render(video_id: int, progress: Progress) -> dict:
     # ---------- 6-7. ASSEMBLE + THUMBNAIL + SHORTS ----------
     from pipeline import assemble, thumbnail
     progress(75, "Assembling final video")
-    final = assemble.build(slots, clips, song, job / "final.mp4", job / "work")
+    final = assemble.build(slots, clips, song, job / "final_v2.mp4", job / "work_v2")
 
     progress(88, "Thumbnail")
     thumb = thumbnail.build(hero_image, p["title"].split("|")[0].strip(),
-                            f"{LANGUAGES[lang]['name']} Song", job / "thumbnail.jpg")
+                            f"{LANGUAGES[lang]['name']} Song", job / "thumbnail_v2.jpg")
 
     progress(92, "Cutting shorts")
     import config
@@ -245,7 +260,7 @@ def render(video_id: int, progress: Progress) -> dict:
     shorts = []
     for w in windows:                      # the start is in the name: a new cut never reuses an old file
         shorts.append(assemble.make_short(final, w["start"], w["length"],
-                                          job / f"short_{w['idx']}_{int(w['start'])}s.mp4"))
+                                          job / f"short_v2_{w['idx']}_{int(w['start'])}s.mp4"))
     p["shorts"] = windows
     _save(job, p)
     with db.connect() as c:
@@ -258,14 +273,14 @@ def render(video_id: int, progress: Progress) -> dict:
     # ---------- QUALITY GATE: a broken video never reaches the review ----------
     from pipeline import qc
     progress(96, "Quality check")
-    q = qc.check(final, float(analysis["duration"]), p, slots)
+    q = qc.check(final, float(analysis["duration"]), p, slots, shorts)
     q["cost_usd"] = spend.video_total(video_id)
     p["qc"] = q
     if p.get("veo_report") is not None:
         p["veo_report"]["cost_usd"] = q["cost_usd"]
     _save(job, p)
     if q["overall"] == "FAIL":
-        for f in [final, *job.glob("short_*.mp4")]:
+        for f in [final, *job.glob("short_v2_*.mp4"), *job.glob("short_v2_*.mp4.json")]:
             f.unlink(missing_ok=True)           # Retry rebuilds them from a good final
         raise RuntimeError("Quality check failed: " + "; ".join(
             c["detail"] for c in q["checks"] if c["status"] == "FAIL"))

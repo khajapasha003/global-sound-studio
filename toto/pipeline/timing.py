@@ -6,6 +6,9 @@ Step 3: Analyse the finished WAV song and build an exact slot plan.
 This is THE CORE FIX (identical logic to the top-level timing.py but
 living inside the package so main.py can import it consistently).
 """
+import math
+import re
+
 import numpy as np
 import librosa
 from config import CLIP_SECONDS, MIN_SPEED, MAX_SPEED, HERO_REPEAT_MAX
@@ -87,6 +90,81 @@ def build_slots(analysis: dict, scenes: list) -> list:
             "duration": round(dur, 2),
             "scene_id": scene_id, "speed": speed,
         })
+    return slots
+
+
+def _lyric_tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", (text or "").casefold(), flags=re.UNICODE)
+
+
+def build_lyric_slots(timed_lines: list[dict], scenes: list, duration: float) -> list[dict]:
+    """Map audio-timed lyric lines to their scene lyrics and make contiguous slots."""
+    if not timed_lines:
+        raise ValueError("Cannot build lyric-timed slots without sung lines")
+    if not scenes:
+        raise ValueError("Cannot build lyric-timed slots without scenes")
+    if duration <= 0:
+        raise ValueError(f"Song duration must be positive, got {duration}")
+
+    scene_lyrics = []
+    for scene in scenes:
+        text = str(scene.get("lyric") or "")
+        scene_lyrics.append((_lyric_tokens(text), " ".join(_lyric_tokens(text))))
+
+    assignments = []
+    previous_index = 0
+    for line_index, line in enumerate(timed_lines):
+        tokens = _lyric_tokens(line.get("text", ""))
+        normalized = " ".join(tokens)
+        best_index, best_score = None, 0.0
+        for index, (scene_tokens, scene_text) in enumerate(scene_lyrics):
+            if not tokens or not scene_tokens:
+                continue
+            if normalized in scene_text or scene_text in normalized:
+                score = 2.0 + min(len(tokens), len(scene_tokens)) / max(len(tokens), len(scene_tokens))
+            else:
+                score = len(set(tokens) & set(scene_tokens)) / max(1, len(set(tokens)))
+            if score > best_score or (score == best_score and index == previous_index):
+                best_index, best_score = index, score
+        matched = best_index is not None and best_score >= 0.5
+        if best_index is None or not matched:
+            best_index = min(len(scenes) - 1, line_index * len(scenes) // len(timed_lines))
+        previous_index = best_index
+        assignments.append((line, scenes[best_index]["id"], matched))
+
+    marks = [(0.0, assignments[0][1], None, False)]
+    for line, scene_id, matched in assignments:
+        start = max(0.0, min(float(line["start"]), duration))
+        if start - marks[-1][0] < 0.15:
+            marks[-1] = (marks[-1][0], scene_id, line["i"], matched)
+        else:
+            marks.append((start, scene_id, line["i"], matched))
+
+    slots = []
+    max_slot = CLIP_SECONDS / MIN_SPEED
+    for index, (start, scene_id, line_id, lyric_match) in enumerate(marks):
+        end = marks[index + 1][0] if index + 1 < len(marks) else duration
+        end = min(duration, max(start, end))
+        span = end - start
+        if span < 0.2:
+            continue
+        pieces = max(1, math.ceil(span / max_slot))
+        for piece in range(pieces):
+            piece_start = start + span * piece / pieces
+            piece_end = start + span * (piece + 1) / pieces
+            piece_duration = piece_end - piece_start
+            slots.append({
+                "slot": len(slots) + 1,
+                "start": round(piece_start, 2),
+                "end": round(piece_end, 2),
+                "duration": round(piece_duration, 2),
+                "scene_id": scene_id,
+                "speed": round(min(MAX_SPEED, max(MIN_SPEED, CLIP_SECONDS / piece_duration)), 2),
+                "line": line_id if piece == 0 else None,
+                "lyric_match": lyric_match if piece == 0 else None,
+            })
+    if not slots:
+        raise RuntimeError("Lyric timing produced no usable scene slots")
     return slots
 
 

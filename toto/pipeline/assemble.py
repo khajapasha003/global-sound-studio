@@ -21,6 +21,7 @@ was killed. Files are written to *.part.mp4 and renamed when complete, and a
 cached file is only reused if ffprobe confirms it is whole.
 """
 import json
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -64,12 +65,16 @@ def _tail_decodes(path: Path) -> bool:
     return r.returncode == 0 and not r.stderr.strip() and len(frames) >= FPS   # >= 1 s of frames
 
 
-def _usable(path: Path, duration: float, tolerance: float = 1.0) -> bool:
+def _usable(path: Path, duration: float, tolerance: float = 1.0,
+            expected_size: tuple[int, int] | None = None, require_audio: bool = False) -> bool:
     """A cached file is reused only when it is complete (a killed run leaves half a file)."""
     if not path.exists():
         return False
     info = probe(path)
-    if info and abs(info["duration"] - duration) <= tolerance and _tail_decodes(path):
+    correct_size = expected_size is None or (info.get("width"), info.get("height")) == expected_size
+    correct_audio = not require_audio or info.get("audio", False)
+    if info and correct_size and correct_audio and abs(info["duration"] - duration) <= tolerance \
+            and _tail_decodes(path):
         return True
     print(f"   {path.name} is incomplete or damaged; making it again")
     path.unlink(missing_ok=True)
@@ -106,7 +111,28 @@ def build(slots: list, clips: dict, song_path: Path,
     out_path.parent.mkdir(parents=True, exist_ok=True)
     total = sum(float(s["duration"]) for s in slots)
 
-    if _usable(out_path, total):
+    song_stat = Path(song_path).stat()
+    clip_inputs = []
+    for scene_id in sorted({slot["scene_id"] for slot in slots}):
+        clip = clips.get(scene_id)
+        if not clip or not Path(clip).is_file():
+            raise FileNotFoundError(f"Clip for scene {scene_id} not found")
+        clip_path = Path(clip)
+        clip_stat = clip_path.stat()
+        clip_inputs.append((scene_id, str(clip_path.resolve()), clip_stat.st_size, clip_stat.st_mtime_ns))
+    signature = hashlib.sha256(json.dumps({
+        "version": 2,
+        "slots": [{key: slot.get(key) for key in ("start", "end", "duration", "scene_id", "speed", "offset")}
+                  for slot in slots],
+        "song": (str(Path(song_path).resolve()), song_stat.st_size, song_stat.st_mtime_ns),
+        "clips": clip_inputs,
+    }, sort_keys=True).encode("utf-8")).hexdigest()
+    metadata_path = out_path.with_suffix(out_path.suffix + ".json")
+    try:
+        cached_signature = json.loads(metadata_path.read_text(encoding="utf-8")).get("signature")
+    except (OSError, ValueError, AttributeError):
+        cached_signature = None
+    if cached_signature == signature and _usable(out_path, total):
         print(f"   Cached: {out_path.name}")
         return out_path
 
@@ -141,6 +167,7 @@ def build(slots: list, clips: dict, song_path: Path,
              "-c:a", "aac", "-b:a", "192k", "-t", f"{done_frames / FPS:.3f}",
              "-movflags", "+faststart", str(tmp)], "joining segments and song")
     tmp.replace(out_path)
+    metadata_path.write_text(json.dumps({"signature": signature}), encoding="utf-8")
     shutil.rmtree(seg_dir, ignore_errors=True)
     return out_path
 
@@ -150,26 +177,48 @@ def build(slots: list, clips: dict, song_path: Path,
 def make_short(final: Path, start: float, duration: float, out_path: Path) -> Path:
     """
     Cut a vertical Short from the final video.
-    Crops the centre 9:16 region and scales it to 1080x1920.
+    Fits the complete frame into 1080x1920 over a blurred, enlarged copy so
+    landscape footage stays visible instead of cropping out the characters.
     """
     info = probe(final)
     if not info:
         raise RuntimeError(f"{final.name} cannot be read")
+    if not info["audio"]:
+        raise RuntimeError(f"{final.name} has no audio track")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     # A chorus near the end (or a short song) must not ask for footage past the
     # end: slide the window back so the short is still `duration` long.
     duration = min(duration, info["duration"])
     start = max(0.0, min(start, info["duration"] - duration))
 
-    if _usable(out_path, duration):
+    metadata_path = out_path.with_suffix(out_path.suffix + ".json")
+    expected_metadata = {"version": 2, "start": round(start, 3), "duration": round(duration, 3)}
+    try:
+        cached_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cached_metadata = None
+    if cached_metadata == expected_metadata and _usable(
+            out_path, duration, expected_size=(1080, 1920), require_audio=True):
         print(f"   Cached short: {out_path.name}")
         return out_path
+    out_path.unlink(missing_ok=True)
 
-    vf = ("crop='min(iw,ih*9/16)':ih:(iw-min(iw\\,ih*9/16))/2:0,"
-          "scale=1080:1920:force_original_aspect_ratio=decrease,"
-          "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p")
+    vf = ("[0:v]split=2[bgsrc][fgsrc];"
+          "[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,"
+          "crop=1080:1920,boxblur=24:12[bg];"
+          "[fgsrc]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
+          "[bg][fg]overlay=(W-w)/2:(H-h)/2,"
+          "setsar=1,format=yuv420p[portrait]")
     tmp = out_path.with_suffix(".part.mp4")
-    _ffmpeg(["-ss", f"{start:.3f}", "-i", str(final), "-t", f"{duration:.3f}", "-vf", vf,
+    _ffmpeg(["-ss", f"{start:.3f}", "-i", str(final), "-t", f"{duration:.3f}",
+             "-filter_complex", vf, "-map", "[portrait]", "-map", "0:a:0",
              "-r", str(FPS), "-c:v", "libx264", "-preset", "fast", "-crf", "20",
              "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)], "cutting a Short")
+    short_info = probe(tmp)
+    if not short_info or (short_info["width"], short_info["height"]) != (1080, 1920) \
+            or not short_info["audio"] or abs(short_info["duration"] - duration) > 1.0:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(f"Short render failed validation: {short_info or 'unreadable output'}")
     tmp.replace(out_path)
+    metadata_path.write_text(json.dumps(expected_metadata), encoding="utf-8")
     return out_path

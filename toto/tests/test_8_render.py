@@ -11,7 +11,7 @@ using tiny synthetic clips instead of real Kling output.
 Fully offline. Takes roughly 15-40 seconds. No API keys needed.
 Run alone:  python tests/test_8_render.py
 """
-import math, struct, tempfile, wave, shutil, io, sys, contextlib
+import math, struct, tempfile, wave, shutil, io, sys, contextlib, subprocess
 from pathlib import Path
 from _harness import ok, bad, skip
 
@@ -110,6 +110,9 @@ def test_short():
     if _FINAL is None or not _FINAL.exists():
         return skip("8.2  assemble.make_short", "no final.mp4 from test 8.1")
     out = _TMP / "short_1.mp4"
+    # Simulate the old cropped Short at the expected path: no version metadata
+    # must force a rebuild rather than silently reusing it.
+    out.write_bytes(_FINAL.read_bytes())
     try:
         with _quiet():
             assemble.make_short(_FINAL, 0, 8, out)
@@ -124,7 +127,38 @@ def test_short():
     if (w, h) != (1080, 1920):
         return bad("8.2  assemble.make_short", f"got {w}x{h}, expected 1080x1920",
                    "Shorts must be vertical 9:16 or YouTube will not treat them as Shorts")
-    return ok("8.2  assemble.make_short", f"{w}x{h} vertical, {dur:.1f}s")
+
+    from PIL import Image, ImageDraw
+    chart = Image.new("RGB", (320, 180))
+    draw = ImageDraw.Draw(chart)
+    draw.rectangle((0, 0, 106, 179), fill=(240, 10, 10))
+    draw.rectangle((107, 0, 212, 179), fill=(10, 240, 10))
+    draw.rectangle((213, 0, 319, 179), fill=(10, 10, 240))
+    chart_path = _TMP / "three_zones.png"
+    chart.save(chart_path)
+    chart_video = _TMP / "three_zones.mp4"
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
+                    "-loop", "1", "-framerate", "24", "-i", str(chart_path),
+                    "-i", str(_TMP / "song.wav"), "-t", "8", "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", str(chart_video)], check=True)
+    chart_short = _TMP / "three_zones_short.mp4"
+    assemble.make_short(chart_video, 0, 8, chart_short)
+    # Even with matching cache metadata and duration, reject a landscape file at
+    # a Short path and rebuild it as portrait.
+    chart_short.write_bytes(chart_video.read_bytes())
+    assemble.make_short(chart_video, 0, 8, chart_short)
+    frame = _TMP / "short_frame.png"
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
+                    "-ss", "1", "-i", str(chart_short), "-frames:v", "1", str(frame)], check=True)
+    with Image.open(frame) as image:
+        red, green, blue = [image.getpixel((x, 960)) for x in (180, 540, 900)]
+    visible_zones = red[0] > 150 and red[1] < 100 and green[1] > 150 and \
+        green[0] < 100 and blue[2] > 150 and blue[0] < 100
+    if not visible_zones:
+        return bad("8.2  assemble.make_short", f"landscape sides were lost: {red}, {green}, {blue}",
+                   "The portrait output must preserve the full scene, not centre-crop it")
+    return ok("8.2  assemble.make_short",
+              f"{w}x{h}, {dur:.1f}s with full left/centre/right scene visible and cached output versioned")
 
 
 def test_thumbnail():

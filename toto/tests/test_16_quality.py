@@ -438,7 +438,7 @@ def test_quality_gate():
     finally:
         runner.plan = orig
         config.SONG_PROVIDER, config.VIDEO_PROVIDER, qc.check = saved
-    if (job / "final.mp4").exists():
+    if (job / "final_v2.mp4").exists():
         problems.append("the failed final was kept (Retry would reuse it)")
     if db.get_video(vid)["stage"] == "awaiting_approval":
         problems.append("video marked for approval")

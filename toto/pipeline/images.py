@@ -206,7 +206,9 @@ def _build_prompt(scene: dict) -> str:
     chars = f"Toto ({TOTO}) and Mimi ({MIMI})"
     return (
         f"{chars}, {scene['prompt']}, {STYLE_SUFFIX}, "
-        "ultra-detailed, 4K, cinematic composition"
+        "ultra-detailed, 4K, cinematic composition. Preserve the exact reference "
+        "faces, fur colours, outfits and proportions. One clear action; each described "
+        "object appears once, with no duplicated characters or props, simple uncluttered background."
     )
 
 
@@ -231,7 +233,10 @@ def generate_all_gemini(scenes: list, out_dir: Path,
     out_dir.mkdir(parents=True, exist_ok=True)
     reference = Path(reference or CHARACTER_REF)
     if not reference.exists():
-        print(f"   [WARN] No character reference at {reference} - expect drift.")
+        raise FileNotFoundError(
+            f"Character reference not found at {reference}. Add the Toto+Mimi "
+            "character sheet before generating scenes; text-only generation causes character drift."
+        )
     results, anchor = {}, None
     for scene in scenes:
         sid = scene["id"]
@@ -266,25 +271,21 @@ def generate_all_leonardo(scenes: list, out_dir: Path,
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     reference = Path(reference or CHARACTER_REF)
+    if not reference.exists():
+        raise FileNotFoundError(
+            f"Character reference not found at {reference}. Add the Toto+Mimi "
+            "character sheet before generating scenes; text-only generation causes character drift."
+        )
     refs = _load_refs(out_dir)
     results = {}
 
     # 1. Make sure we have an uploaded master reference. Cached across runs so
     #    a resume does not re-upload the same character sheet.
     if not refs.get("master_init_image_id"):
-        if reference.exists():
-            print(f"   Uploading character reference {reference.name}...")
-            try:
-                refs["master_init_image_id"] = upload_reference(reference)
-                _save_refs(out_dir, refs)
-                print(f"   Reference uploaded ({refs['master_init_image_id'][:8]}...)")
-            except Exception as e:
-                print(f"   [WARN] Character reference upload failed: {e}")
-                print("   [WARN] Falling back to text-only prompts - expect the "
-                      "characters to drift between scenes.")
-        else:
-            print(f"   [WARN] No character reference at {reference}.")
-            print("   [WARN] Generating from text alone - expect drift.")
+        print(f"   Uploading character reference {reference.name}...")
+        refs["master_init_image_id"] = upload_reference(reference)
+        _save_refs(out_dir, refs)
+        print(f"   Reference uploaded ({refs['master_init_image_id'][:8]}...)")
 
     master_id = refs.get("master_init_image_id")
     anchor_id = refs.get("anchor_generated_id")   # generated scene 1

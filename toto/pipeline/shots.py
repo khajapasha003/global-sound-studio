@@ -225,6 +225,9 @@ and acting the words out with big happy expressions.
 Edit like a professional: never the same shot size twice in a row (alternate close-up, medium,
 wide); close-ups for actions and feelings, wide shots for places; keep one bright, simple,
 uncluttered setting per verse for continuity; no text or letters anywhere in the picture.
+Show exactly one Toto and one Mimi with the reference-sheet designs. Show each named prop
+exactly once; do not duplicate characters or objects. The action must depict the lyric literally,
+with no unrelated props or background activity.
 
 {lines}
 
@@ -375,7 +378,8 @@ def _frame_prompt(action: str, camera: str, fix: str = "") -> str:
     return ("Draw the FIRST FRAME of a shot from a 3D animated children's music video. Keep Toto and "
             "Mimi exactly as in the reference image(s): same faces, colours, outfits and proportions.\n"
             f"Characters: {who}.\nShot: {action}.\nCamera: {camera}.\n"
-            f"Style: {STYLE_SUFFIX}. 16:9, no text or letters anywhere.\nAvoid: {IMAGE_NEGATIVE}."
+            f"Style: {STYLE_SUFFIX}. 16:9, no text or letters anywhere. Exactly one Toto and one "
+            f"Mimi; show each described object once, with no duplicate props.\nAvoid: {IMAGE_NEGATIVE}."
             + (f"\nThe previous attempt had these problems, fix them: {fix}" if fix else ""))
 
 
@@ -383,7 +387,9 @@ def _motion_prompt(action: str, camera: str) -> str:
     return (f"{cast(action)}. {action}. Camera: {camera}. {STYLE_SUFFIX}. Smooth, lively character "
             "animation: they move, dance and act out the words with big expressive faces, mouths "
             "moving as if singing along to an upbeat children's song. Keep their designs "
-            "identical to the first frame. No text, no subtitles, no new characters.")
+            "identical to the first frame. Exactly one Toto and one Mimi; each prop appears once "
+            "and stays consistent. No text, subtitles, new characters, duplicate props, morphing, "
+            "or objects appearing or disappearing.")
 
 
 FRAME_SYSTEM = ("You check frames of a 3D children's cartoon against the official character sheet. "
@@ -392,7 +398,7 @@ FRAME_PROMPT = """The FIRST image is the official character sheet: Toto ({toto})
 The SECOND image is a new frame for this shot: {action}
 Score the new frame 0-10. 10 = Toto and Mimi look exactly like the sheet (faces, colours, outfits,
 proportions), the shot shows what is described, nothing creepy, no text or letters, no extra or
-missing limbs, no unexplained extra characters{granny}.
+missing limbs, no unexplained extra characters, no duplicated characters or props{granny}.
 Return JSON {{"score": 0-10, "problems": ["short, specific problems"]}}"""
 
 
@@ -441,6 +447,11 @@ def make_shots(shot_list: list[dict], lengths: dict, out_dir: Path,
     out_dir.mkdir(parents=True, exist_ok=True)
     BRAND.mkdir(parents=True, exist_ok=True)
     ref = Path(CHARACTER_REF)
+    if not ref.exists():
+        raise FileNotFoundError(
+            f"Character reference not found at {ref}. Add the Toto+Mimi "
+            "character sheet before generating animated shots."
+        )
     qc_file = out_dir / "frame_qc.json"
     try:
         frame_qc = json.loads(qc_file.read_text(encoding="utf-8"))
@@ -509,6 +520,10 @@ def build(p: dict, song: Path, duration: float, job: Path, progress,
     """Returns (slots, clips, frames, report). Stores lines/timing/shots in p (job.json)
     and calls save() before any paid animation, so a retry reuses the same plan.
     guard(usd) raises if spending that much more would pass the monthly budget."""
+    if p.get("veo_version") != 2:
+        p.pop("veo", None)
+        p.pop("veo_report", None)
+        p["veo_version"] = 2
     if not p.get("veo"):
         progress(12, "Reading when each lyric line is sung")
         lines = lyric_lines(p["lyrics"])

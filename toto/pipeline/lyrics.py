@@ -64,6 +64,14 @@ The song must:
 The scene "prompt" and "motion" fields must stay in ENGLISH regardless of the
 song language - they are fed to image and video models that only read English.
 The "lyric" field carries the actual {lang_name} words for that scene.
+Each scene's lyric must quote one contiguous part of the song exactly; do not
+paraphrase, reorder, or invent lyric words. Match the scene action and setting
+to the literal meaning of that lyric, with one obvious action a small child can
+recognise immediately. Keep Toto and Mimi's reference-sheet appearance identical
+in every scene. Show each named object exactly once; do not add duplicate,
+floating, or unrelated objects, and keep the background simple and uncluttered.
+The motion must animate that same action without changing character designs,
+adding characters, or making objects appear, disappear, or multiply.
 
 Return JSON with exactly these keys:
 {{

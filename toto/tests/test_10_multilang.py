@@ -196,6 +196,8 @@ def test_visual_prompts_stay_english():
         problems.append("image prompt contains non-ASCII characters")
     if "Toto" not in p or "Mimi" not in p:
         problems.append("character descriptions missing")
+    if "each described object appears once" not in p or "no duplicated characters or props" not in p:
+        problems.append("visual prompt does not constrain repeated/duplicated objects")
     if not IMAGE_NEGATIVE.isascii() or not VIDEO_NEGATIVE.isascii():
         problems.append("negative prompts contain non-ASCII characters")
 
