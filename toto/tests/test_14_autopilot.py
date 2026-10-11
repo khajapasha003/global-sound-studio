@@ -590,6 +590,8 @@ def test_stuck_jobs(db, tg, ap):
     import subprocess
     import time as _time
     from app import jobs
+    if os.name != "posix":
+        return skip("14.18 stuck jobs", "process-group and zombie checks require the Linux deployment environment")
     problems = []
 
     def job_for(pid, minutes_ago=0):

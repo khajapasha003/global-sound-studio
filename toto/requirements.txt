@@ -10,6 +10,7 @@ numpy>=1.24.0              # array maths used alongside librosa
 
 # ── Image generation & manipulation ───────────────────────────────────────
 Pillow>=10.0.0             # thumbnail composition (thumbnail.py)
+tzdata>=2024.1             # IANA time zones for Windows (zoneinfo / Pacific API quota reset)
 
 # ── Video assembly ─────────────────────────────────────────────────────────
 moviepy>=2.0               # clip stitching, speed adjustment, shorts (assemble.py / video.py)
