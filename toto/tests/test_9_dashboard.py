@@ -7,7 +7,7 @@ TEST 9 - DASHBOARD  --  database, backend API, Instagram, multi-channel config
   9.4  backend REST API answers correctly (via FastAPI's test client)
   9.5  API rejects bad input instead of corrupting state
   9.6  Instagram module: config probe, caption builder, local-path guard
-  9.7  mark_published() only promotes videos whose time has actually passed
+  9.7  mark_published() only promotes uploaded videos whose time has passed
   9.8  every API path the React dashboard calls exists on the server
 
 Fully offline. Uses a throwaway database in a temp folder - your real
@@ -278,17 +278,22 @@ def test_instagram():
 
 def test_mark_published():
     from app import db, youtube_stats
-    # one video already past its time, one still in the future
+    # One uploaded video is past its time, one uploaded video is in the future,
+    # and one due video has no YouTube upload id.
     vids = db.list_videos(lang="ta")
     v = vids[0]["id"]
     past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)).isoformat()
-    db.update_video(v, publish_at=past)
+    db.update_video(v, publish_at=past, youtube_id="uploaded-ta")
     db.set_stage(v, "scheduled")
 
     hi = db.list_videos(lang="hi")[0]["id"]
     future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=3)).isoformat()
-    db.update_video(hi, publish_at=future)
+    db.update_video(hi, publish_at=future, youtube_id="uploaded-hi")
     db.set_stage(hi, "scheduled")
+
+    en = db.list_videos(lang="en")[0]["id"]
+    db.update_video(en, publish_at=past)
+    db.set_stage(en, "scheduled")
 
     moved = youtube_stats.mark_published()
     problems = []
@@ -298,12 +303,14 @@ def test_mark_published():
         problems.append("the past-dated video was not promoted")
     if db.get_video(hi)["stage"] != "scheduled":
         problems.append("a future-dated video was promoted early")
+    if db.get_video(en)["stage"] != "scheduled":
+        problems.append("a due video without a YouTube id was marked published")
 
     if problems:
         return bad("9.7  publish promotion", "; ".join(problems),
                    "Check mark_published() in app/youtube_stats.py")
     return ok("9.7  publish promotion",
-              "past-dated video promoted, future-dated video correctly left alone")
+              "only an uploaded, past-dated video is promoted")
 
 
 def test_dashboard_contract():

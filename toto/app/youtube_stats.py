@@ -133,14 +133,14 @@ def sync_all() -> dict:
 
 def mark_published() -> int:
     """
-    Move scheduled videos to 'published' once their publish time has passed.
-    The dashboard calls this so the release calendar stays honest without
-    anyone editing state by hand.
+    Move uploaded videos to 'published' once their publish time has passed.
+    A publish time alone is not proof that YouTube accepted or published an
+    upload; require the YouTube video id recorded after a successful upload.
     """
     moved = 0
     now = dt.datetime.now(dt.timezone.utc)
     for v in db.list_videos(stage="scheduled"):
-        if not v.get("publish_at"):
+        if not v.get("publish_at") or not v.get("youtube_id"):
             continue
         try:
             when = dt.datetime.fromisoformat(v["publish_at"])

@@ -8,7 +8,7 @@
 #
 # What plays in the loop:
 #   * every MP4 copied into /srv/toto/live/inbox/ (sub-folders too)
-#   * every Toto & Mimi video this server made once YouTube has published it
+#   * every server-made video with a confirmed YouTube upload, once its publish time arrives
 # Each video is converted once to the same 720p / 30 fps format and the set is
 # joined into one file. ffmpeg then sends that file to YouTube in an endless
 # loop WITHOUT re-encoding, so streaming costs almost no CPU.
@@ -80,8 +80,10 @@ sources() {  # prints "name<TAB>path", in play order
 import datetime as dt, os, sqlite3
 c = sqlite3.connect("file:" + os.environ["DBF"] + "?mode=ro", uri=True, timeout=10)
 now = dt.datetime.now(dt.timezone.utc)
-rows = c.execute("SELECT id, video_path, publish_at FROM videos WHERE stage IN (?, ?) "
-                 "AND video_path != \"\" ORDER BY publish_at", ("scheduled", "published"))
+rows = c.execute("SELECT id, video_path, publish_at FROM videos "
+                 "WHERE stage IN (?, ?) AND video_path != \"\" "
+                 "AND youtube_id IS NOT NULL AND youtube_id != \"\" ORDER BY publish_at",
+                 ("scheduled", "published"))
 for vid, path, when in rows:
     try:
         live = when and dt.datetime.fromisoformat(when) <= now   # never show a video before its premiere
@@ -255,7 +257,7 @@ setup() {
 
 case "${1:-status}" in
   setup)   setup ;;
-  refresh) if refresh; then echo "  live loop is up to date"; else echo "  no videos in $INBOX or published yet"; fi ;;
+  refresh) if refresh; then echo "  live loop is up to date"; else echo "  no inbox videos or confirmed, due YouTube uploads"; fi ;;
   run)     run ;;
   status)  status ;;
   start)   sudo systemctl start toto-live && echo "started" ;;
