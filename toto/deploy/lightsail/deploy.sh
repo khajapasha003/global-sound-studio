@@ -172,7 +172,7 @@ cat <<EOF
 Done. Open https://$DOMAIN (or http://$DOMAIN if HTTPS was skipped).
 
 First time only — create your dashboard login:
-  cd $APP_DIR/toto && PYTHONPATH=$APP_DIR/toto:$APP_DIR $VENV/bin/python -m app.auth create-admin you@example.com
+  cd $APP_DIR/toto && sudo -u ubuntu env PYTHONPATH=$APP_DIR/toto:$APP_DIR TOTO_DB=$APP_DIR/toto/totomimi.db $VENV/bin/python -m app.auth create-admin you@example.com
 Then enter the keys (asks for each one, tests it, saves it, restarts the backend):
   bash $HERE/setup_keys.sh
 Check everything later, without changing anything:

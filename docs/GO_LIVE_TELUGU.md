@@ -173,8 +173,12 @@ sudo CERT_EMAIL=you@gmail.com bash toto/deploy/full_deploy.sh
 
 ```bash
 cd /srv/toto/app/toto
-sudo -u ubuntu env TOTO_DB=/srv/toto/data/totomimi.db /srv/toto/venv/bin/python -m app.auth create-admin you@gmail.com
+sudo -u ubuntu env PYTHONPATH=/srv/toto/app/toto:/srv/toto/app TOTO_DB=/srv/toto/app/toto/totomimi.db /srv/toto/venv/bin/python -m app.auth create-admin you@gmail.com
 ```
+
+Use the same database path as the Lightsail service (`/srv/toto/app/toto/totomimi.db`).
+Do not use `/srv/toto/data/totomimi.db` for this Lightsail deployment; that path belongs
+to the older deployment layout and may not exist on this server.
 
 Check:
 
