@@ -1194,15 +1194,20 @@ def test_reels():
                                     "instagram_business_account": {"id": "178", "username": "totomimikids"}}]})
         return _Resp({"error": {"message": f"unexpected GET {u}"}}, 400)
 
-    saved = (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN, instagram.IG_ACCESS_TOKEN,
+    saved = (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN,
+             config.SOCIAL_AUTOPUBLISH, instagram.IG_ACCESS_TOKEN,
              os.environ.get("IG_USER_ID_TE"), jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy)
     requests.post, requests.get = fake_post, fake_get
     try:
+        config.SOCIAL_AUTOPUBLISH = False
         if social.due():
             problems.append("posted before Instagram/Facebook were connected")
         config.META_PAGE_ID, config.META_PAGE_TOKEN = "111", "PAGETOKEN"
         instagram.IG_ACCESS_TOKEN = "PAGETOKEN"
         os.environ["IG_USER_ID_TE"] = "178"
+        if social.due():
+            problems.append("Meta credentials enabled posting without explicit opt-in")
+        config.SOCIAL_AUTOPUBLISH = True
         if sorted(p for _, p in social.due()) != ["facebook", "instagram"]:
             problems.append(f"due: {social.due()}")
 
@@ -1212,7 +1217,7 @@ def test_reels():
         jobs.busy = autopilot.jobs.busy = lambda: {"id": 1, "type": "render", "video_id": 5}
         if autopilot.tick() not in ("busy", "paused") or started != ["social"]:
             problems.append(f"tick with a Short due started {started}")
-        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[6:10]
+        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[7:11]
 
         fail["fb_finish"] = 1
         done = social.run_due()
@@ -1270,12 +1275,13 @@ def test_reels():
         if [s for _, s, _ in checks] != ["FAIL", "FAIL"] and not all(s in ("PASS", "FAIL") for _, s, _ in checks):
             problems.append(f"check {checks}")
     finally:
-        (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN, instagram.IG_ACCESS_TOKEN) = saved[:5]
-        if saved[5] is None:
+        (requests.post, requests.get, config.META_PAGE_ID, config.META_PAGE_TOKEN) = saved[:4]
+        config.SOCIAL_AUTOPUBLISH, instagram.IG_ACCESS_TOKEN = saved[4:6]
+        if saved[6] is None:
             os.environ.pop("IG_USER_ID_TE", None)
         else:
-            os.environ["IG_USER_ID_TE"] = saved[5]
-        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[6:10]
+            os.environ["IG_USER_ID_TE"] = saved[6]
+        jobs.start, autopilot.jobs.start, jobs.busy, autopilot.jobs.busy = saved[7:11]
         shutil.rmtree(job, ignore_errors=True)
     if problems:
         return bad("16.16 Instagram + Facebook Reels", "; ".join(problems))

@@ -219,6 +219,18 @@ def test_api_writes():
               json={"publish_at": "next tuesday"}).status_code != 400:
         problems.append("a malformed publish time was accepted")
 
+    agent_on = c.post("/api/revenue/automation", json={"seo": True})
+    if agent_on.status_code != 409:
+        problems.append(f"prototype SEO automation was not blocked ({agent_on.status_code})")
+    agent_off = c.post("/api/revenue/automation",
+                       json={"global": False, "seo": False, "marketing": False, "traffic": False})
+    if agent_off.status_code != 200:
+        problems.append(f"prototype agent disable request failed ({agent_off.status_code})")
+    agent_status = c.get("/api/revenue/metrics")
+    if (agent_status.status_code != 200 or agent_status.json().get("agents_enabled") is not False
+            or any(agent_status.json().get("settings", {}).values())):
+        problems.append("agent status does not accurately report disabled prototypes")
+
     # a valid future time is stored in IST. The stage only becomes 'scheduled'
     # once the server has actually uploaded the video (POST /publish).
     future = (dt.date.today() + dt.timedelta(days=10)).strftime("%Y-%m-%d") + " 06:30"

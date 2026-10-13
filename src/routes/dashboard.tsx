@@ -3418,7 +3418,6 @@ function RevenueQuickWidget() {
 }
 
 function RevenueMotoTab({ activeTab }: { activeTab: string }) {
-  const [automation, setAutomation] = useState<any>({});
   const { data: revenue } = useQuery({
     queryKey: ["revenue-metrics"],
     queryFn: () => api<any>("/api/revenue/metrics"),
@@ -3428,20 +3427,6 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
     queryFn: () => api<any[]>("/api/agent/tasks"),
     refetchInterval: 10000,
   });
-
-  useEffect(() => {
-    if (revenue?.settings) setAutomation(revenue.settings);
-  }, [revenue]);
-
-  const toggleAutomation = async (key: string) => {
-    const next = { ...automation, [key]: !automation[key] };
-    setAutomation(next);
-    try {
-      await api("/api/revenue/automation", { method: "POST", json: next });
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
 
   const latest = revenue?.metrics?.[0];
   const isCommand = activeTab === "command-center";
@@ -3458,16 +3443,20 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
           <h2 className="text-3xl font-black">{isCommand ? "Agent Tasks" : "Revenue"}</h2>
           <p className="text-muted-foreground font-bold">
             {isCommand
-              ? "Background agents and what they did"
+              ? "Prototype task history; entries may include simulated work"
               : "Only real figures (Stripe, YouTube). Empty until money comes in."}
           </p>
         </div>
         <div
           className={`flex items-center gap-2 px-4 py-2 rounded-2xl font-black text-xs border ${revenue?.agents_enabled ? "bg-green-50 text-green-700 border-green-200" : "bg-muted text-muted-foreground border-border"}`}
         >
-          <Activity size={16} /> Agents{" "}
-          {revenue?.agents_enabled ? "enabled" : "off (ENABLE_AGENTS=1 to turn on)"}
+          <Activity size={16} /> Agents unavailable (prototype integrations)
         </div>
+      </div>
+      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+        SEO/AEO research, marketing drafts, and agent-based social publishing are not connected to
+        production services yet. These switches are intentionally disabled; task history and
+        estimated metrics are not live marketing results.
       </div>
 
       {!isCommand && (
@@ -3516,18 +3505,18 @@ function RevenueMotoTab({ activeTab }: { activeTab: string }) {
               >
                 <p className="text-sm font-black">{setting.label}</p>
                 <button
-                  onClick={() => toggleAutomation(setting.key)}
-                  className={`w-14 h-8 rounded-full relative transition-colors duration-300 ${automation[setting.key] ? "bg-primary" : "bg-muted-foreground/30"}`}
+                  type="button"
+                  disabled
+                  aria-label={`${setting.label} unavailable`}
+                  className="w-14 h-8 rounded-full relative cursor-not-allowed bg-muted-foreground/30 opacity-60"
                 >
-                  <div
-                    className={`absolute top-1 w-6 h-6 bg-white rounded-full transition-all duration-300 ${automation[setting.key] ? "left-7" : "left-1"}`}
-                  />
+                  <div className="absolute top-1 left-1 w-6 h-6 bg-white rounded-full" />
                 </button>
               </div>
             ))}
           </div>
           <p className="text-[11px] font-bold text-muted-foreground mt-4">
-            Switches only matter when the server runs with ENABLE_AGENTS=1.
+            Disabled until real integrations and human-reviewed publishing are implemented.
           </p>
         </div>
 

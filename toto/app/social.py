@@ -84,6 +84,8 @@ def ready(platform: str, lang: str) -> bool:
 
 def due(now: dt.datetime | None = None) -> list[tuple[dict, str]]:
     """(short, platform) pairs whose time has come and that still need posting."""
+    if not config.SOCIAL_AUTOPUBLISH:
+        return []
     now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
     with db.connect() as c:
         rows = [dict(r) for r in c.execute(

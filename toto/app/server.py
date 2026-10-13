@@ -70,11 +70,8 @@ async def _startup():
     if auth.is_prod() or os.getenv("ENABLE_MONITOR") == "1":
         from app import health_monitor
         asyncio.create_task(health_monitor.run_health_checks())
-    # The "autonomous agents" invent numbers (revenue, recoveries) when there is
-    # no real data. They stay off unless explicitly enabled.
-    if os.getenv("ENABLE_AGENTS") == "1":
-        from app.worker_engine import worker_engine
-        asyncio.create_task(worker_engine.start())
+    # The legacy marketing/revenue worker contains simulated integrations.
+    # It must not run until those tasks are implemented and tested.
 
 
 def _ip(request: Request) -> str:
@@ -966,20 +963,23 @@ def milestone_logs(milestone_id: int, user: dict = Depends(require_user)):
 def revenue_metrics(user: dict = Depends(require_user)):
     with db.connect() as c:
         rows = c.execute("SELECT * FROM monetization_metrics ORDER BY date DESC LIMIT 30").fetchall()
-        settings = c.execute("SELECT * FROM automation_settings").fetchall()
     return {"metrics": [dict(r) for r in rows],
-            "settings": {r["key"]: r["enabled"] == 1 for r in settings},
-            "agents_enabled": os.getenv("ENABLE_AGENTS") == "1"}
+            "settings": {"global": False, "seo": False, "marketing": False, "traffic": False},
+            "agents_enabled": False,
+            "agents_status": "Legacy agents are disabled: SEO, social, and revenue integrations are not production-ready."}
 
 
 @app.post("/api/revenue/automation")
 def revenue_automation(body: dict, admin: dict = Depends(require_admin)):
+    if any(bool(enabled) for enabled in body.values()):
+        raise HTTPException(
+            409,
+            "Marketing and revenue agents are not production-ready and cannot be enabled.",
+        )
     with db.connect() as c:
-        for key, enabled in body.items():
-            if key not in ("global", "seo", "marketing", "traffic"):
-                continue
+        for key in ("global", "seo", "marketing", "traffic"):
             c.execute("INSERT INTO automation_settings (key, enabled) VALUES (?, ?) "
-                      "ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled", (key, 1 if enabled else 0))
+                      "ON CONFLICT(key) DO UPDATE SET enabled=0", (key, 0))
     db.audit(admin["email"], "automation_changed", json.dumps(body))
     return {"ok": True}
 
