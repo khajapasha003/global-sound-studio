@@ -216,10 +216,11 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
    - `SONG_PROVIDER=lyria` అయితే song కూడా automatic గా తయారవుతుంది.
 4. **Render:** Images (Gemini) → clips (server లో, free) → video → thumbnail → 3 shorts.
 5. **Telegram review:** Thumbnail, 480p preview video, మూడు buttons వస్తాయి:
-   - **✅ Approve:** Next free slot తీసుకుని YouTube కి వెంటనే upload చేస్తుంది. ఆ time కి live అవుతుంది.
+   - **✅ Approve:** Next free slot తీసుకుంటుంది. `YOUTUBE_API_AUDITED=1` ఉండి, ఆ language channel కి OAuth token ఉన్నప్పుడు server YouTube కి upload చేసి schedule చేస్తుంది. ఆ సమయానికి public అవుతుంది; వెంటనే కాదు.
+     Audit flag లేదా token లేకపోతే bot Telegram లో upload pack పంపుతుంది; మీరు YouTube Studio లో manually upload/schedule చేయాలి.
    - **🔁 Redo visuals:** అదే song తో కొత్త images, clips render చేస్తుంది.
    - **❌ Reject:** వదిలేసి, కొత్త topic మొదలుపెడుతుంది.
-6. **Upload:** "AI content" disclosure (Altered content), "Made for kids" automatic గా set అవుతాయి. Studio లో చేయాల్సింది ఏమీ లేదు. Upload అయ్యాక Telegram లో YouTube link వస్తుంది.
+6. **Upload:** Automated upload లో "AI content" disclosure, "Made for kids" set అవుతాయి. Automated path విజయవంతమైతే Telegram లో YouTube link వస్తుంది. Manual upload pack వచ్చినప్పుడు YouTube Studio లో audience, altered-content disclosures, title, thumbnail, schedule verify చేసి upload చేయాలి.
 7. **ప్రతి రోజు:** Subscribers, views, 30-second retention YouTube Analytics నుండి automatic గా వస్తాయి. 35% దాటితే Telegram లో "Stage 1 unlocked" message వస్తుంది.
 
 ### Telegram commands
@@ -245,7 +246,7 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
 - **Quality gates (automatic):** song ని Gemini విని Telugu clarity, channel voice score ఇస్తుంది (బాగోలేకపోతే 3 సార్లు వరకు కొత్త song; అయినా బాగోలేకపోతే pictures కి pay చేయకుండా ఆగుతుంది). ప్రతి first frame ని character sheet తో compare చేసి, తేడా ఉంటే ఒకసారి మళ్ళీ గీస్తుంది. చివరి video కి length, sound, loudness (-14 LUFS), black/frozen frames, lyric sync check; FAIL అయితే review కి రాదు.
 - **Prepaid credits (Gemini "Prepay"):** balance $0 అయితే Google ప్రతి call ని `402 ... prepayment credits are depleted` తో ఆపేస్తుంది. Bot ఒకసారి 🛑 alert పంపి కొత్త videos ఆపుతుంది. Top-up: aistudio.google.com → **Billing** → **Buy credits** (minimum $5; auto-reload OFF ఉంచితే అంతకంటే ఎక్కువ Google తీసుకోదు) → Telegram లో `/credits <balance>` → `/check` (✅ అయితే) → `/retry`.
 - **Google daily limit (429, ⏳):** ప్రతి model కి రోజుకు ఇన్ని requests అని Google limit ఉంటుంది (మీ limits: aistudio.google.com/rate-limit). అది అయిపోతే bot "⏳ #N paused for today" అని చెప్పి, midnight Pacific time (IST మధ్యాహ్నం 12:30, నవంబర్–మార్చి లో 1:30) తర్వాత ఆ video ని తనే continue చేస్తుంది. అప్పటికే తయారైన shots మళ్ళీ pay చేయదు. మీరు ఏమీ చేయనక్కర్లేదు.
-- **YouTube API audit:** audit pass అయ్యే వరకు server upload చేసిన video ని YouTube Private గా lock చేస్తుంది (appeal లేదు). అందుకే Approve తర్వాత bot Telegram కి upload pack పంపుతుంది (video, thumbnail, 3 Shorts, title/description/tags, schedule times); YouTube Studio లో upload చేయండి. Audit approve అయ్యాక: `echo 'YOUTUBE_API_AUDITED=1' | sudo tee -a /etc/toto.env` → deploy.sh → అప్పటి నుండి upload automatic.
+- **YouTube API audit and authorization:** Google API audit approval ఒక్కటే సరిపోదు. Automated publishing కోసం `/etc/toto.env` లో `YOUTUBE_API_AUDITED=1` ఉండాలి, అలాగే ప్రతి target language కి సరైన OAuth token dashboard → YouTube & Sync లో ఉండాలి. మీరు audit approval పొందినట్టు చెప్పారు; server flag మరియు token status ను Setup Checklist/YouTube & Sync లో verify చేయండి. ఏదైనా లేకపోతే Approve చేసినప్పుడు bot Telegram upload pack పంపుతుంది లేదా explicit error ఇస్తుంది. Upload విజయవంతమైతే YouTube link వస్తుంది; scheduled time వచ్చినప్పుడే public అవుతుంది. Audit approval లేని API project ద్వారా video publish చేయడానికి ప్రయత్నించకండి.
 - **Shorts:** ప్రతి video కి 3 Shorts (song లో వేర్వేరు భాగాలు), video తర్వాతి రోజు నుండి 07:30 / 17:30 IST కి.
 - **Instagram + Facebook Reels:** ప్రతి Short, YouTube Short time కే Instagram Reel + Facebook Page Reel గా auto post అవుతుంది (📱 Telegram లో). ఒకసారి setup: Meta app (developers.facebook.com) → `bash /srv/toto/app/toto/deploy/lightsail/setup_meta.sh` (App ID, App Secret, Graph API Explorer token).
 - **Veo limit:** Google రోజుకు 10 Veo shots ఇస్తుంది; కొత్త video కి గరిష్టం 9 shots, కాబట్టి ఒక video ఒక రోజులో పూర్తవుతుంది.
