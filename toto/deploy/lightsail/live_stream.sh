@@ -108,7 +108,7 @@ normalize() {  # one fixed format, so the joined file can be streamed without re
 
 refresh() {  # convert new videos, rebuild the loop when the set changed; returns 1 if empty
   mkdir -p "$INBOX" "$READY"
-  local changed=0 new_list="$LIST.new" name src dest
+  local changed=0 start_stream=${1:-yes} new_list="$LIST.new" name src dest
   : > "$new_list"
   while IFS=$'\t' read -r name src; do
     [ -n "$name" ] || continue
@@ -139,14 +139,23 @@ refresh() {  # convert new videos, rebuild the loop when the set changed; return
     rm -f "$new_list"
   fi
 
-  # restart to pick up a new loop; also weekly, so a stream never runs for months unattended
-  if active; then
-    local since age
-    since=$(systemctl show -p ActiveEnterTimestamp --value toto-live 2>/dev/null)
-    age=$(( $(date +%s) - $(date -d "$since" +%s 2>/dev/null || date +%s) ))
-    if [ $changed = 1 ] || [ "$age" -gt $((6 * 86400)) ]; then
-      echo "  restarting the stream (a few seconds' gap) ..."
-      sudo systemctl restart toto-live
+  # Setup waits for an explicit OBS-stopped confirmation; scheduled refreshes
+  # can start a configured stream once its first playlist is ready.
+  if [ "$start_stream" = yes ]; then
+    if active; then
+      local since age
+      since=$(systemctl show -p ActiveEnterTimestamp --value toto-live 2>/dev/null)
+      age=$(( $(date +%s) - $(date -d "$since" +%s 2>/dev/null || date +%s) ))
+      if [ $changed = 1 ] || [ "$age" -gt $((6 * 86400)) ]; then
+        echo "  restarting the stream (a few seconds' gap) ..."
+        sudo systemctl restart toto-live
+      fi
+    elif [ -f "$UNIT_DIR/toto-live.service" ] && [ -n "$(env_get YOUTUBE_STREAM_KEY)" ]; then
+      echo "  starting the stream with the ready playlist ..."
+      if ! sudo systemctl start toto-live; then
+        bad "could not start toto-live"
+        return 1
+      fi
     fi
   fi
   return 0
@@ -230,7 +239,7 @@ setup() {
   install_units && ok "installed toto-live (stream) and a nightly refresh at 3:30 AM"
 
   section "3. Videos"
-  if ! refresh; then
+  if ! refresh no-start; then
     bad "no videos to stream yet"
     fix "copy MP4 files into $INBOX (see the steps you were given), then run setup again"
     exit 1
