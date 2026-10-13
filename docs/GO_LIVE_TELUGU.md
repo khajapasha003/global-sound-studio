@@ -172,13 +172,15 @@ sudo CERT_EMAIL=you@gmail.com bash toto/deploy/full_deploy.sh
 మీ admin login create చేయండి (password 12+ characters, రెండుసార్లు అడుగుతుంది):
 
 ```bash
-cd /srv/toto/app/toto
-sudo -u ubuntu env PYTHONPATH=/srv/toto/app/toto:/srv/toto/app TOTO_DB=/srv/toto/app/toto/totomimi.db /srv/toto/venv/bin/python -m app.auth create-admin you@gmail.com
+cd /srv/toto/app
+git pull --ff-only origin main
+bash /srv/toto/app/toto/deploy/lightsail/create_admin.sh you@gmail.com
 ```
 
-Use the same database path as the Lightsail service (`/srv/toto/app/toto/totomimi.db`).
-Do not use `/srv/toto/data/totomimi.db` for this Lightsail deployment; that path belongs
-to the older deployment layout and may not exist on this server.
+The helper reads only `TOTO_DB` from `/etc/toto.env`, the environment file used by
+`toto-api`. It refuses to create an account if that database file is missing, so it
+cannot silently create a user in a new/empty database. Enter the password in the
+terminal prompt; never put it in the command or send it in chat.
 
 Check:
 
