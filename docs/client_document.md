@@ -127,7 +127,8 @@ No stage begins until the previous stage's number exists.
 - **Pipeline modules:** `lyrics`, `images`, `video`, `timing`, `assemble`,
   `thumbnail`, `approval`, `upload`; long work runs in a background worker unit.
 - **Integrations:** Anthropic (script), Leonardo (art), Kling (motion), Telegram
-  (approvals), YouTube Data API via OAuth per channel, Instagram Graph API (parked).
+  (approvals), YouTube Data API via one shared channel OAuth token for all
+  localized videos, Instagram Graph API (parked).
 - **Infrastructure:** Ubuntu 24.04 on Lightsail, static IP, nginx TLS termination
   with Let's Encrypt auto-renewal, ufw + Lightsail firewall (22/80/443 only),
   systemd services, nightly `sqlite3 .backup`, daily snapshots.

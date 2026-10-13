@@ -468,7 +468,7 @@ def tick(now: dt.datetime | None = None) -> str:
     # 3. keep the pipeline full
     if not under_cap:
         return "daily cap reached"
-    if _in_flight_selected() >= int(setting("buffer")):
+    if in_flight_selected() >= int(setting("buffer")):
         return "buffer full"
     if not spend.can_start_new()[0]:
         return "budget reached"

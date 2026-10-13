@@ -1831,12 +1831,12 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
     }
   };
 
-  const uploadToken = async (lang: string, file: File) => {
+  const uploadToken = async (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
     try {
-      await api(`/api/youtube/token/${lang}`, { method: "POST", body: fd });
-      toast.success(`${LANG_NAME[lang]} channel authorised`);
+      await api("/api/youtube/token", { method: "POST", body: fd });
+      toast.success("Toto & Mimi channel authorised");
       qc.invalidateQueries({ queryKey: ["youtube-status"] });
     } catch (e: any) {
       toast.error(e.message);
@@ -1854,7 +1854,9 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
             </div>
             <div>
               <h3 className="text-xl font-black">Channel authorisation</h3>
-              <p className="text-xs font-bold text-muted-foreground">One token file per channel</p>
+              <p className="text-xs font-bold text-muted-foreground">
+                One Toto & Mimi channel; all four localized video versions use this authorization
+              </p>
             </div>
           </div>
           <div
@@ -1865,17 +1867,16 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
               ? "yes"
               : "no (only needed to refresh tokens made elsewhere: the token file carries its own client id)"}
           </div>
-          {Object.entries(yt?.channels || {}).map(([lang, ok]: [string, any]) => (
-            <div
-              key={lang}
-              className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl"
-            >
-              <span className="font-bold">{LANG_NAME[lang] || lang}</span>
+          <div className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl">
+              <div>
+                <span className="font-bold">{yt?.channel_name || "Toto & Mimi"}</span>
+                <p className="text-xs text-muted-foreground">Telugu · English · Hindi · Tamil uploads</p>
+              </div>
               <div className="flex items-center gap-3">
                 <span
-                  className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${ok ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}
+                  className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${yt?.authorized ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"}`}
                 >
-                  {ok ? "authorised" : "not authorised"}
+                  {yt?.authorized ? "authorised" : "not authorised"}
                 </span>
                 {isAdmin && (
                   <label className="text-[10px] font-black text-primary cursor-pointer hover:underline">
@@ -1884,16 +1885,15 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
                       type="file"
                       accept=".json,application/json"
                       className="hidden"
-                      onChange={(e) => e.target.files?.[0] && uploadToken(lang, e.target.files[0])}
+                      onChange={(e) => e.target.files?.[0] && uploadToken(e.target.files[0])}
                     />
                   </label>
                 )}
               </div>
-            </div>
-          ))}
+          </div>
           <p className="text-[11px] font-bold text-muted-foreground">
             Make the token on your PC:{" "}
-            <code>python toto/scripts/youtube_authorise.py te client_secret.json</code>{" "}
+            <code>python toto/scripts/youtube_authorise.py client_secret.json</code>{" "}
             (docs/GO_LIVE_TELUGU.md), then upload the file here.
           </p>
         </div>

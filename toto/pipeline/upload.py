@@ -31,15 +31,17 @@ _SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
 
 def token_path_for(lang: str | None) -> Path:
     """
-    One token file per language, because each language is its own channel and
-    a token is bound to exactly one channel. Passing lang=None keeps the old
-    single-channel behaviour so existing runs do not break.
+    All localized uploads use one channel and one shared OAuth token. For an
+    older install, reuse a legacy language token only when exactly one exists;
+    multiple legacy tokens are ambiguous and must be replaced via the dashboard.
     """
-    if lang is None:
+    if lang is not None:
+        lang_cfg(lang)
+    if YT_TOKEN.exists():
         return YT_TOKEN
-    p = lang_cfg(lang)["token"]
-    p.parent.mkdir(parents=True, exist_ok=True)
-    return p
+    legacy = [cfg["legacy_token"] for cfg in LANGUAGES.values()
+              if cfg["legacy_token"].exists()]
+    return legacy[0] if len(legacy) == 1 else YT_TOKEN
 
 
 def _get_credentials(lang: str | None = None):
@@ -83,8 +85,8 @@ def _youtube_client(lang: str | None = None):
 
 
 def authorised_languages() -> list[str]:
-    """Which channels already have a usable token file on disk."""
-    return [lg for lg in LANGUAGES if token_path_for(lg).exists()]
+    """Localized upload languages available on the one authorized channel."""
+    return list(LANGUAGES) if token_path_for(None).exists() else []
 
 
 # ── Upload helpers ────────────────────────────────────────────────────────
@@ -114,8 +116,8 @@ def _upload_video(yt, video_path: Path, title: str, description: str,
             "description": description,
             "tags":        tags,
             "categoryId":  UPLOAD_DEFAULTS["categoryId"],
-            # each channel declares its own language, so YouTube recommends
-            # it to the right audience
+            # Declare each localized video's language while publishing all
+            # variants to the same channel.
             "defaultLanguage":      lang or UPLOAD_DEFAULTS["language"],
             "defaultAudioLanguage": lang or UPLOAD_DEFAULTS["language"],
         },

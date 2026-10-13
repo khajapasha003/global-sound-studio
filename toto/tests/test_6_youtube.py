@@ -1,20 +1,19 @@
 """
 TEST 6 - YOUTUBE DATA API v3  --  pipeline step 9, upload + schedule
 ────────────────────────────────────────────────────────────────────
-Four languages means FOUR channels, each with its own OAuth token. One
-client_secret.json mints them all, but you consent once per channel.
+One Toto & Mimi channel serves all localized uploads through one OAuth token.
 
   6.1  client_secret.json present
-  6.2  per-channel token loads/refreshes, and has the upload scope
-  6.3  each token points at the channel you think it does
+  6.2  shared token loads/refreshes, and has the upload scope
+  6.3  the token resolves to a YouTube channel
   6.4  categoryId 27 (Education) is assignable in region IN
   6.5  IST scheduling maths is correct and refuses past times
 
 NOTHING IS UPLOADED. Reads only (a few quota units out of 10,000/day).
 
-One-time consent, per channel:
-    python tests/test_6_youtube.py --auth            # authorise all four
-    python tests/test_6_youtube.py --auth --lang te  # just Telugu
+One-time consent:
+    python toto/scripts/youtube_authorise.py client_secret.json
+    python tests/test_6_youtube.py --auth            # optional browser authorisation
 """
 import sys, datetime as dt
 from _harness import ok, bad, skip
@@ -33,89 +32,60 @@ def _langs(argv):
 
 def test_client_secret():
     from config import YT_CLIENT_SECRET
+    from pipeline.upload import token_path_for
+    if token_path_for(None).exists():
+        return ok("6.1  shared channel token", "token file present")
     if not YT_CLIENT_SECRET.exists():
-        return bad("6.1  client_secret.json",
-                   "missing - no channel can authenticate",
+        return bad("6.1  shared channel token",
+                   "missing - no token or client secret available",
                    "Google Cloud Console -> APIs & Services -> Credentials -> "
                    "Create OAuth client ID -> Desktop app -> download JSON to project root")
-    return ok("6.1  client_secret.json", str(YT_CLIENT_SECRET.name) + " present")
+    return ok("6.1  shared channel token", "client_secret.json available for authorization")
 
 
 def test_tokens(langs, allow_browser=False):
-    """One result line covering all requested channels."""
-    from config import YT_CLIENT_SECRET, LANGUAGES
+    """Validate the shared token once for every localized publishing language."""
+    from config import YT_CLIENT_SECRET
     from pipeline.upload import token_path_for
-    if not YT_CLIENT_SECRET.exists():
-        return skip("6.2  channel tokens", "client_secret.json missing")
-
-    have = [lg for lg in langs if token_path_for(lg).exists()]
-    missing = [lg for lg in langs if lg not in have]
-
-    if missing and not allow_browser:
-        names = ", ".join(LANGUAGES[lg]["name"] for lg in missing)
-        return skip("6.2  channel tokens",
-                    f"{len(have)}/{len(langs)} authorised; not yet: {names}",
-                    "Run once per channel: python tests/test_6_youtube.py --auth")
+    if not token_path_for(None).exists() and not allow_browser:
+        return skip("6.2  shared channel token", "not yet authorised",
+                    "Run python toto/scripts/youtube_authorise.py client_secret.json")
+    if not token_path_for(None).exists() and not YT_CLIENT_SECRET.exists():
+        return skip("6.2  shared channel token", "no token or client_secret.json")
 
     from pipeline.upload import _get_credentials
-    results, problems = [], []
-    for lg in langs:
-        try:
-            creds = _get_credentials(lg)
-        except Exception as e:
-            problems.append(f"{lg}: {type(e).__name__}: {e}")
-            continue
-        if _SCOPE_UPLOAD not in (creds.scopes or []):
-            problems.append(f"{lg}: upload scope missing")
-        else:
-            results.append(LANGUAGES[lg]["name"])
-
-    if problems:
-        return bad("6.2  channel tokens", "; ".join(problems),
-                   "Delete the affected tokens/token_<lang>.json and re-run with --auth")
-    return ok("6.2  channel tokens",
-              f"{len(results)} authorised with upload scope: {', '.join(results)}")
+    try:
+        creds = _get_credentials(None)
+    except Exception as e:
+        return bad("6.2  shared channel token", f"{type(e).__name__}: {e}",
+                   "Re-authorise once and upload toto/token.json.")
+    if _SCOPE_UPLOAD not in (creds.scopes or []):
+        return bad("6.2  shared channel token", "YouTube upload scope missing",
+                   "Re-authorise with the current youtube_authorise.py script.")
+    return ok("6.2  shared channel token", "authorized for localized uploads")
 
 
 def test_channel_identity(langs, allow_browser=False):
-    from config import LANGUAGES
     from pipeline.upload import token_path_for
-    usable = [lg for lg in langs if token_path_for(lg).exists()]
-    if not usable:
-        return skip("6.3  channel identity", "no channel tokens on disk yet")
+    if not token_path_for(None).exists():
+        return skip("6.3  channel identity", "shared channel token is not present")
 
     from googleapiclient.discovery import build
     from pipeline.upload import _get_credentials
 
-    lines, problems, seen = [], [], {}
-    for lg in usable:
-        try:
-            yt = build("youtube", "v3", credentials=_get_credentials(lg))
-            items = yt.channels().list(part="snippet,statistics",
-                                       mine=True).execute().get("items") or []
-        except Exception as e:
-            problems.append(f"{lg}: {type(e).__name__}: {e}")
-            continue
-        if not items:
-            problems.append(f"{lg}: token has no channel attached")
-            continue
-        ch = items[0]
-        title = ch["snippet"]["title"]
-        subs = ch.get("statistics", {}).get("subscriberCount", "?")
-        # The classic mistake: consenting with the same Google account 4 times,
-        # so all four tokens point at ONE channel.
-        if ch["id"] in seen:
-            problems.append(f"{lg} and {seen[ch['id']]} are the SAME channel "
-                            f"('{title}') - you consented twice with one account")
-        seen[ch["id"]] = lg
-        lines.append(f"{LANGUAGES[lg]['name']}='{title}' ({subs} subs)")
-
-    if problems:
-        return bad("6.3  channel identity", "; ".join(problems),
-                   "Each language must be authorised against its OWN channel. "
-                   "Delete the wrong tokens/token_<lang>.json and redo --auth, "
-                   "picking the correct channel on the consent screen.")
-    return ok("6.3  channel identity", "; ".join(lines))
+    try:
+        yt = build("youtube", "v3", credentials=_get_credentials(None))
+        items = yt.channels().list(part="snippet,statistics", mine=True).execute().get("items") or []
+    except Exception as e:
+        return bad("6.3  channel identity", f"{type(e).__name__}: {e}",
+                   "Verify that the shared token is valid and can access YouTube.")
+    if not items:
+        return bad("6.3  channel identity", "token has no channel attached",
+                   "Authorize the Google account that owns the Toto & Mimi channel.")
+    ch = items[0]
+    title = ch["snippet"]["title"]
+    subs = ch.get("statistics", {}).get("subscriberCount", "?")
+    return ok("6.3  channel identity", f"single authorized channel='{title}' ({subs} subs)")
 
 
 def test_category_valid(langs):

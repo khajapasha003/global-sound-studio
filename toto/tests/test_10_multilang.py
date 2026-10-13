@@ -1,13 +1,13 @@
 """
 TEST 10 - MULTI-LANGUAGE PIPELINE
 ─────────────────────────────────
-Four languages, four channels. These checks cover the wiring that is easy to
+Four localized uploads to one channel. These checks cover wiring that is easy to
 get wrong and hard to notice until a real run fails halfway.
 
  10.1  lyrics.generate() builds a distinct prompt per language
  10.2  Telugu / Tamil / Devanagari survive a write→read round trip
        (Windows defaults to cp1252, which CANNOT encode these scripts)
- 10.3  each language gets its own token file and its own job folder
+ 10.3  languages share one channel token and keep separate job folders
  10.4  main.py refuses a past or malformed --publish time
  10.5  the Leonardo/Kling prompts stay English even for a Telugu song
  10.6  Instagram captions survive non-Latin titles
@@ -62,7 +62,7 @@ def test_prompt_per_language():
         return bad("10.1  per-language prompts", "; ".join(problems),
                    "Check _system() and _PROMPT_TMPL in pipeline/lyrics.py")
     return ok("10.1  per-language prompts",
-              f"{len(seen)} distinct prompts, one per channel")
+              f"{len(seen)} distinct localized prompts for one shared channel")
 
 
 def test_unicode_roundtrip():
@@ -117,22 +117,15 @@ def test_unicode_roundtrip():
 
 
 def test_isolation():
-    """Four languages must never share a token file or a job folder."""
+    """Localized videos share authorization but never their job folders."""
     from config import LANGUAGES, OUTPUT
     from pipeline.upload import token_path_for
     problems = []
 
-    tokens = {}
-    for code in LANGUAGES:
-        p = token_path_for(code)
-        if p in tokens.values():
-            other = [k for k, v in tokens.items() if v == p][0]
-            problems.append(f"{code} and {other} share the token file {p}")
-        tokens[code] = p
-    if token_path_for(None) in tokens.values():
-        problems.append("a language token collides with the legacy token.json")
+    tokens = {token_path_for(code) for code in LANGUAGES}
+    if len(tokens) != 1:
+        problems.append(f"languages do not share one token path: {tokens}")
 
-    # job folders are suffixed with the language in main.py
     title_slug = "mango_song"
     dirs = {code: OUTPUT / f"{title_slug}_{code}" for code in LANGUAGES}
     if len(set(dirs.values())) != len(LANGUAGES):
@@ -142,7 +135,44 @@ def test_isolation():
         return bad("10.3  per-language isolation", "; ".join(problems),
                    "Check config.LANGUAGES and the job dir naming in main.py")
     return ok("10.3  per-language isolation",
-              f"{len(tokens)} unique token files, {len(dirs)} unique job folders")
+              f"one shared token path, {len(dirs)} unique localized job folders")
+
+
+def test_token_migration():
+    """Prefer a shared token; reuse only a single unambiguous legacy token."""
+    import tempfile
+    from unittest.mock import patch
+    from config import LANGUAGES
+    from pipeline import upload
+
+    problems = []
+    original = {code: cfg["legacy_token"] for code, cfg in LANGUAGES.items()}
+    try:
+        with tempfile.TemporaryDirectory(prefix="toto_token_migration_") as temp:
+            root = Path(temp)
+            shared = root / "token.json"
+            legacy = {code: root / f"token_{code}.json" for code in LANGUAGES}
+            for code, path in legacy.items():
+                LANGUAGES[code]["legacy_token"] = path
+            with patch.object(upload, "YT_TOKEN", shared):
+                legacy["te"].write_text("legacy")
+                if upload.token_path_for("en") != legacy["te"]:
+                    problems.append("single legacy token was not safely reused")
+                legacy["hi"].write_text("legacy")
+                if upload.token_path_for("te") != shared:
+                    problems.append("ambiguous legacy tokens were selected instead of shared token")
+                shared.write_text("shared")
+                if upload.token_path_for("ta") != shared:
+                    problems.append("shared token did not take priority")
+    finally:
+        for code, path in original.items():
+            LANGUAGES[code]["legacy_token"] = path
+
+    if problems:
+        return bad("10.7  token migration", "; ".join(problems),
+                   "Check the shared-token selection in pipeline/upload.py")
+    return ok("10.7  token migration",
+              "unique legacy token reused; ambiguous legacy set ignored; shared token preferred")
 
 
 def test_publish_guard():
@@ -238,7 +268,7 @@ def test_captions_handle_unicode():
 def run():
     from _harness import timed
     return [timed(test_prompt_per_language), timed(test_unicode_roundtrip),
-            timed(test_isolation), timed(test_publish_guard),
+            timed(test_isolation), timed(test_token_migration), timed(test_publish_guard),
             timed(test_visual_prompts_stay_english),
             timed(test_captions_handle_unicode)]
 

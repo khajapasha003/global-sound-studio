@@ -798,15 +798,20 @@ def qc_submit(video_id: int, body: QcBody, admin: dict = Depends(require_admin))
 
 @app.get("/api/youtube/status")
 def youtube_status(user: dict = Depends(require_user)):
-    return {"client_secret": YT_CLIENT_SECRET.exists(), "channels": _youtube_status()}
-
-
-@app.post("/api/youtube/token/{lang}")
-async def youtube_token(lang: str, file: UploadFile = File(...), admin: dict = Depends(require_admin)):
-    """Token JSON made on your PC by scripts/youtube_authorise.py (a server has no browser)."""
     from pipeline.upload import token_path_for
-    if lang not in LANGUAGES:
-        raise HTTPException(400, f"Unknown language {lang!r}")
+    return {
+        "client_secret": YT_CLIENT_SECRET.exists(),
+        "authorized": token_path_for(None).exists(),
+        "channel_name": "Toto & Mimi",
+        "languages": list(LANGUAGES),
+        "channels": _youtube_status(),
+    }
+
+
+@app.post("/api/youtube/token")
+async def youtube_token(file: UploadFile = File(...), admin: dict = Depends(require_admin)):
+    """Token JSON made on your PC by scripts/youtube_authorise.py (a server has no browser)."""
+    from config import YT_TOKEN
     raw = await file.read(64 * 1024)
     try:
         info = json.loads(raw)
@@ -814,11 +819,11 @@ async def youtube_token(lang: str, file: UploadFile = File(...), admin: dict = D
         raise HTTPException(400, "That is not a token JSON file")
     if not all(info.get(k) for k in ("refresh_token", "client_id", "client_secret")):
         raise HTTPException(400, "Token file must contain refresh_token, client_id and client_secret")
-    path = token_path_for(lang)
+    path = YT_TOKEN
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(info))
     os.chmod(path, 0o600)
-    db.audit(admin["email"], "youtube_token_uploaded", lang)
+    db.audit(admin["email"], "youtube_token_uploaded", "shared channel token")
     return {"ok": True}
 
 

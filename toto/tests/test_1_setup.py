@@ -144,43 +144,27 @@ def check_data_files():
 
 def check_youtube_oauth():
     """
-    Four languages = four channels = four separate OAuth tokens. One
-    client_secret.json mints them all, but you consent once per channel.
+    One YouTube channel serves every localized upload through one OAuth token.
     """
-    from config import LANGUAGES
     from pipeline.upload import token_path_for
 
     cs = ROOT / "client_secret.json"
-    # On the server the token files (made on a PC, uploaded in the dashboard)
-    # carry their own client id/secret, so client_secret.json is optional there.
-    if not cs.exists() and any(token_path_for(lg).exists() for lg in LANGUAGES):
-        done = [cfg["name"] for lg, cfg in LANGUAGES.items() if token_path_for(lg).exists()]
-        return ok("1.6  YouTube OAuth", f"authorised by uploaded token: {', '.join(done)}")
+    if token_path_for(None).exists():
+        return ok("1.6  YouTube OAuth", "single Toto & Mimi channel token is present")
     if not cs.exists():
         return bad(
             "1.6  YouTube client_secret.json",
-            "missing - upload step (9) cannot authenticate any channel",
+            "missing - no shared YouTube OAuth token or client secret is present",
             "Google Cloud Console -> enable YouTube Data API v3 -> create an "
             "OAuth Desktop client -> download JSON as client_secret.json in the project root.",
         )
 
-    done = [cfg["name"] for lg, cfg in LANGUAGES.items() if token_path_for(lg).exists()]
-    todo = [cfg["name"] for lg, cfg in LANGUAGES.items() if not token_path_for(lg).exists()]
-
-    if not done:
-        return warn(
-            "1.6  YouTube OAuth",
-            f"client_secret.json present; 0 of {len(LANGUAGES)} channels authorised",
-            "Authorise each channel once: python tests/run_all.py --only youtube --auth",
-        )
-    if todo:
-        return warn(
-            "1.6  YouTube OAuth",
-            f"authorised: {', '.join(done)} | not yet: {', '.join(todo)}",
-            "Each language uploads to its own channel, so each needs its own consent.",
-        )
-    return ok("1.6  YouTube OAuth",
-              f"all {len(done)} channels authorised ({', '.join(done)})")
+    return warn(
+        "1.6  YouTube OAuth",
+        "client_secret.json present; the shared channel token is not authorised yet",
+        "On your PC run: python toto/scripts/youtube_authorise.py client_secret.json, "
+        "then upload toto/token.json in YouTube & Sync.",
+    )
 
 
 def check_packages():

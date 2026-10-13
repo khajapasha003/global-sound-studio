@@ -34,7 +34,7 @@ def _fresh_db():
 
 def test_language_config():
     from config import LANGUAGES, DEFAULT_LANG, lang as lang_cfg
-    required = {"name", "native", "channel", "token", "ig_user_env",
+    required = {"name", "native", "channel", "legacy_token", "ig_user_env",
                 "lyric_rule", "suno_hint"}
     problems = []
 
@@ -43,18 +43,25 @@ def test_language_config():
     if DEFAULT_LANG not in LANGUAGES:
         problems.append(f"DEFAULT_LANG {DEFAULT_LANG!r} is not a configured language")
 
-    tokens, envs = set(), set()
+    tokens, channels, envs = set(), set(), set()
     for code, cfg in LANGUAGES.items():
         missing = required - cfg.keys()
         if missing:
             problems.append(f"{code} missing {sorted(missing)}")
             continue
-        if cfg["token"] in tokens:
-            problems.append(f"{code} shares a token file with another language")
-        tokens.add(cfg["token"])
+        tokens.add(cfg["legacy_token"])
+        channels.add(cfg["channel"])
         if cfg["ig_user_env"] in envs:
             problems.append(f"{code} shares an Instagram env var")
         envs.add(cfg["ig_user_env"])
+
+    from pipeline.upload import token_path_for
+    if len(tokens) != len(LANGUAGES):
+        problems.append("legacy token paths should remain distinct for safe migration")
+    if channels != {"Toto & Mimi"}:
+        problems.append(f"expected one shared channel, got {sorted(channels)}")
+    if len({token_path_for(code) for code in LANGUAGES}) != 1:
+        problems.append("localized upload languages do not share one token path")
 
     try:
         lang_cfg("zz")
@@ -65,8 +72,7 @@ def test_language_config():
     if problems:
         return bad("9.1  language config", "; ".join(problems), "Fix config.py")
     return ok("9.1  language config",
-              f"4 channels, unique token files: "
-              f"{', '.join(c['name'] for c in LANGUAGES.values())}")
+              "one Toto & Mimi channel, one shared OAuth token, four localized video languages")
 
 
 def test_db_crud():
@@ -88,6 +94,9 @@ def test_db_crud():
     db.record_channel_stats("te", subscribers=410, total_views=52000, video_count=3)
     db.record_channel_stats("te", subscribers=455, total_views=61000, video_count=3,
                             day=(dt.date.today() + dt.timedelta(days=1)).isoformat())
+    # Old multi-channel installations may contain stale totals for localized
+    # channel keys. A single-channel overview must not add those as extra channels.
+    db.record_channel_stats("en", subscribers=123, total_views=456, video_count=7)
 
     again = db.get_video(te["id"])
     if again["stage"] != "song_pending":
@@ -106,6 +115,10 @@ def test_db_crud():
         problems.append(f"overview counts wrong: {ov['songs']} songs, {ov['videos']} videos")
     if ov["channels"]["te"]["subs_delta"] != 45:
         problems.append(f"subscriber delta wrong: {ov['channels']['te']['subs_delta']} (want 45)")
+    if ov["subscribers"] != 455 or ov["total_views"] != 61000:
+        problems.append("single-channel overview double-counted stale localized channel stats")
+    if ov["channels"]["en"]["subscribers"] != 0:
+        problems.append("stale localized channel stats should not be presented as a second channel")
     if len(db.upcoming()) != 1:
         problems.append("upcoming() did not find the scheduled video")
 
@@ -174,6 +187,11 @@ def test_api_reads():
         "/api/top":      lambda j: isinstance(j, list),
         "/api/events":   lambda j: len(j) >= 1,
         "/api/channels/te/series": lambda j: len(j) == 2,
+        "/api/youtube/status": lambda j: (
+            j["channel_name"] == "Toto & Mimi"
+            and j["languages"] == ["te", "en", "ta", "hi"]
+            and isinstance(j["authorized"], bool)
+        ),
         "/api/health":   lambda j: "services" in j and "channels" in j,
     }
     for url, valid in checks.items():
@@ -185,7 +203,7 @@ def test_api_reads():
 
     h = c.get("/api/health").json()
     if set(h["channels"]) != {"te", "en", "ta", "hi"}:
-        problems.append("health does not report all 4 channels")
+        problems.append("health does not report all four localized languages")
 
     if problems:
         return bad("9.4  backend API", "; ".join(problems), "Check app/server.py")

@@ -26,10 +26,9 @@ def _client():
 
 def _system(lang_code: str) -> str:
     """
-    System prompt for one language. Each language is its own channel, so the
-    lyric rule and the pronunciation hint change while the characters, the
-    visual style and the musical arrangement stay identical across all four -
-    that consistency is the brand.
+    System prompt for one language. The lyric rule and pronunciation hint
+    change while the characters, visual style, and musical arrangement stay
+    identical across all four localized versions.
     """
     cfg = lang_cfg(lang_code)
     return f"""

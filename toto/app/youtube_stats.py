@@ -1,21 +1,21 @@
 """
 app/youtube_stats.py
 ────────────────────
-Pull real numbers off YouTube and store one snapshot per day, so the dashboard
-shows a growth curve instead of a single number with no context.
+Pull real numbers off the single YouTube channel and store one snapshot per day,
+so the dashboard shows a growth curve instead of a single number with no context.
 
 Two sources, both cheap:
   channels.list(mine=True)  -> subscribers, lifetime views, video count
   videos.list(id=...)       -> per-video views / likes / comments
 
-Quota: ~1 unit per call. The daily free allowance is 10,000, so syncing four
-channels every hour costs well under 1% of it.
+Quota: ~1 unit per call. Channel totals are fetched once; video stats are
+refreshed separately for each localized upload.
 
 Nothing here writes to YouTube.
 """
 import datetime as dt
 
-from config import LANGUAGES
+from config import DEFAULT_LANG, LANGUAGES
 from app import data_manager as db
 
 
@@ -52,9 +52,9 @@ def sync_channel(lang: str) -> dict:
     views = int(st.get("viewCount", 0))
     count = int(st.get("videoCount", 0))
 
-    db.record_channel_stats(lang, subs, views, count)
+    db.record_channel_stats(DEFAULT_LANG, subs, views, count)
     return {
-        "lang": lang,
+        "lang": DEFAULT_LANG,
         "channel": items[0]["snippet"]["title"],
         "subscribers": subs,
         "total_views": views,
@@ -119,14 +119,15 @@ def sync_videos(lang: str) -> dict:
 
 
 def sync_all() -> dict:
-    """Sync every authorised channel. Never raises - reports per language."""
-    results = {"synced_at": db.now(), "channels": {}, "videos": {}}
+    """Sync channel totals once and per-video stats for each language."""
+    results = {"synced_at": db.now(), "channel": {}, "videos": {}}
+    results["channel"] = sync_channel(DEFAULT_LANG)
     for lg in LANGUAGES:
-        results["channels"][lg] = sync_channel(lg)
         results["videos"][lg] = sync_videos(lg)
 
-    ok = sum(1 for r in results["channels"].values() if "error" not in r)
-    db.log(f"Stats sync: {ok}/{len(LANGUAGES)} channels updated",
+    ok = "error" not in results["channel"]
+    db.log(f"Stats sync: {'channel updated' if ok else results['channel']['error']}; "
+           f"video stats checked for {len(LANGUAGES)} languages",
            level="info" if ok else "warn")
     return results
 

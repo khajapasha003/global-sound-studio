@@ -83,10 +83,10 @@ Server కి browser లేదు, అందుకే YouTube login మీ PC �
 4. మీ PC లో (Python ఉండాలి), repo folder లో:
    ```
    pip install google-auth-oauthlib
-   python toto/scripts/youtube_authorise.py te client_secret.json
+   python toto/scripts/youtube_authorise.py client_secret.json
    ```
-   Browser open అవుతుంది → **Toto & Mimi Telugu channel ఉన్న Google account** తో login → Allow.
-   `token_te.json` file తయారవుతుంది. దీన్ని Step 7 లో dashboard లో upload చేస్తారు.
+   Browser open అవుతుంది → మీ single **Toto & Mimi YouTube channel** ఉన్న Google account తో login → Allow.
+   `toto/token.json` file తయారవుతుంది. ఇది Telugu, English, Hindi, Tamil localized uploads అన్నింటికీ పనిచేస్తుంది; నాలుగు channels అవసరం లేదు. దీన్ని Step 7 లో dashboard లో upload చేస్తారు.
    ఈ file ఒక password లాంటిది: ఎవరికీ పంపకండి, git లో పెట్టకండి.
 
 ---
@@ -198,7 +198,7 @@ bash /srv/toto/app/toto/deploy/smoke.sh https://totomimi.com
 2. **Security & 2FA** → "Turn on 2FA" → Google Authenticator తో QR scan → code enter.
    Backup codes ఒక చోట రాసి పెట్టుకోండి.
 3. **Admin Settings** → "Lightsail static IP" లో మీ IP పెట్టి Save చేయండి (DNS check కోసం).
-4. **YouTube & Sync** → Telugu → **Upload token** → Step 2 లో చేసిన `token_te.json` select చేయండి.
+4. **YouTube & Sync** → **Upload token** → Step 2 లో చేసిన `toto/token.json` select చేయండి. ఇది ఒకే channel authorization; నాలుగు languages లో localized videos అదే channel కి వెళ్తాయి.
 5. **Setup Checklist** tab → అన్నీ green ✓ అయ్యాయో చూడండి. Red ఉన్నదానికి పక్కనే ఏం చేయాలో రాసి ఉంటుంది.
 6. **System Health** → "Run Smoke Test" → అన్నీ OK రావాలి.
 
@@ -216,7 +216,7 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
    - `SONG_PROVIDER=lyria` అయితే song కూడా automatic గా తయారవుతుంది.
 4. **Render:** Images (Gemini) → clips (server లో, free) → video → thumbnail → 3 shorts.
 5. **Telegram review:** Thumbnail, 480p preview video, మూడు buttons వస్తాయి:
-   - **✅ Approve:** Next free slot తీసుకుంటుంది. `YOUTUBE_API_AUDITED=1` ఉండి, ఆ language channel కి OAuth token ఉన్నప్పుడు server YouTube కి upload చేసి schedule చేస్తుంది. ఆ సమయానికి public అవుతుంది; వెంటనే కాదు.
+   - **✅ Approve:** Next free slot తీసుకుంటుంది. `YOUTUBE_API_AUDITED=1` ఉండి, shared channel OAuth token ఉన్నప్పుడు server YouTube కి upload చేసి schedule చేస్తుంది. ఆ సమయానికి public అవుతుంది; వెంటనే కాదు.
      Audit flag లేదా token లేకపోతే bot Telegram లో upload pack పంపుతుంది; మీరు YouTube Studio లో manually upload/schedule చేయాలి.
    - **🔁 Redo visuals:** అదే song తో కొత్త images, clips render చేస్తుంది.
    - **❌ Reject:** వదిలేసి, కొత్త topic మొదలుపెడుతుంది.
@@ -246,7 +246,7 @@ Telegram లో మీ bot కి **`/resume`** పంపండి (లేదా
 - **Quality gates (automatic):** song ని Gemini విని Telugu clarity, channel voice score ఇస్తుంది (బాగోలేకపోతే 3 సార్లు వరకు కొత్త song; అయినా బాగోలేకపోతే pictures కి pay చేయకుండా ఆగుతుంది). ప్రతి first frame ని character sheet తో compare చేసి, తేడా ఉంటే ఒకసారి మళ్ళీ గీస్తుంది. చివరి video కి length, sound, loudness (-14 LUFS), black/frozen frames, lyric sync check; FAIL అయితే review కి రాదు.
 - **Prepaid credits (Gemini "Prepay"):** balance $0 అయితే Google ప్రతి call ని `402 ... prepayment credits are depleted` తో ఆపేస్తుంది. Bot ఒకసారి 🛑 alert పంపి కొత్త videos ఆపుతుంది. Top-up: aistudio.google.com → **Billing** → **Buy credits** (minimum $5; auto-reload OFF ఉంచితే అంతకంటే ఎక్కువ Google తీసుకోదు) → Telegram లో `/credits <balance>` → `/check` (✅ అయితే) → `/retry`.
 - **Google daily limit (429, ⏳):** ప్రతి model కి రోజుకు ఇన్ని requests అని Google limit ఉంటుంది (మీ limits: aistudio.google.com/rate-limit). అది అయిపోతే bot "⏳ #N paused for today" అని చెప్పి, midnight Pacific time (IST మధ్యాహ్నం 12:30, నవంబర్–మార్చి లో 1:30) తర్వాత ఆ video ని తనే continue చేస్తుంది. అప్పటికే తయారైన shots మళ్ళీ pay చేయదు. మీరు ఏమీ చేయనక్కర్లేదు.
-- **YouTube API audit and authorization:** Google API audit approval ఒక్కటే సరిపోదు. Automated publishing కోసం `/etc/toto.env` లో `YOUTUBE_API_AUDITED=1` ఉండాలి, అలాగే ప్రతి target language కి సరైన OAuth token dashboard → YouTube & Sync లో ఉండాలి. మీరు audit approval పొందినట్టు చెప్పారు; server flag మరియు token status ను Setup Checklist/YouTube & Sync లో verify చేయండి. ఏదైనా లేకపోతే Approve చేసినప్పుడు bot Telegram upload pack పంపుతుంది లేదా explicit error ఇస్తుంది. Upload విజయవంతమైతే YouTube link వస్తుంది; scheduled time వచ్చినప్పుడే public అవుతుంది. Audit approval లేని API project ద్వారా video publish చేయడానికి ప్రయత్నించకండి.
+- **YouTube API audit and authorization:** Google API audit approval ఒక్కటే సరిపోదు. Automated publishing కోసం `/etc/toto.env` లో `YOUTUBE_API_AUDITED=1` ఉండాలి, అలాగే single channel కి shared OAuth token dashboard → YouTube & Sync లో ఉండాలి. మీరు audit approval పొందినట్టు చెప్పారు; server flag మరియు token status ను Setup Checklist/YouTube & Sync లో verify చేయండి. ఏదైనా లేకపోతే Approve చేసినప్పుడు bot Telegram upload pack పంపుతుంది లేదా explicit error ఇస్తుంది. Upload విజయవంతమైతే YouTube link వస్తుంది; scheduled time వచ్చినప్పుడే public అవుతుంది. Audit approval లేని API project ద్వారా video publish చేయడానికి ప్రయత్నించకండి.
 - **Shorts:** ప్రతి video కి 3 Shorts (song లో వేర్వేరు భాగాలు), video తర్వాతి రోజు నుండి 07:30 / 17:30 IST కి.
 - **Instagram + Facebook Reels:** social autopublishing is disabled by default (`SOCIAL_AUTOPUBLISH=0`) to honor the human-approval publishing policy. Meta credentials alone do not enable posting. The existing agent controls are prototypes, not live SEO/AEO or marketing automation; do not enable them until an approval-gated workflow is implemented and tested.
 - **Veo limit:** Google రోజుకు 10 Veo shots ఇస్తుంది; కొత్త video కి గరిష్టం 9 shots, కాబట్టి ఒక video ఒక రోజులో పూర్తవుతుంది.

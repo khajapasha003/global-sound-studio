@@ -4,20 +4,22 @@ Last updated: 2026-10-14
 
 ## Current decision
 
-The selected operating test is balanced publishing in Telugu, English, Hindi,
-and Tamil. It supersedes the earlier recommendation in this file to prioritize
-one channel with multi-language audio (MLA). This is a user-selected pilot, not
-a finding that four channels are better or a guarantee of growth.
+The selected publishing setup is one YouTube channel with separate localized
+video uploads in Telugu, English, Hindi, and Tamil. One shared OAuth token
+authorizes those uploads. This does not require four channels and is not a
+multi-language audio (MLA) implementation.
 
 The autopilot selects the least-represented language next; ties rotate
 deterministically. The Dashboard's Autopilot tab exposes the choice between
-balanced rotation and an individual language. Existing approvals remain
-required before any video is uploaded.
+balanced language rotation and an individual language. Existing approvals
+remain required before any video is uploaded. Channel-level subscribers and
+views are counted once; video-level statistics stay associated with each
+localized upload.
 
-Before enabling uploads, verify each language's destination channel, OAuth
+Before enabling uploads, verify the single destination channel, shared OAuth
 token, channel ownership, and made-for-kids audience setting in YouTube Studio.
-Do not assume that configuring a language in the dashboard provisions or
-authorizes a YouTube channel.
+The app records the language on each localized video; it does not create extra
+YouTube channels or audio tracks.
 
 ## MLA is not the active architecture
 

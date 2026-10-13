@@ -7,7 +7,7 @@ import sqlite3, json, datetime as dt
 from contextlib import contextmanager
 from pathlib import Path
 
-from config import DB_PATH, LANGUAGES
+from config import DB_PATH, DEFAULT_LANG, LANGUAGES
 
 # ── pipeline stages, in order ────────────────────────────────────────────────
 STAGES = [
@@ -564,6 +564,8 @@ def prune_stats(days: int = 30, path=None) -> int:
     return n
 
 def channel_series(lang: str, days: int = 30, path=None) -> list[dict]:
+    if lang != DEFAULT_LANG:
+        return []
     with connect(path) as c:
         rows = c.execute(
             "SELECT day, subscribers, total_views, video_count FROM channel_stats "
@@ -586,6 +588,10 @@ def latest_channel_stats(path=None) -> dict[str, dict]:
     out = {}
     with connect(path) as c:
         for lg in LANGUAGES:
+            if lg != DEFAULT_LANG:
+                out[lg] = {"subscribers": 0, "total_views": 0, "video_count": 0,
+                           "subs_delta": 0, "views_delta": 0, "day": None}
+                continue
             rows = c.execute("SELECT * FROM channel_stats WHERE lang=? ORDER BY day DESC LIMIT 2",
                              (lg,)).fetchall()
             if rows:

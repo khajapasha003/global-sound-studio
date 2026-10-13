@@ -4,8 +4,9 @@ Automates the pipeline we ran by hand for "Good Morning Song", "Idli Dosa
 Song" and "Magic Box Colors" — with the one fix that mattered: **the song is
 analysed first and every visual obeys its timing map.**
 
-Now runs **four channels** (Telugu, English, Tamil, Hindi), cross-posts to
-Instagram Reels, and ships a local control dashboard.
+Publishes localized Telugu, English, Tamil, and Hindi videos to **one
+YouTube channel** with one shared OAuth token, and ships a local control
+dashboard. Instagram Reels remain disabled unless explicitly configured.
 
 ## Security first
 
@@ -53,7 +54,8 @@ python -m app.server      # then open http://127.0.0.1:8000
 ```
 
 Shows the 9 pipeline steps with live counts, the release calendar, what is
-blocked waiting on you, per-video views, and subscriber growth per channel.
+blocked waiting on you, localized per-video views, and the single channel's
+subscriber growth.
 Press **Sync from YouTube** to refresh the numbers.
 
 Numbers are never invented — they stay at zero until a real sync fills them in.
@@ -64,7 +66,7 @@ Numbers are never invented — they stay at zero until a real sync fills them in
 # 1. plan only — free, no API spend
 python main.py --topic "counting mangoes 1 to 10" --lang te --dry-run
 
-# 2. full run for one channel
+# 2. full run for one localized upload
 python main.py --topic "counting mangoes 1 to 10" --lang te \
                --publish "2026-08-20 06:30" \
                --playlist PLxxxxxxxx
@@ -72,14 +74,16 @@ python main.py --topic "counting mangoes 1 to 10" --lang te \
 # 3. continue after the manual Suno step
 python main.py --resume mango_song_te --publish "2026-08-20 06:30"
 
-# 4. the same topic for the other three channels
+# 4. the same topic as separate localized uploads to the same channel
 python main.py --topic "counting mangoes 1 to 10" --lang en --publish "2026-08-21 06:30"
 python main.py --topic "counting mangoes 1 to 10" --lang ta --publish "2026-08-22 06:30"
 python main.py --topic "counting mangoes 1 to 10" --lang hi --publish "2026-08-23 06:30"
 ```
 
 Each language writes to its own `output/<slug>_<lang>/` folder and uploads to
-its own channel using `tokens/token_<lang>.json`.
+the same channel using `token.json`. Keep each language's separate output/job
+folder; channel-level statistics are recorded once, while video statistics
+remain specific to each localized upload.
 
 ## What each step does
 
@@ -93,7 +97,7 @@ its own channel using `tokens/token_<lang>.json`.
 | 6. Assembly | `pipeline/assemble.py` | ✅ FFmpeg, retimed per slot |
 | 7. Thumbnail + Shorts | `pipeline/thumbnail.py`, `assemble.py` | ✅ |
 | 8. **Approval gate** | `pipeline/approval.py` | 🔒 Telegram buttons |
-| 9. Upload + schedule | `pipeline/upload.py` | ✅ YouTube, per channel |
+| 9. Upload + schedule | `pipeline/upload.py` | ✅ YouTube, shared channel authorization |
 | 10. Instagram Reels | `app/instagram.py` | ⚠️ needs a public video URL |
 
 ## Three things stay manual on purpose

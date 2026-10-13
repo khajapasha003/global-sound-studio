@@ -128,7 +128,7 @@ def test_balanced_language_rotation(db, tg, ap):
             problems.append(f"tied channels did not rotate deterministically: {selected}")
         ap.in_flight = lambda lang: {"te": 1, "en": 2, "ta": 3, "hi": 4}[lang]
         if ap.in_flight_selected() != 10:
-            problems.append("balanced in-flight count did not aggregate all four channels")
+            problems.append("balanced in-flight count did not aggregate all four languages")
         ap.set_setting("lang", "ta")
         if ap._next_language() != "ta":
             problems.append("single-language selection was not respected")
@@ -144,7 +144,7 @@ def test_balanced_language_rotation(db, tg, ap):
         ap.set_setting("lang", "balanced")
     if problems:
         return bad("14.22 balanced language rotation", "; ".join(problems))
-    return ok("14.22 balanced language rotation", "tie rotation, four-channel flight count, single-language choice, and validation")
+    return ok("14.22 balanced language rotation", "tie rotation, four-language flight count, single-language choice, and validation")
 
 
 def test_paused_then_new(db, tg, ap):

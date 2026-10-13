@@ -489,9 +489,14 @@ else bad "$DOMAIN points to '${DNS_IP:-nothing}', this server is '${MY_IP:-unkno
 SAVED_IP=$(db_get SERVER_IP)
 if [ -n "$MY_IP" ] && [ "$SAVED_IP" = "$MY_IP" ]; then ok "Admin Settings server IP is $SAVED_IP"
 else warn "Admin Settings server IP is '${SAVED_IP:-empty}'"; fix "dashboard -> Admin Settings -> Server IP: ${MY_IP:-your static IP}"; fi
-if [ -f "$APP/tokens/token_te.json" ]; then ok "YouTube Telugu token uploaded"
-else warn "YouTube Telugu token not uploaded yet"
-     fix "PC: python toto/scripts/youtube_authorise.py te client_secret.json, then dashboard -> YouTube & Sync"; fi
+LEGACY_TOKEN_COUNT=0
+if [ -d "$APP/tokens" ]; then
+  LEGACY_TOKEN_COUNT=$(find "$APP/tokens" -maxdepth 1 -type f -name 'token_*.json' | wc -l | tr -d '[:space:]')
+fi
+if [ -f "$APP/token.json" ] || [ "$LEGACY_TOKEN_COUNT" = 1 ]; then
+  ok "YouTube shared channel token available (canonical or unambiguous legacy token)"
+else warn "YouTube shared channel token not uploaded yet"
+     fix "PC: python toto/scripts/youtube_authorise.py client_secret.json, then dashboard -> YouTube & Sync"; fi
 free=$(df -BG --output=avail "$APP" | tail -1 | tr -dc 0-9)
 if [ "${free:-0}" -gt 5 ]; then ok "disk: ${free} GB free"; else bad "disk: only ${free:-?} GB free"; fi
 if [ -f /etc/systemd/system/toto-live.service ]; then
@@ -504,7 +509,7 @@ if [ -f /var/run/reboot-required ]; then
 fi
 
 printf '\n%s== Result: %d failed, %d warnings ==%s\n' "$B" "$FAILS" "$WARNS" "$N"
-if [ $FAILS = 0 ] && [ -f "$APP/tokens/token_te.json" ]; then
+if [ $FAILS = 0 ] && { [ -f "$APP/token.json" ] || [ "$LEGACY_TOKEN_COUNT" = 1 ]; }; then
   echo "Next: in Telegram send /status to @${BOT_NAME:-your bot}, then /resume to start Autopilot."
 elif [ $FAILS = 0 ]; then
   echo "Next: send /status to @${BOT_NAME:-your bot} now. Upload the YouTube token first, then send /resume."

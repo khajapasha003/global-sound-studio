@@ -24,7 +24,7 @@ TELEGRAM_CHAT_ID  = os.getenv("TELEGRAM_CHAT_ID")
 
 # YouTube uses OAuth (client_secret.json + token.json), NOT a password
 YT_CLIENT_SECRET  = ROOT / "client_secret.json"
-YT_TOKEN          = ROOT / "token.json"        # legacy single-channel token
+YT_TOKEN          = ROOT / "token.json"        # shared single-channel token
 
 # Google Gemini API (aistudio.google.com -> Get API key). One key covers the
 # lyrics plan, the scene images and (optionally) the song. Note: a Google AI
@@ -123,10 +123,9 @@ YOUTUBE_CHANNEL_URL = os.getenv("YOUTUBE_CHANNEL_URL", "")     # "Full song" lin
 CLAUDE_MODEL = "claude-opus-5"
 
 # ---------- LANGUAGES / CHANNELS ----------
-# One YouTube channel per language: YouTube recommends by language, so a
-# mixed-language channel competes with itself. Each channel therefore needs
-# its OWN OAuth token file - one client_secret.json can mint all four, but
-# you must consent once per channel.
+# Localized videos are published to the one Toto & Mimi YouTube channel using
+# one OAuth token. Language-specific output and legacy token paths are retained
+# so older installs can migrate an unambiguous existing token safely.
 #
 # Every language also carries its own Instagram user id (all four may point
 # at the same IG account if you only run one).
@@ -134,8 +133,8 @@ LANGUAGES = {
     "te": {
         "name":        "Telugu",
         "native":      "తెలుగు",
-        "channel":     "Toto & Mimi Telugu",
-        "token":       ROOT / "tokens" / "token_te.json",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_te.json",
         "ig_user_env": "IG_USER_ID_TE",
         # bilingual: Telugu lines carry the song, English lines teach the word
         "lyric_rule":  "Alternate Telugu and English lines. Telugu leads.",
@@ -144,8 +143,8 @@ LANGUAGES = {
     "en": {
         "name":        "English",
         "native":      "English",
-        "channel":     "Toto & Mimi English",
-        "token":       ROOT / "tokens" / "token_en.json",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_en.json",
         "ig_user_env": "IG_USER_ID_EN",
         "lyric_rule":  "English only. Simple words for 3-5 year olds.",
         "suno_hint":   "clear neutral English pronunciation",
@@ -153,8 +152,8 @@ LANGUAGES = {
     "ta": {
         "name":        "Tamil",
         "native":      "தமிழ்",
-        "channel":     "Toto & Mimi Tamil",
-        "token":       ROOT / "tokens" / "token_ta.json",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_ta.json",
         "ig_user_env": "IG_USER_ID_TA",
         "lyric_rule":  "Alternate Tamil and English lines. Tamil leads.",
         "suno_hint":   "clear Tamil pronunciation",
@@ -162,8 +161,8 @@ LANGUAGES = {
     "hi": {
         "name":        "Hindi",
         "native":      "हिन्दी",
-        "channel":     "Toto & Mimi Hindi",
-        "token":       ROOT / "tokens" / "token_hi.json",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_hi.json",
         "ig_user_env": "IG_USER_ID_HI",
         "lyric_rule":  "Alternate Hindi and English lines. Hindi leads.",
         "suno_hint":   "clear Hindi pronunciation",
