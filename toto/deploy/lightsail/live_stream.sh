@@ -240,9 +240,9 @@ setup() {
 
   section "3. Videos"
   if ! refresh no-start; then
-    bad "no videos to stream yet"
-    fix "copy MP4 files into $INBOX (see the steps you were given), then run setup again"
-    exit 1
+    warn "the stream key and refresh timer are saved, but there are no videos to stream yet"
+    fix "approve and publish a video, or add an approved MP4 to $INBOX; refresh will start the stream when ready"
+    return 0
   fi
   ok "$(wc -l < "$LIST") videos in the loop ($(hms "$(duration "$PLAYLIST")"))"
 
