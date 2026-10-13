@@ -34,10 +34,11 @@ DEFAULTS = {
     "slots": "Mon 18:00, Wed 18:00, Fri 18:00",
     "buffer": "3",
     "max_per_day": "1",
-    "lang": "te",
-    "theme": ("bilingual Telugu-English learning songs for 3-5 year olds: colours, numbers, "
-              "alphabet, animals, fruits, vegetables, body parts, good habits, festivals, "
-              "family, vehicles, shapes, weather"),
+    "lang": "balanced",
+    "theme": ("original Toto & Mimi preschool learning-song series for ages 3-5: teach one "
+              "clear idea per episode through a catchy chorus, simple actions, and a warm "
+              "beginning-middle-end; use culturally natural language, never imitate another "
+              "channel's characters, music, titles, or scripts"),
 }
 
 # Used when no Gemini key is available for fresh ideas. Evergreen, one per video.
@@ -65,6 +66,11 @@ def set_setting(key: str, value: str):
         raise KeyError(key)
     if key == "slots":
         parse_slots(value)                       # validate before saving
+    if key == "lang":
+        import config
+        choices = {"balanced", *config.LANGUAGES}
+        if value not in choices:
+            raise ValueError(f"lang must be 'balanced' or one of: {', '.join(config.LANGUAGES)}")
     if key in ("buffer", "max_per_day") and not (value.isdigit() and 0 < int(value) <= 20):
         raise ValueError(f"{key} must be a number from 1 to 20")
     db.set_config(f"autopilot_{key}", value.strip())
@@ -72,6 +78,33 @@ def set_setting(key: str, value: str):
 
 def settings() -> dict:
     return {k: setting(k) for k in DEFAULTS}
+
+
+def _next_language() -> str:
+    """Pick the least-represented channel, rotating deterministic ties."""
+    import config
+
+    langs = list(config.LANGUAGES)
+    preferred = setting("lang")
+    if preferred != "balanced":
+        return preferred
+
+    counts = {lang: len(db.list_videos(lang=lang)) for lang in langs}
+    least = min(counts.values())
+    tied = [lang for lang in langs if counts[lang] == least]
+    previous = db.get_config("autopilot_last_lang", "")
+    start = (langs.index(previous) + 1) % len(langs) if previous in langs else 0
+    ordered = langs[start:] + langs[:start]
+    selected = next(lang for lang in ordered if lang in tied)
+    db.set_config("autopilot_last_lang", selected)
+    return selected
+
+
+def _selected_languages() -> list[str]:
+    import config
+
+    preferred = setting("lang")
+    return list(config.LANGUAGES) if preferred == "balanced" else [preferred]
 
 
 # ── publish slots ───────────────────────────────────────────────────────────
@@ -172,7 +205,7 @@ def _slug(s: str) -> str:
 
 
 def queue_topic(topic: str, source: str = "autopilot") -> int:
-    lang = setting("lang")
+    lang = _next_language()
     base = _slug(topic) or "song"
     slug, n = base, 2
     existing = {s["slug"] for s in db.list_songs()}
@@ -358,6 +391,10 @@ def in_flight(lang: str) -> int:
     return n
 
 
+def in_flight_selected() -> int:
+    return sum(in_flight(lang) for lang in _selected_languages())
+
+
 def _social(now: dt.datetime | None = None):
     """Shorts whose time has come go to Instagram/Facebook in a background job,
     beside whatever render is running."""
@@ -374,7 +411,7 @@ def tick(now: dt.datetime | None = None) -> str:
     _social(now)
     if jobs.busy():
         return "busy" if setting("enabled") == "1" else "paused"
-    lang = setting("lang")
+    langs = _selected_languages()
     now_ist = (now or dt.datetime.now(IST)).astimezone(IST)
 
     # 1. uploads first: approved work should never wait behind new renders.
@@ -410,7 +447,7 @@ def tick(now: dt.datetime | None = None) -> str:
     from pipeline import runner
     song_auto = runner.song_mode() == "lyria"
     renderable = RENDER_READY + RENDER_MID + (("song_pending",) if song_auto else ())
-    candidates = [v for v in db.list_videos(lang=lang) if v["stage"] in renderable]
+    candidates = [v for lang in langs for v in db.list_videos(lang=lang) if v["stage"] in renderable]
     for v in sorted(candidates, key=lambda x: x["id"]):
         if _blocked(v["id"], "render"):
             continue
@@ -431,7 +468,7 @@ def tick(now: dt.datetime | None = None) -> str:
     # 3. keep the pipeline full
     if not under_cap:
         return "daily cap reached"
-    if in_flight(lang) >= int(setting("buffer")):
+    if _in_flight_selected() >= int(setting("buffer")):
         return "buffer full"
     if not spend.can_start_new()[0]:
         return "budget reached"
@@ -490,16 +527,18 @@ def _job_line(job: dict | None) -> str:
 
 def status_text() -> str:
     s = settings()
-    lang = s["lang"]
     by = {}
-    for v in db.list_videos(lang=lang):
-        by[v["stage"]] = by.get(v["stage"], 0) + 1
+    langs = _selected_languages()
+    for lang in langs:
+        for v in db.list_videos(lang=lang):
+            by[v["stage"]] = by.get(v["stage"], 0) + 1
     busy = jobs.busy()
     slots = ", ".join(t.strftime("%a %d %b %H:%M") for t in free_slots(3))
     lines = [
         f"Autopilot: {'▶️ running' if s['enabled'] == '1' else '⏸ paused'}",
+        f"Language strategy: {'balanced rotation (' + ', '.join(langs) + ')' if s['lang'] == 'balanced' else s['lang']}",
         f"Job now: {_job_line(busy)}",
-        f"In flight: {in_flight(lang)}/{s['buffer']} · new videos today {renders_today()}/{s['max_per_day']}",
+        f"In flight: {in_flight_selected()}/{s['buffer']} · new videos today {renders_today()}/{s['max_per_day']}",
         "Stages: " + (", ".join(f"{k} {n}" for k, n in sorted(by.items())) or "none"),
         f"Next free slots (IST): {slots}",
     ]
@@ -515,7 +554,8 @@ def status_text() -> str:
         at = ist_text(dt.datetime.fromisoformat(wait["until"]))
         lines.append(f"⏳ Google's daily limit used up; renders wait until {at}"
                      + (f" (#{', #'.join(map(str, wait['videos']))} continues by itself)" if wait["videos"] else ""))
-    stuck = [v for v in stopped_videos(lang) if not wait or v["id"] not in wait["videos"]]
+    stuck = [v for lang in langs for v in stopped_videos(lang)
+             if not wait or v["id"] not in wait["videos"]]
     for v in stuck[-3:]:
         where = "failed" if v["stage"] == "failed" else f"stopped at '{v['stage']}'"
         lines.append(f"❌ #{v['id']} {where}: {v['why'][:300]}")

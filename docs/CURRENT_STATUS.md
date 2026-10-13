@@ -51,13 +51,13 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
   - Restored the missing functions: stats, events, calendar, top videos, input guards.
   - Fixed the list→SQLite bug.
   - Stopped re-inserting the roadmap rows on every start.
-  - The roadmap now follows README §6 instead of invented "completed" phases.
+  - The roadmap follows the approved project roadmap instead of invented "completed" phases.
 - **Removed fake data:**
   - The revenue agent no longer invents +5%/day revenue.
   - Retention is no longer randomly 32–41% or a hardcoded 38.5% that auto-unlocked stage 1.
   - Instagram sync no longer pretends to succeed.
   - The sync loop no longer writes a health row every second.
-- **Languages:** back to the four production languages (te/en/ta/hi). `es`/`pt` had no channels or tokens, and README §6 keeps expansion behind the retention gate.
+- **Languages:** the selected pilot publishes balanced Telugu, English, Hindi, and Tamil localized videos. Each destination channel and OAuth token must be independently configured and verified.
 - **Cleanup**
   - The ~40 one-off "fix" scripts and the outdated deploy docs (which claimed a verified deployment at an IP that was never set up) are in `archive/`.
   - `toto.db` is no longer tracked.
@@ -106,7 +106,7 @@ Updated 2026-10-01. The steps you need to do yourself (keys, Lightsail, GoDaddy,
 1. **Rotate the Supabase service-role key.** It was committed in `toto/deploy/toto.env.example` (commits `d5bb272`, `0a1dfec`). It's removed from the file, but git history can't be rewritten (AGENTS.md).
 2. Rotate any API key that was ever pasted in a chat or screenshot.
 3. Steps 1–8 in `docs/GO_LIVE_TELUGU.md`.
-4. After 30 days: enter Magic Box's 30-second retention. That number decides stage 1 (README §6).
+4. After 30 days: enter Magic Box's 30-second retention and review it alongside the per-language pilot metrics in `docs/ORIGINAL_CHANNEL_GROWTH_STRATEGY.md`.
 
 ## Known limits
 

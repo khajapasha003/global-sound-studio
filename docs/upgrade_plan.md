@@ -11,7 +11,9 @@ Current state (as of the uploaded archive):
 - Pipeline modules: `lyrics → images → video → timing → assemble → thumbnail → approval → upload`.
 - `app/youtube_stats.py` sync, `app/instagram.py` publish, Telegram approval loop.
 - 10 numbered test scripts, `tests/run_all.py`.
-- **No authentication. Localhost only. 4-language = 4 channels assumption (superseded).**
+- Authentication is implemented. The user-selected balanced four-language pilot
+  (Telugu, English, Hindi, and Tamil) supersedes the earlier MLA-first strategy;
+  each destination channel and OAuth token still needs separate verification.
 
 ---
 
@@ -20,7 +22,7 @@ Current state (as of the uploaded archive):
 | # | Action | Output / proof | Who |
 |---|---|---|---|
 | 0.1 | Finish the Magic Box render, publish, measure 30-day retention | Retention number vs 35% target | you |
-| 0.2 | Verify in YouTube Studio whether multi-language audio is available on a non-YPP channel | Screenshot + note in `multilanguage_notes.md` §2.2 | you |
+| 0.2 | If considering MLA later, verify its availability in YouTube Studio | Record result in `multilanguage_notes.md`; this does not block the selected four-language pilot | you |
 | 0.3 | Freeze the current repo state: tag it (`git tag pre-upgrade`) and push | Tag exists | you |
 | 0.4 | Rotate every API key that has been in an archive/chat (Anthropic, Leonardo, Kling, Telegram, IG) | New keys in `.env`, old revoked | you |
 | 0.5 | Decide the single operator account (email) that will own the dashboard login | Email chosen | you |

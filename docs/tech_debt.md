@@ -5,27 +5,18 @@ Nothing here is a bug. These are superseded assumptions and deferred work.
 
 ---
 
-## TD-001 — 4-language pipeline targets separate channels, not MLA tracks
+## TD-001 — MLA is an optional future architecture, not the active strategy
 
-- **Introduced in:** commit `187cbc8` (4-language pipeline).
-- **Where:** `config.py::LANGUAGES` (one channel + one OAuth token + one IG user
-  id per language), `pipeline/upload.py::token_path_for`, `app/db.py` per-language
-  channel rows, `app/youtube_stats.py::sync_all`, `tests/test_10_multilang.py`.
-- **Superseded assumption:** each language produces its own full video for its own
-  channel.
-- **New target:** one video + N audio tracks on one channel
-  (see `docs/multilanguage_notes.md`).
-- **Re-pointing required when stage 2 arrives:**
-  1. `LANGUAGES` becomes track definitions (audio language + localized metadata),
-     not channel definitions.
-  2. One OAuth token for the single channel; drop per-language token files
-     (keep a migration path for existing `token_<lang>.json`).
-  3. `upload.py` uploads one video, then attaches alternate audio tracks +
-     localized title/description per language.
-  4. New validation gate: compare each alternate track's `SongAnalysis` against
-     the primary's (BPM, segment count, chorus onsets, duration).
-  5. Stats: per-audio-language watch time replaces per-channel subscriber series.
-- **Not a bug.** Do not "fix" it before the stage-1 gate is passed.
+The active choice is a balanced four-language publishing pilot (Telugu,
+English, Hindi, Tamil), using the existing localized-video pipeline. The
+Autopilot dashboard exposes the strategy; its selection does not provision
+channels or OAuth tokens. Verify each destination before publishing.
+
+The repository's MLA validator is experimental and is not the current target.
+Changing to one video with alternate audio tracks is a separate product
+decision; verify account eligibility, API support, and analytics before
+implementing it. See `docs/multilanguage_notes.md` and
+`docs/ORIGINAL_CHANNEL_GROWTH_STRATEGY.md`.
 
 ---
 

@@ -897,11 +897,10 @@ def record_retention(body: RetentionBody, admin: dict = Depends(require_admin)):
 @app.get("/api/autopilot")
 def autopilot_status(user: dict = Depends(require_user)):
     from app import autopilot, telegram_bot
-    lang = autopilot.setting("lang")
     return {
         "settings": autopilot.settings(),
         "telegram": telegram_bot.configured(),
-        "in_flight": autopilot.in_flight(lang),
+        "in_flight": autopilot.in_flight_selected(),
         "renders_today": autopilot.renders_today(),
         "next_slots": [t.isoformat() for t in autopilot.free_slots(5)],
         "status_text": autopilot.status_text(),

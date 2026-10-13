@@ -112,6 +112,41 @@ def test_slots(db, tg, ap):
     return ok("14.1 publish slots", "2 h lead, taken slots skipped, bad input rejected")
 
 
+def test_balanced_language_rotation(db, tg, ap):
+    import config
+
+    original = db.get_config("autopilot_last_lang", "")
+    original_list_videos = db.list_videos
+    original_in_flight = ap.in_flight
+    ap.set_setting("lang", "balanced")
+    db.set_config("autopilot_last_lang", "")
+    db.list_videos = lambda **kwargs: [] if kwargs.get("lang") else original_list_videos(**kwargs)
+    try:
+        selected = [ap._next_language() for _ in config.LANGUAGES]
+        problems = []
+        if selected != list(config.LANGUAGES):
+            problems.append(f"tied channels did not rotate deterministically: {selected}")
+        ap.in_flight = lambda lang: {"te": 1, "en": 2, "ta": 3, "hi": 4}[lang]
+        if ap.in_flight_selected() != 10:
+            problems.append("balanced in-flight count did not aggregate all four channels")
+        ap.set_setting("lang", "ta")
+        if ap._next_language() != "ta":
+            problems.append("single-language selection was not respected")
+        try:
+            ap.set_setting("lang", "unsupported")
+            problems.append("unsupported channel was accepted")
+        except ValueError:
+            pass
+    finally:
+        db.list_videos = original_list_videos
+        ap.in_flight = original_in_flight
+        db.set_config("autopilot_last_lang", original)
+        ap.set_setting("lang", "balanced")
+    if problems:
+        return bad("14.22 balanced language rotation", "; ".join(problems))
+    return ok("14.22 balanced language rotation", "tie rotation, four-channel flight count, single-language choice, and validation")
+
+
 def test_paused_then_new(db, tg, ap):
     ap.set_setting("enabled", "0")
     if ap.tick() != "paused":
@@ -361,6 +396,7 @@ def test_full_loop(db, tg, ap):
         if v["stage"] not in ("published", "scheduled", "rejected"):
             db.set_stage(v["id"], "rejected")
     ap.set_setting("enabled", "1")
+    ap.set_setting("lang", "te")
     ap.set_setting("max_per_day", "10")
 
     def run_inline(kind, video_id, created_by):
@@ -752,7 +788,7 @@ def run():
         db, tg, ap = _setup()
     except Exception as e:
         return [bad("autopilot setup", f"{type(e).__name__}: {e}")]
-    tests = [test_slots, test_paused_then_new, test_guards, test_publish_first,
+    tests = [test_slots, test_balanced_language_rotation, test_paused_then_new, test_guards, test_publish_first,
              test_failed_publish_blocked, test_foreign_chat, test_buttons, test_commands,
              test_song_reply, test_review_message, test_retention_math, test_upload_body,
              test_full_loop, test_poll_errors, test_auto_song, test_set_slots, test_retry_past_cap, test_stuck_jobs, test_gemini_timeouts, test_retry_mid_stage,

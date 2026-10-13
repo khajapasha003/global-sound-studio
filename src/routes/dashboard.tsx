@@ -316,6 +316,26 @@ function AutopilotTab() {
         </div>
         <label className="block space-y-1">
           <span className="text-xs font-black uppercase text-muted-foreground">
+            Channel rotation
+          </span>
+          <select
+            value={form.lang}
+            onChange={(e) => setForm({ ...form, lang: e.target.value })}
+            className="w-full px-5 py-3 rounded-2xl bg-muted border-none font-bold"
+          >
+            <option value="balanced">Balanced across Telugu, English, Hindi, and Tamil</option>
+            <option value="te">Telugu only</option>
+            <option value="en">English only</option>
+            <option value="hi">Hindi only</option>
+            <option value="ta">Tamil only</option>
+          </select>
+          <span className="block text-xs text-muted-foreground">
+            Balanced mode renders the least-represented channel next. Every video still waits for
+            your approval before publishing.
+          </span>
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-black uppercase text-muted-foreground">
             Channel theme (topic ideas)
           </span>
           <textarea
@@ -330,6 +350,7 @@ function AutopilotTab() {
               slots: form.slots,
               buffer: String(form.buffer),
               max_per_day: String(form.max_per_day),
+              lang: form.lang,
               theme: form.theme,
             })
           }
