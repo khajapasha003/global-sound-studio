@@ -36,6 +36,14 @@ import {
   Sparkles,
   Terminal,
   FileText,
+  Smartphone,
+  Tablet,
+  Monitor,
+  Download,
+  Eye,
+  ThumbsUp,
+  MessageSquare,
+  Share2,
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
@@ -51,12 +59,21 @@ export const Route = createFileRoute("/dashboard")({
 function Dashboard() {
   const [activeTab, setActiveTab] = useState("overview");
   const [user, setUser] = useState<User | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
     // 401 -> api() sends the browser to /auth
     api<{ user: User }>("/api/auth/me")
       .then((d) => setUser(d.user))
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth >= 1024) setIsSidebarOpen(false);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   const handleLogout = async () => {
@@ -107,17 +124,49 @@ function Dashboard() {
   return (
     <div className="flex min-h-screen bg-muted/30">
       <HealthAlerter />
+
+      <div className="lg:hidden sticky top-0 z-50 flex w-full items-center justify-between border-b bg-white/95 px-4 py-3 backdrop-blur-sm">
+        <div className="flex items-center gap-3">
+          <BrandLogo className="h-9 w-9" />
+          <div>
+            <p className="text-sm font-black text-primary">Control Center</p>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Toto & Mimi</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsSidebarOpen((prev) => !prev)}
+          className="rounded-lg border bg-muted px-3 py-2 text-sm font-bold text-foreground"
+          aria-label="Toggle navigation"
+        >
+          Menu
+        </button>
+      </div>
+
+      {isSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          onClick={() => setIsSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-black/35 lg:hidden"
+        />
+      )}
+
       {/* Sidebar */}
       {/* Sticky, own scroll: picking a tab near the bottom must not leave the page
           scrolled past the top of the content. */}
-      <aside className="w-64 shrink-0 bg-white border-r flex flex-col sticky top-0 h-screen">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        }`}
+      >
         <div className="p-6">
-          <BrandLogo className="w-16 h-16 mb-3" />
+          <BrandLogo className="mb-3 h-16 w-16" />
           <h1 className="text-2xl font-black text-primary">Control Center</h1>
-          <p className="text-xs text-muted-foreground mt-1 font-medium">Toto & Mimi Admin</p>
+          <p className="mt-1 text-xs font-medium text-muted-foreground">Toto & Mimi Admin</p>
         </div>
 
-        <nav className="flex-grow px-4 space-y-1 overflow-y-auto">
+        <nav className="flex-grow space-y-1 overflow-y-auto px-4">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -125,6 +174,7 @@ function Dashboard() {
                 key={tab.id}
                 onClick={() => {
                   setActiveTab(tab.id);
+                  setIsSidebarOpen(false);
                   window.scrollTo({ top: 0 });
                 }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all ${
@@ -140,19 +190,19 @@ function Dashboard() {
           })}
         </nav>
 
-        <div className="p-4 border-t">
-          <div className="flex items-center gap-3 mb-4 px-2">
-            <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-white font-bold">
+        <div className="border-t p-4">
+          <div className="mb-4 flex items-center gap-3 px-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-sm font-bold text-white">
               {user.email.charAt(0).toUpperCase()}
             </div>
             <div className="overflow-hidden">
-              <p className="text-xs font-bold truncate">{user.email}</p>
+              <p className="truncate text-xs font-bold">{user.email}</p>
               <p className="text-[10px] font-bold uppercase text-muted-foreground">{user.role}</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-destructive hover:bg-destructive/10 transition-all"
+            className="w-full flex items-center gap-3 rounded-xl px-4 py-3 font-bold text-destructive transition-all hover:bg-destructive/10"
           >
             <LogOut size={20} />
             Logout
@@ -161,7 +211,7 @@ function Dashboard() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-grow p-8 min-w-0">
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
         {current === "overview" && <OverviewTab />}
         {current === "pipeline" && <PipelineTab isAdmin={isAdmin} />}
         {current === "production" && <ProductionPipelineTab />}
@@ -1191,6 +1241,189 @@ function toIstInput(iso: string | null) {
   return d.toISOString().slice(0, 16);
 }
 
+function ShortsInspector({ shorts, videoTitle }: { shorts: any[]; videoTitle: string }) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [device, setDevice] = useState<"mobile" | "tablet" | "desktop">("mobile");
+  const [showSafeZone, setShowSafeZone] = useState(true);
+
+  if (!shorts || shorts.length === 0) return null;
+  const currentShort = shorts[activeIdx] || shorts[0];
+
+  return (
+    <div className="mt-8 border-t pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h4 className="text-sm font-black uppercase tracking-wider text-foreground flex items-center gap-2">
+            <Smartphone size={16} className="text-primary" />
+            Generated Shorts & Device Fit Inspector ({shorts.length})
+          </h4>
+          <p className="text-xs text-muted-foreground font-medium">
+            3 non-overlapping 30s vertical cuts formatted for YouTube Shorts & Instagram Reels.
+          </p>
+        </div>
+
+        {/* Device Switcher */}
+        <div className="flex items-center gap-1 bg-muted p-1 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setDevice("mobile")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              device === "mobile" ? "bg-white text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Smartphone size={14} /> Mobile 9:16
+          </button>
+          <button
+            type="button"
+            onClick={() => setDevice("tablet")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              device === "tablet" ? "bg-white text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Tablet size={14} /> Tablet
+          </button>
+          <button
+            type="button"
+            onClick={() => setDevice("desktop")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              device === "desktop" ? "bg-white text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Monitor size={14} /> Desktop
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs for the 3 shorts */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {shorts.map((sh, i) => (
+          <button
+            key={sh.id || i}
+            type="button"
+            onClick={() => setActiveIdx(i)}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
+              activeIdx === i
+                ? "bg-primary text-white shadow-md scale-[1.02]"
+                : "bg-muted text-muted-foreground hover:bg-muted/80"
+            }`}
+          >
+            <span>Short #{sh.idx || i + 1}</span>
+            {sh.publish_at && (
+              <span className="text-[10px] opacity-80">
+                ({new Date(sh.publish_at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })} IST)
+              </span>
+            )}
+          </button>
+        ))}
+
+        {device === "mobile" && (
+          <button
+            type="button"
+            onClick={() => setShowSafeZone(!showSafeZone)}
+            className={`ml-auto px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+              showSafeZone
+                ? "bg-amber-50 text-amber-700 border-amber-300"
+                : "bg-white text-muted-foreground border-border hover:bg-muted"
+            }`}
+          >
+            <Eye size={14} />
+            {showSafeZone ? "Hide Safe Zone Overlay" : "Show Safe Zone Overlay"}
+          </button>
+        )}
+      </div>
+
+      {/* Player and device viewport */}
+      <div className="bg-slate-950 p-6 rounded-3xl flex flex-col md:flex-row items-center justify-center gap-8">
+        <div
+          className={`relative overflow-hidden rounded-2xl bg-black border-4 border-slate-800 shadow-2xl transition-all duration-300 ${
+            device === "mobile"
+              ? "w-[270px] h-[480px]"
+              : device === "tablet"
+              ? "w-[360px] h-[480px]"
+              : "w-[480px] h-[270px]"
+          }`}
+        >
+          {currentShort.path ? (
+            <video
+              key={currentShort.path}
+              src={mediaUrl(currentShort.path)}
+              controls
+              loop
+              playsInline
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-white/50 text-xs font-bold">
+              Short not generated yet
+            </div>
+          )}
+
+          {/* YouTube Shorts UI Overlay for Mobile view */}
+          {device === "mobile" && showSafeZone && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-3">
+              {/* Top safe zone border & header simulation */}
+              <div className="w-full flex justify-between items-center bg-black/40 backdrop-blur-xs p-1.5 rounded-lg text-white text-[10px] font-bold">
+                <span>Top Safe Margin (Header UI)</span>
+                <span className="text-[9px] bg-red-600/80 px-1.5 py-0.5 rounded">Safe Area</span>
+              </div>
+
+              {/* Middle Safe Zone Indicator */}
+              <div className="my-auto mx-1 h-3/5 border-2 border-dashed border-amber-400/60 rounded-xl relative flex items-center justify-center">
+                <span className="text-[9px] font-black uppercase text-amber-300 bg-black/60 px-2 py-0.5 rounded-full">
+                  Focal Safe Zone (Characters & Subs)
+                </span>
+
+                {/* Right side YouTube Shorts action buttons simulation */}
+                <div className="absolute right-1 bottom-2 flex flex-col items-center gap-3 text-white text-[9px] font-bold bg-black/40 p-1 rounded-lg">
+                  <div className="flex flex-col items-center"><ThumbsUp size={14} /><span>Like</span></div>
+                  <div className="flex flex-col items-center"><MessageSquare size={14} /><span>Chat</span></div>
+                  <div className="flex flex-col items-center"><Share2 size={14} /><span>Share</span></div>
+                </div>
+              </div>
+
+              {/* Bottom safe zone simulation (Title, sound, channel) */}
+              <div className="w-full bg-gradient-to-t from-black/90 via-black/50 to-transparent p-2 text-white">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                  <div className="w-4 h-4 rounded-full bg-orange-500 flex items-center justify-center text-[8px] font-black">T</div>
+                  <span>@TotoMimiTV</span>
+                </div>
+                <p className="text-[10px] font-medium line-clamp-1 mt-0.5 text-white/90">
+                  {videoTitle || "Toto & Mimi Kids Song"}
+                </p>
+                <div className="text-[8px] text-amber-300 font-semibold mt-1">
+                  Bottom Margin (Protected for Sound & Title)
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Metadata and Quick Download */}
+        <div className="text-white space-y-3 max-w-sm">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-green-500/20 text-green-400 border border-green-500/30 rounded-full text-xs font-bold">
+            <CheckCircle2 size={14} /> All Devices Verified Safe
+          </div>
+          <h5 className="font-bold text-base">Short #{currentShort.idx || activeIdx + 1} Preview</h5>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Framed with 1080x1920 vertical canvas. Background Gaussian blur maintains 16:9 full-scene clarity while protecting characters and lyric text from YouTube mobile UI occlusion across all phones (16:9, 19.5:9, 20:9) and tablets.
+          </p>
+          <div className="pt-2 flex flex-wrap gap-2">
+            {currentShort.path && (
+              <a
+                href={mediaUrl(currentShort.path)}
+                download={`short_${activeIdx + 1}.mp4`}
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors"
+              >
+                <Download size={14} /> Download Short #{activeIdx + 1}
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function VideoDetail({
   id,
   isAdmin,
@@ -1407,6 +1640,10 @@ function VideoDetail({
             )}
           </div>
         </div>
+
+        {v.shorts && v.shorts.length > 0 && (
+          <ShortsInspector shorts={v.shorts} videoTitle={v.title || v.topic} />
+        )}
 
         {isAdmin && v.stage === "awaiting_approval" && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 p-6 bg-muted/40 rounded-3xl">

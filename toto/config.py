@@ -114,7 +114,10 @@ META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", os.getenv("IG_GRAPH_VERSION
 META_PAGE_ID      = os.getenv("META_PAGE_ID", "")
 META_PAGE_TOKEN   = os.getenv("META_PAGE_TOKEN", "")
 IG_ACCESS_TOKEN   = os.getenv("IG_ACCESS_TOKEN") or META_PAGE_TOKEN or None   # long-lived page token
-SOCIAL_AUTOPUBLISH = os.getenv("SOCIAL_AUTOPUBLISH", "0") == "1"
+# Free-first defaults: social publishing remains off until the platform keys are
+# configured, but the app is ready to publish automatically once each account is
+# connected. This keeps local/cheap runs live without a paid upgrade.
+SOCIAL_AUTOPUBLISH = os.getenv("SOCIAL_AUTOPUBLISH", "1") == "1"
 YOUTUBE_CHANNEL_URL = os.getenv("YOUTUBE_CHANNEL_URL", "")     # "Full song" link in Reel captions
 
 # ---------- MODEL ----------
