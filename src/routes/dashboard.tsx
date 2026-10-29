@@ -21,6 +21,7 @@ import {
   Youtube,
   Play,
   Instagram,
+  Facebook,
   BarChart3,
   Users,
   ShieldCheck,
@@ -2161,6 +2162,41 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
     queryKey: ["youtube-status"],
     queryFn: () => api<any>("/api/youtube/status"),
   });
+  const { data: social } = useQuery({
+    queryKey: ["social-status"],
+    queryFn: () => api<any>("/api/social/status"),
+  });
+  const [metaForm, setMetaForm] = useState({ page_id: "", page_token: "", app_id: "", app_secret: "", user_token: "" });
+  const [isConnectingMeta, setIsConnectingMeta] = useState(false);
+  const [showMetaForm, setShowMetaForm] = useState(false);
+
+  const connectMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsConnectingMeta(true);
+    try {
+      const res = await api<any>("/api/social/connect", {
+        method: "POST",
+        json: metaForm,
+      });
+      toast.success(`Connected Facebook Page: ${res.page_name}`);
+      qc.invalidateQueries({ queryKey: ["social-status"] });
+      setShowMetaForm(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to connect Meta account");
+    } finally {
+      setIsConnectingMeta(false);
+    }
+  };
+
+  const disconnectMeta = async () => {
+    try {
+      await api("/api/social/disconnect", { method: "POST" });
+      toast.success("Disconnected Facebook & Instagram");
+      qc.invalidateQueries({ queryKey: ["social-status"] });
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
   const s = sync?.youtube;
   const running = s?.status === "running";
 
@@ -2274,9 +2310,131 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
             </button>
           )}
           <p className="text-[11px] font-bold text-muted-foreground">
-            Instagram is stage 3 (after multi-language audio). Not connected yet.
+            Automatic background stats sync runs daily for all 11 global languages.
           </p>
         </div>
+      </div>
+
+      {/* Meta (Facebook Page & Instagram Reels) Section */}
+      <div className="bg-white p-8 rounded-[2.5rem] border border-border shadow-sm space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-4 rounded-2xl bg-blue-50 text-blue-600 flex items-center gap-2">
+              <Facebook size={26} />
+              <Instagram size={26} className="text-pink-600" />
+            </div>
+            <div>
+              <h3 className="text-xl font-black">Facebook Page & Instagram Reels</h3>
+              <p className="text-xs font-bold text-muted-foreground">
+                Automatic cross-posting of daily Shorts as Facebook Page Reels and Instagram Reels
+              </p>
+            </div>
+          </div>
+          {isAdmin && (
+            <div className="flex items-center gap-3">
+              {social?.facebook?.connected ? (
+                <button
+                  onClick={disconnectMeta}
+                  className="px-4 py-2 bg-destructive/10 text-destructive hover:bg-destructive/20 rounded-xl text-xs font-black transition"
+                >
+                  Disconnect
+                </button>
+              ) : (
+                <button
+                  onClick={() => setShowMetaForm(!showMetaForm)}
+                  className="px-5 py-2.5 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl text-xs font-black transition shadow-sm"
+                >
+                  {showMetaForm ? "Cancel" : "Connect Meta Account"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Status Badges */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-4 bg-muted/40 rounded-2xl flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Facebook size={20} className="text-blue-600" />
+              <div>
+                <span className="font-bold text-sm block">Facebook Page</span>
+                <span className="text-xs text-muted-foreground">
+                  {social?.facebook?.page_name || "Not connected"}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-lg ${
+                social?.facebook?.connected ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {social?.facebook?.connected ? "Connected" : "Not connected"}
+            </span>
+          </div>
+
+          <div className="p-4 bg-muted/40 rounded-2xl flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Instagram size={20} className="text-pink-600" />
+              <div>
+                <span className="font-bold text-sm block">Instagram Reels</span>
+                <span className="text-xs text-muted-foreground">
+                  {social?.instagram?.username ? `@${social.instagram.username}` : "Not connected"}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-lg ${
+                social?.instagram?.connected ? "bg-green-100 text-green-700" : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {social?.instagram?.connected ? "Connected" : "Not connected"}
+            </span>
+          </div>
+        </div>
+
+        {/* Connect Form Drawer / Panel */}
+        {showMetaForm && (
+          <form onSubmit={connectMeta} className="p-6 bg-muted/20 border border-border/50 rounded-2xl space-y-4">
+            <h4 className="font-black text-sm uppercase tracking-wide">Connect Meta Page (Facebook & Instagram)</h4>
+            <p className="text-xs text-muted-foreground">
+              Enter your Facebook Page ID and Page Access Token from Facebook Business Suite / Meta Graph API Explorer:
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold block mb-1">Page ID</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 104829104928"
+                  value={metaForm.page_id}
+                  onChange={(e) => setMetaForm({ ...metaForm, page_id: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl bg-white border border-border text-sm font-medium"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Page Access Token</label>
+                <input
+                  type="password"
+                  placeholder="EAA..."
+                  value={metaForm.page_token}
+                  onChange={(e) => setMetaForm({ ...metaForm, page_token: e.target.value })}
+                  className="w-full px-4 py-2.5 rounded-xl bg-white border border-border text-sm font-medium"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
+              <span className="text-[11px] text-muted-foreground">
+                Tip: Linked Instagram accounts will automatically sync Reels with zero extra setup.
+              </span>
+              <button
+                type="submit"
+                disabled={isConnectingMeta || (!metaForm.page_id && !metaForm.user_token)}
+                className="px-6 py-2.5 bg-primary text-primary-foreground font-black text-xs rounded-xl hover:bg-primary/90 disabled:opacity-50"
+              >
+                {isConnectingMeta ? "Verifying..." : "Save & Verify"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

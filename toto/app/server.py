@@ -84,6 +84,12 @@ async def _startup():
             one_hr_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()
             cx.execute("UPDATE health_checks SET acked_at = ?, acked_by = 'system_startup' WHERE status != 'ok' AND (acked_at IS NULL OR acked_at = '') AND ts < ?",
                        (db.now(), one_hr_ago))
+        # Load dynamic social config from database if present
+        for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "IG_USER_ID_TE", "IG_ACCESS_TOKEN"):
+            val = db.get_config(k)
+            if val and not os.getenv(k):
+                os.environ[k] = val
+                setattr(config, k, val)
     except Exception as e:
         print(f"Startup bookkeeping: {e}")
 
@@ -853,6 +859,117 @@ async def youtube_token(file: UploadFile = File(...), admin: dict = Depends(requ
     path.write_text(json.dumps(info))
     os.chmod(path, 0o600)
     db.audit(admin["email"], "youtube_token_uploaded", "shared channel token")
+    return {"ok": True}
+
+
+class SocialConnectBody(BaseModel):
+    page_id: str = ""
+    page_token: str = ""
+    app_id: str = ""
+    app_secret: str = ""
+    user_token: str = ""
+
+
+@app.get("/api/social/status")
+def social_status(user: dict = Depends(require_user)):
+    fb_connected = bool(config.META_PAGE_ID and config.META_PAGE_TOKEN)
+    ig_connected = bool(config.ig_user_id("te") and config.IG_ACCESS_TOKEN)
+    page_name = db.get_config("META_PAGE_NAME", "")
+    ig_user = db.get_config("IG_USERNAME", "")
+
+    if fb_connected and not page_name:
+        try:
+            r = requests.get(f"https://graph.facebook.com/{config.META_GRAPH_VERSION}/{config.META_PAGE_ID}",
+                             params={"fields": "name", "access_token": config.META_PAGE_TOKEN}, timeout=5)
+            if r.status_code == 200:
+                page_name = r.json().get("name", "Connected Page")
+                db.set_config("META_PAGE_NAME", page_name)
+        except Exception:
+            page_name = "Connected Page"
+
+    return {
+        "facebook": {
+            "connected": fb_connected,
+            "page_id": config.META_PAGE_ID,
+            "page_name": page_name or ("Connected" if fb_connected else "Not Connected"),
+        },
+        "instagram": {
+            "connected": ig_connected,
+            "username": ig_user or ("Connected" if ig_connected else "Not Connected"),
+        },
+        "autopublish": config.SOCIAL_AUTOPUBLISH,
+    }
+
+
+@app.post("/api/social/connect")
+def social_connect(body: SocialConnectBody, admin: dict = Depends(require_admin)):
+    from app import social
+    if body.app_id and body.app_secret and body.user_token:
+        try:
+            res = social.exchange(body.app_id.strip(), body.app_secret.strip(), body.user_token.strip())
+        except Exception as e:
+            raise HTTPException(400, f"Meta token exchange failed: {e}")
+
+        page_id = res.get("page_id", "")
+        page_token = res.get("page_token", "")
+        page_name = res.get("page_name", "")
+        ig_id = res.get("ig_id", "")
+        ig_user = res.get("ig_username", "")
+    elif body.page_id and body.page_token:
+        page_id = body.page_id.strip()
+        page_token = body.page_token.strip()
+        try:
+            r = requests.get(f"https://graph.facebook.com/{config.META_GRAPH_VERSION}/{page_id}",
+                             params={"fields": "name,instagram_business_account{id,username}", "access_token": page_token}, timeout=10)
+            if r.status_code != 200:
+                raise HTTPException(400, f"Facebook verification failed: {r.text}")
+            data = r.json()
+            page_name = data.get("name", "Toto & Mimi Page")
+            ig_acc = data.get("instagram_business_account") or {}
+            ig_id = ig_acc.get("id", "")
+            ig_user = ig_acc.get("username", "")
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(400, f"Facebook connection error: {e}")
+    else:
+        raise HTTPException(400, "Provide either Page ID + Page Token or App ID + Secret + User Token")
+
+    db.set_config("META_PAGE_ID", page_id)
+    db.set_config("META_PAGE_TOKEN", page_token)
+    db.set_config("META_PAGE_NAME", page_name)
+    if ig_id:
+        db.set_config("IG_USER_ID_TE", ig_id)
+        db.set_config("IG_USERNAME", ig_user)
+        db.set_config("IG_ACCESS_TOKEN", page_token)
+        os.environ["IG_USER_ID_TE"] = ig_id
+        os.environ["IG_ACCESS_TOKEN"] = page_token
+        setattr(config, "IG_ACCESS_TOKEN", page_token)
+
+    os.environ["META_PAGE_ID"] = page_id
+    os.environ["META_PAGE_TOKEN"] = page_token
+    setattr(config, "META_PAGE_ID", page_id)
+    setattr(config, "META_PAGE_TOKEN", page_token)
+
+    db.audit(admin["email"], "social_connect", f"Connected Facebook Page: {page_name}")
+    return {
+        "ok": True,
+        "page_id": page_id,
+        "page_name": page_name,
+        "instagram_connected": bool(ig_id),
+        "instagram_username": ig_user,
+    }
+
+
+@app.post("/api/social/disconnect")
+def social_disconnect(admin: dict = Depends(require_admin)):
+    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_PAGE_NAME", "IG_USER_ID_TE", "IG_USERNAME", "IG_ACCESS_TOKEN"):
+        db.set_config(k, "")
+        os.environ.pop(k, None)
+    setattr(config, "META_PAGE_ID", "")
+    setattr(config, "META_PAGE_TOKEN", "")
+    setattr(config, "IG_ACCESS_TOKEN", None)
+    db.audit(admin["email"], "social_disconnect", "Disconnected Facebook Page and Instagram")
     return {"ok": True}
 
 
