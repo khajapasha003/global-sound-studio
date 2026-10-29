@@ -773,10 +773,16 @@ def _cli(argv: list[str]) -> int:
         pwd = argv[2] if len(argv) > 2 else _prompt_password()
         try:
             uid = create_user(email, pwd, "admin")
+            print(f"\n  admin created: {email} (id {uid})")
         except ValueError as e:
-            print(f"  {e}")
-            return 1
-        print(f"\n  admin created: {email} (id {uid})")
+            if "already exists" in str(e):
+                set_password(email, pwd)
+                u = get_user(email)
+                revoke_all_sessions(u["id"])
+                print(f"\n  admin already existed: password updated successfully for {email} (id {u['id']})")
+            else:
+                print(f"  {e}")
+                return 1
         print("  Sign in at the dashboard, then enable 2FA under Settings.\n")
         return 0
 
