@@ -225,3 +225,50 @@ def make_short(final: Path, start: float, duration: float, out_path: Path) -> Pa
     tmp.replace(out_path)
     metadata_path.write_text(json.dumps(expected_metadata), encoding="utf-8")
     return out_path
+
+
+def mux_mla_tracks(final_video: Path, audio_tracks: dict[str, Path], out_path: Path) -> Path:
+    """
+    Mux multiple localized language audio tracks into one master MP4 container.
+    Each track receives its standardized ISO-639-2 language tag so YouTube MLA
+    and media players can auto-select the viewer's preferred language.
+    """
+    from config import ALL_LANGUAGES
+    if not final_video.exists():
+        raise FileNotFoundError(f"Video file not found: {final_video}")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = ["-y", "-i", str(final_video)]
+    inputs = []
+    track_maps = []
+    metadata_args = []
+
+    track_idx = 0
+    for code, audio_file in audio_tracks.items():
+        if audio_file and Path(audio_file).exists():
+            cmd.extend(["-i", str(audio_file)])
+            input_file_idx = len(inputs) + 1  # 0 is the master video
+            inputs.append((code, input_file_idx))
+            track_maps.extend(["-map", f"{input_file_idx}:a:0"])
+            cfg = ALL_LANGUAGES.get(code, {})
+            lang_tag = cfg.get("iso_639_2", code)
+            title = cfg.get("name", code)
+            metadata_args.extend([
+                f"-metadata:s:a:{track_idx}", f"language={lang_tag}",
+                f"-metadata:s:a:{track_idx}", f"title={title}"
+            ])
+            track_idx += 1
+
+    if not track_maps:
+        raise ValueError("At least one audio track is required to mux MLA video")
+
+    full_args = (
+        cmd +
+        ["-map", "0:v", "-c:v", "copy"] +
+        track_maps +
+        ["-c:a", "aac", "-b:a", "192k"] +
+        metadata_args +
+        ["-movflags", "+faststart", str(out_path)]
+    )
+    _ffmpeg(full_args, "muxing multi-language audio (MLA)")
+    return out_path

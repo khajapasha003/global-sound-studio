@@ -1087,7 +1087,19 @@ const PIPELINE_COLUMNS: { id: string; label: string; stages: string[] }[] = [
   { id: "failed", label: "Failed", stages: ["failed"] },
 ];
 
-const LANG_NAME: Record<string, string> = { te: "Telugu", en: "English", ta: "Tamil", hi: "Hindi" };
+const LANG_NAME: Record<string, string> = {
+  te: "Telugu",
+  en: "English",
+  ta: "Tamil",
+  hi: "Hindi",
+  es: "Spanish",
+  pt: "Portuguese",
+  ar: "Arabic",
+  id: "Indonesian",
+  fr: "French",
+  de: "German",
+  bn: "Bengali",
+};
 
 function jobRunning(job: any) {
   return job && (job.status === "running" || job.status === "pending");
@@ -1840,37 +1852,101 @@ function NewSongTab({ onCreated }: { onCreated: () => void }) {
             />
           </div>
 
-          <div className="space-y-4">
-            <label className="text-sm font-bold ml-1 block">Languages</label>
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { id: "te", label: "Telugu" },
-                { id: "en", label: "English" },
-                { id: "hi", label: "Hindi" },
-                { id: "ta", label: "Tamil" },
-              ].map((lang) => (
-                <label
-                  key={lang.id}
-                  className="flex items-center gap-3 p-4 bg-muted rounded-2xl cursor-pointer hover:bg-muted/80 transition-colors"
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="text-sm font-black ml-1 block">Target Global Languages ({langs.length} selected)</label>
+                <p className="text-xs text-muted-foreground ml-1">Target world-class reach using Polyglot Multi-Language Audio (MLA)</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLangs(["en", "es", "pt", "hi"])}
+                  className="px-3 py-1 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-black rounded-lg transition-colors"
                 >
-                  <input
-                    type="checkbox"
-                    checked={langs.includes(lang.id)}
-                    onChange={(e) =>
-                      setLangs(
-                        e.target.checked ? [...langs, lang.id] : langs.filter((l) => l !== lang.id),
-                      )
-                    }
-                    className="w-5 h-5 rounded-md text-primary focus:ring-primary border-none bg-white"
-                  />
-                  <span className="font-bold">{lang.label}</span>
-                </label>
-              ))}
+                  Global Top 4 (US/LatAm/BR/IN)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLangs(["en"])}
+                  className="px-3 py-1 bg-muted hover:bg-muted/80 text-xs font-bold rounded-lg transition-colors"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
-            <p className="text-[11px] font-bold text-muted-foreground ml-1">
-              Each language is a separate render (and separate API cost). Stay on Telugu until the
-              retention gate is passed.
-            </p>
+
+            {[
+              {
+                tier: "Tier 1: Global Giants (Billions of Kids Views & Top RPM)",
+                items: [
+                  { id: "en", label: "English", flag: "🇺🇸", desc: "Global #1, Highest RPM ($5-$10)" },
+                  { id: "es", label: "Spanish", flag: "🇪🇸", desc: "El Reino Infantil / Cocomelon Español (#2 Worldwide)" },
+                  { id: "pt", label: "Portuguese", flag: "🇧🇷", desc: "Brazil & Portugal (Top-3 YouTube Watchtime)" },
+                  { id: "hi", label: "Hindi", flag: "🇮🇳", desc: "ChuChu TV / Infobells (Massive Demographics)" },
+                ]
+              },
+              {
+                tier: "Tier 2: High Growth & High Screen Time",
+                items: [
+                  { id: "ar", label: "Arabic", flag: "🇸🇦", desc: "Middle East / Gulf States (Top Kids Engagement)" },
+                  { id: "id", label: "Indonesian", flag: "🇮🇩", desc: "Southeast Asia Fast Growing Youth Population" },
+                  { id: "fr", label: "French", flag: "🇫🇷", desc: "France, Canada & Francophone Africa" },
+                  { id: "de", label: "German", flag: "🇩🇪", desc: "Central Europe High Monetization" },
+                ]
+              },
+              {
+                tier: "Tier 3: Regional Indian Powerhouses",
+                items: [
+                  { id: "te", label: "Telugu", flag: "🇮🇳", desc: "Toto & Mimi Core Original Home Channel" },
+                  { id: "ta", label: "Tamil", flag: "🇮🇳", desc: "Tamil Nadu, Malaysia, Singapore" },
+                  { id: "bn", label: "Bengali", flag: "🇮🇳", desc: "West Bengal & Bangladesh" },
+                ]
+              }
+            ].map((section) => (
+              <div key={section.tier} className="space-y-2">
+                <p className="text-[11px] font-black uppercase tracking-wider text-muted-foreground ml-1">
+                  {section.tier}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {section.items.map((lang) => {
+                    const active = langs.includes(lang.id);
+                    return (
+                      <label
+                        key={lang.id}
+                        className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer border transition-all ${
+                          active
+                            ? "bg-primary/5 border-primary/40 shadow-xs"
+                            : "bg-muted/50 border-transparent hover:bg-muted"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={(e) =>
+                            setLangs(
+                              e.target.checked
+                                ? [...langs, lang.id]
+                                : langs.filter((l) => l !== lang.id)
+                            )
+                          }
+                          className="mt-0.5 w-4 h-4 rounded text-primary focus:ring-primary border-none bg-white"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-base">{lang.flag}</span>
+                            <span className="font-black text-sm text-foreground">{lang.label}</span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground font-medium truncate mt-0.5">
+                            {lang.desc}
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           <button

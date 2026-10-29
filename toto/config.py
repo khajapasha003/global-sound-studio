@@ -136,6 +136,7 @@ LANGUAGES = {
     "te": {
         "name":        "Telugu",
         "native":      "తెలుగు",
+        "iso_639_2":   "tel",
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_te.json",
         "ig_user_env": "IG_USER_ID_TE",
@@ -146,15 +147,17 @@ LANGUAGES = {
     "en": {
         "name":        "English",
         "native":      "English",
+        "iso_639_2":   "eng",
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_en.json",
         "ig_user_env": "IG_USER_ID_EN",
-        "lyric_rule":  "English only. Simple words for 3-5 year olds.",
+        "lyric_rule":  "English only. Simple words for 3-5 year olds. Catchy preschool call and response.",
         "suno_hint":   "clear neutral English pronunciation",
     },
     "ta": {
         "name":        "Tamil",
         "native":      "தமிழ்",
+        "iso_639_2":   "tam",
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_ta.json",
         "ig_user_env": "IG_USER_ID_TA",
@@ -164,23 +167,97 @@ LANGUAGES = {
     "hi": {
         "name":        "Hindi",
         "native":      "हिन्दी",
+        "iso_639_2":   "hin",
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_hi.json",
         "ig_user_env": "IG_USER_ID_HI",
-        "lyric_rule":  "Alternate Hindi and English lines. Hindi leads.",
+        "lyric_rule":  "Alternate Hindi and English lines. Hindi leads. ChuChu TV style preschool rhythm.",
         "suno_hint":   "clear Hindi pronunciation",
     },
 }
 
+GLOBAL_LANGUAGES = {
+    "es": {
+        "name":        "Spanish",
+        "native":      "Español",
+        "iso_639_2":   "spa",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_es.json",
+        "ig_user_env": "IG_USER_ID_ES",
+        "lyric_rule":  "Spanish preschool nursery style (Cantajuego / El Reino Infantil). High energy, repetitive 4-line verses with joyful chorus. Simple vocabulary for 2-5 year olds.",
+        "suno_hint":   "clear neutral Latin American Spanish pronunciation, cheerful melodic child vocals",
+    },
+    "pt": {
+        "name":        "Portuguese",
+        "native":      "Português",
+        "iso_639_2":   "por",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_pt.json",
+        "ig_user_env": "IG_USER_ID_PT",
+        "lyric_rule":  "Brazilian Portuguese preschool nursery rhyme style (Galinha Pintadinha). Bouncy syncopated rhythms, repetitive catchy refrains. Simple everyday words for toddlers.",
+        "suno_hint":   "clear Brazilian Portuguese pronunciation, vibrant playful child voices",
+    },
+    "ar": {
+        "name":        "Arabic",
+        "native":      "العربية",
+        "iso_639_2":   "ara",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_ar.json",
+        "ig_user_env": "IG_USER_ID_AR",
+        "lyric_rule":  "Modern Standard Arabic children educational song (Toyor Al Janah style). Rhythmic, melodic, cheerful, repetitive call-and-response. Simple words teaching core concepts.",
+        "suno_hint":   "clear Modern Standard Arabic pronunciation, joyful belted child vocals",
+    },
+    "id": {
+        "name":        "Indonesian",
+        "native":      "Bahasa Indonesia",
+        "iso_639_2":   "ind",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_id.json",
+        "ig_user_env": "IG_USER_ID_ID",
+        "lyric_rule":  "Indonesian preschool nursery style (Lagu Anak). Bouncy, joyful, repetitive 3-4 word phrases, easy for toddlers to sing along.",
+        "suno_hint":   "clear Indonesian Bahasa pronunciation, bright cheerful child vocals",
+    },
+    "fr": {
+        "name":        "French",
+        "native":      "Français",
+        "iso_639_2":   "fra",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_fr.json",
+        "ig_user_env": "IG_USER_ID_FR",
+        "lyric_rule":  "French nursery rhyme (Comptines) style. Playful cadence, rhyming couplets, repetitive chorus. Simple words for 2-5 year olds.",
+        "suno_hint":   "clear French pronunciation, sweet playful child vocals",
+    },
+    "de": {
+        "name":        "German",
+        "native":      "Deutsch",
+        "iso_639_2":   "deu",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_de.json",
+        "ig_user_env": "IG_USER_ID_DE",
+        "lyric_rule":  "German Kinderlieder style. Rhythmic, bouncy, clear rhymes, simple vocabulary for toddlers.",
+        "suno_hint":   "clear German pronunciation, warm energetic child voices",
+    },
+    "bn": {
+        "name":        "Bengali",
+        "native":      "বাংলা",
+        "iso_639_2":   "ben",
+        "channel":     "Toto & Mimi",
+        "legacy_token": ROOT / "tokens" / "token_bn.json",
+        "ig_user_env": "IG_USER_ID_BN",
+        "lyric_rule":  "Bengali children rhyme style (Chotoder Gaan). Rhythmic, melodious, repetitive playful hooks.",
+        "suno_hint":   "clear Bengali pronunciation, sweet joyful child vocals",
+    },
+}
+
+ALL_LANGUAGES = {**LANGUAGES, **GLOBAL_LANGUAGES}
 DEFAULT_LANG = "te"
 
 
 def lang(code: str) -> dict:
     """Look up a language config, failing loudly on a typo."""
-    if code not in LANGUAGES:
-        raise KeyError(f"Unknown language {code!r}. "
-                       f"Valid: {', '.join(LANGUAGES)}")
-    return LANGUAGES[code]
+    if code in ALL_LANGUAGES:
+        return ALL_LANGUAGES[code]
+    raise KeyError(f"Unknown language {code!r}. Valid: {', '.join(ALL_LANGUAGES)}")
 
 
 def ig_user_id(code: str):

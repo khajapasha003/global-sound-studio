@@ -30,7 +30,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Respo
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from config import LANGUAGES, OUTPUT, YT_CLIENT_SECRET
+from config import LANGUAGES, GLOBAL_LANGUAGES, ALL_LANGUAGES, OUTPUT, YT_CLIENT_SECRET
 from app import auth, db, jobs, notify
 from app.auth import require_admin, require_user
 
@@ -548,7 +548,7 @@ def _latest_jobs() -> dict[int, dict]:
 
 @app.get("/api/videos")
 def videos(lang: str | None = None, stage: str | None = None, user: dict = Depends(require_user)):
-    if lang and lang not in LANGUAGES:
+    if lang and lang not in ALL_LANGUAGES:
         raise HTTPException(400, f"Unknown language {lang!r}")
     if stage and stage not in db.STAGES:
         raise HTTPException(400, f"Unknown stage {stage!r}")
@@ -1021,3 +1021,17 @@ for _r in health_router.routes:
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=8000)
+
+@app.get("/api/languages")
+def list_languages(user: dict = Depends(require_user)):
+    return {
+        "core": list(LANGUAGES),
+        "global": list(GLOBAL_LANGUAGES),
+        "all": [{
+            "id": k,
+            "name": v["name"],
+            "native": v["native"],
+            "iso_639_2": v.get("iso_639_2", k),
+            "tier": "Tier 1 (Global)" if k in ("en", "es", "pt", "hi") else ("Tier 2 (Growth)" if k in ("ar", "id", "fr", "de") else "Regional Indian")
+        } for k, v in ALL_LANGUAGES.items()]
+    }

@@ -447,8 +447,9 @@ def _video(row) -> dict:
     return d
 
 def create_song(slug: str, topic: str, title: str = "", langs: list[str] | None = None, path=None) -> int:
+    from config import ALL_LANGUAGES
     langs = langs or list(LANGUAGES)
-    unknown = [lg for lg in langs if lg not in LANGUAGES]
+    unknown = [lg for lg in langs if lg not in ALL_LANGUAGES]
     if unknown:
         raise ValueError(f"Unknown language(s): {', '.join(unknown)}")
     with connect(path) as c:
