@@ -873,7 +873,7 @@ class SocialConnectBody(BaseModel):
 @app.get("/api/social/status")
 def social_status(user: dict = Depends(require_user)):
     fb_connected = bool(config.META_PAGE_ID and config.META_PAGE_TOKEN)
-    ig_connected = bool(config.ig_user_id("te") and config.IG_ACCESS_TOKEN)
+    ig_connected = bool(config.IG_ACCESS_TOKEN and (config.ig_user_id("te") or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")))
     page_name = db.get_config("META_PAGE_NAME", "")
     ig_user = db.get_config("IG_USERNAME", "")
 

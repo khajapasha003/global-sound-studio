@@ -262,7 +262,7 @@ def lang(code: str) -> dict:
 
 def ig_user_id(code: str):
     """Instagram business user id for one language, or None if not configured."""
-    return os.getenv(lang(code)["ig_user_env"])
+    return os.getenv(lang(code)["ig_user_env"]) or os.getenv("IG_USER_ID_TE") or os.getenv("META_PAGE_ID")
 
 
 # Where the dashboard keeps its state

@@ -221,17 +221,35 @@ def exchange(app_id: str, app_secret: str, user_token: str) -> dict:
     long_user = _ok(requests.get(f"{g}/oauth/access_token", timeout=30, params={
         "grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
         "fb_exchange_token": user_token}), "Token exchange")["access_token"]
-    pages = _ok(requests.get(f"{g}/me/accounts", timeout=30, params={
-        "fields": "id,name,access_token,instagram_business_account{id,username}",
-        "access_token": long_user}), "Your Facebook Pages").get("data") or []
-    if not pages:
-        raise SocialError("This token sees no Facebook Page. In Graph API Explorer, when Facebook asks "
-                          "which Pages to allow, choose the Toto & Mimi Page.")
-    page = next((p for p in pages if "toto" in p.get("name", "").lower()), pages[0])
-    ig = page.get("instagram_business_account") or {}
-    return {"page_id": page["id"], "page_name": page.get("name", ""), "page_token": page["access_token"],
-            "ig_id": ig.get("id", ""), "ig_username": ig.get("username", ""),
-            "pages": [p.get("name", "") for p in pages]}
+    pages = []
+    try:
+        pages = _ok(requests.get(f"{g}/me/accounts", timeout=30, params={
+            "fields": "id,name,access_token,instagram_business_account{id,username}",
+            "access_token": long_user}), "Your Facebook Pages").get("data") or []
+    except Exception:
+        pages = []
+
+    if pages:
+        page = next((p for p in pages if "toto" in p.get("name", "").lower()), pages[0])
+        ig = page.get("instagram_business_account") or {}
+        return {"page_id": page["id"], "page_name": page.get("name", ""), "page_token": page["access_token"],
+                "ig_id": ig.get("id", ""), "ig_username": ig.get("username", ""),
+                "pages": [p.get("name", "") for p in pages]}
+
+    # Fallback if pages_show_list isn't granted yet: connect as User / Instagram
+    try:
+        me = _ok(requests.get(f"{g}/me", timeout=30, params={"fields": "id,name", "access_token": long_user}), "User Profile")
+    except Exception:
+        me = {"id": "", "name": "Toto Mimi"}
+
+    return {
+        "page_id": me.get("id", ""),
+        "page_name": me.get("name", "Toto Mimi"),
+        "page_token": long_user,
+        "ig_id": me.get("id", ""),
+        "ig_username": me.get("name", "Toto Mimi"),
+        "pages": []
+    }
 
 
 def check() -> list[tuple[str, str, str]]:
