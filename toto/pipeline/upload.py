@@ -89,17 +89,99 @@ def authorised_languages() -> list[str]:
     return list(ALL_LANGUAGES) if token_path_for(None).exists() else []
 
 
+# ── Auto-Playlist Manager ──────────────────────────────────────────────────
+
+PLAYLIST_CATEGORIES = {
+    "colors": {
+        "title": "🎨 Toto & Mimi - Colors & Shapes Songs for Kids",
+        "description": "Fun learning songs about colors, shapes, and rainbow magic for toddlers and preschoolers with Toto & Mimi!",
+        "keywords": ["color", "colour", "shape", "red", "blue", "green", "yellow", "pink", "circle", "square", "triangle", "rainbow"],
+    },
+    "numbers": {
+        "title": "🔢 Toto & Mimi - 123 Counting Songs for Toddlers",
+        "description": "Learn numbers and counting 1 to 10 with catchy rhymes and playful characters!",
+        "keywords": ["number", "counting", "count", "123", "one two", "math", "ten", "five"],
+    },
+    "vehicles": {
+        "title": "🚗 Toto & Mimi - Wheels, Cars & Trains Rhymes",
+        "description": "Beep beep! Joyful rhymes about cars, buses, trains, trucks, and planes for kids!",
+        "keywords": ["wheel", "bus", "car", "train", "truck", "plane", "boat", "vehicle", "drive", "tractor"],
+    },
+    "animals": {
+        "title": "🦁 Toto & Mimi - Animal Songs for Children",
+        "description": "Roar and meow! Discover domestic and wild animals with Toto & Mimi nursery rhymes!",
+        "keywords": ["animal", "cat", "dog", "lion", "elephant", "monkey", "duck", "cow", "farm", "jungle", "zoo", "bird", "fish"],
+    },
+    "habits": {
+        "title": "⭐ Toto & Mimi - Good Habits & Healthy Routines",
+        "description": "Morning routines, brushing teeth, washing hands, saying please, and bedtime habits made fun!",
+        "keywords": ["habit", "brush", "teeth", "wash", "hand", "bath", "clean", "morning", "eat", "vegetable", "please", "thank you", "bedtime", "sleep"],
+    },
+    "learning": {
+        "title": "🌈 Toto & Mimi - Nursery Rhymes & Preschool Learning",
+        "description": "The best nursery rhymes, educational songs, and gentle fun for little ones worldwide!",
+        "keywords": [],
+    },
+}
+
+
+def detect_category(title: str, description: str, tags: list) -> str:
+    """Identify the educational theme of the video."""
+    text = (title + " " + description + " " + " ".join(tags)).lower()
+    for cat, info in PLAYLIST_CATEGORIES.items():
+        if cat == "learning":
+            continue
+        if any(kw in text for kw in info["keywords"]):
+            return cat
+    return "learning"
+
+
+def get_or_create_playlist(yt, title: str, description: str, tags: list) -> str | None:
+    """Find existing or create a new playlist for the video's theme, cached in SQLite."""
+    cat = detect_category(title, description, tags)
+    target_info = PLAYLIST_CATEGORIES[cat]
+    target_title = target_info["title"]
+
+    from app import db
+    cached_id = db.get_config(f"yt_playlist_{cat}")
+    if cached_id:
+        return cached_id
+
+    try:
+        resp = yt.playlists().list(part="snippet", mine=True, maxResults=50).execute()
+        for item in resp.get("items", []):
+            if item.get("snippet", {}).get("title") == target_title:
+                pid = item["id"]
+                db.set_config(f"yt_playlist_{cat}", pid)
+                return pid
+
+        created = yt.playlists().insert(
+            part="snippet,status",
+            body={
+                "snippet": {
+                    "title": target_title,
+                    "description": target_info["description"],
+                    "defaultLanguage": "en",
+                },
+                "status": {"privacyStatus": "public"}
+            }
+        ).execute()
+        pid = created["id"]
+        db.set_config(f"yt_playlist_{cat}", pid)
+        print(f"   ✓ Created new playlist: {target_title} ({pid})")
+        return pid
+    except Exception as e:
+        print(f"   Warning: auto-playlist lookup/create failed: {e}")
+        return None
+
+
 # ── Upload helpers ────────────────────────────────────────────────────────
 
 def _upload_video(yt, video_path: Path, title: str, description: str,
                   tags: list, publish_at: dt.datetime | None,
-                  lang: str | None = None) -> str:
+                  lang: str | None = None,
+                  localizations: dict | None = None) -> str:
     """Insert the video and return the video_id."""
-    # Only writable status fields: madeForKids is read-only on insert (the
-    # writable one is selfDeclaredMadeForKids), and categoryId/language belong
-    # in snippet. containsSyntheticMedia is YouTube's "Altered or synthetic
-    # content" declaration (Data API, added 2024-10-30), set on every upload so
-    # nobody has to remember it in Studio.
     status = {
         "selfDeclaredMadeForKids": UPLOAD_DEFAULTS["madeForKids"],
         "containsSyntheticMedia": AI_DISCLOSURE,
@@ -116,20 +198,22 @@ def _upload_video(yt, video_path: Path, title: str, description: str,
             "description": description,
             "tags":        tags,
             "categoryId":  UPLOAD_DEFAULTS["categoryId"],
-            # Declare each localized video's language while publishing all
-            # variants to the same channel.
             "defaultLanguage":      lang or UPLOAD_DEFAULTS["language"],
             "defaultAudioLanguage": lang or UPLOAD_DEFAULTS["language"],
         },
         "status": status,
     }
+    part = "snippet,status"
+    if localizations:
+        body["localizations"] = localizations
+        part = "snippet,status,localizations"
 
     media = MediaFileUpload(str(video_path),
                             mimetype="video/mp4",
                             resumable=True,
                             chunksize=10 * 1024 * 1024)
 
-    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    req = yt.videos().insert(part=part, body=body, media_body=media)
 
     print(f"   Uploading {video_path.name} ...")
     response = None
@@ -175,24 +259,31 @@ def upload(video_path: Path,
            publish_at: dt.datetime | None = None,
            thumb_path: Path | None = None,
            playlist_id: str | None = None,
-           lang: str | None = None) -> str:
+           lang: str | None = None,
+           localizations: dict | None = None) -> str:
     """
     Full upload + scheduling workflow.
-    `lang` selects which channel to upload to (te/en/ta/hi); None = legacy
-    single-channel token.
+    `lang` selects which channel to upload to; None = default shared token.
     Returns the YouTube video_id.
     """
     yt = _youtube_client(lang)
 
     video_id = _upload_video(yt, Path(video_path), title, description,
-                             tags, publish_at, lang)
+                             tags, publish_at, lang, localizations=localizations)
     print(f"   ✓ Uploaded: https://youtu.be/{video_id}")
 
     if thumb_path and Path(thumb_path).exists():
         _set_thumbnail(yt, video_id, Path(thumb_path))
 
+    # Auto-categorize full songs into curated binge playlists (Shorts stay out of long-form playlists)
+    if not playlist_id and "shorts" not in tags:
+        playlist_id = get_or_create_playlist(yt, title, description, tags)
+
     if playlist_id:
-        _add_to_playlist(yt, video_id, playlist_id)
+        try:
+            _add_to_playlist(yt, video_id, playlist_id)
+        except Exception as e:
+            print(f"   Warning: could not add to playlist {playlist_id}: {e}")
 
     if publish_at:
         print(f"   Scheduled for {publish_at.strftime('%Y-%m-%d %H:%M IST')}")

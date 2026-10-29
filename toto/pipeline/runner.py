@@ -345,12 +345,14 @@ def publish(video_id: int, progress: Progress) -> dict:
                             "at": sh["publish_at"]} for sh in shorts]}
 
     from pipeline import upload as yt
+    from config import ALL_LANGUAGES
+    ch_name = ALL_LANGUAGES.get(v["lang"], {}).get("channel", "Toto & Mimi")
     if not yt.token_path_for(v["lang"]).exists():
-        raise NeedsInput(f"YouTube is not authorised for {LANGUAGES[v['lang']]['channel']}. "
+        raise NeedsInput(f"YouTube is not authorised for {ch_name}. "
                          "Upload the token file under Integrations first.")
     yt_id = v.get("youtube_id") or ""
     if not yt_id:                           # a retry after a failed Short never uploads the video twice
-        progress(10, f"Uploading to {LANGUAGES[v['lang']]['channel']}")
+        progress(10, f"Uploading to {ch_name}")
         yt_id = yt.upload(final, p["youtube_title"], desc, p["tags"], when, thumb, None, lang=v["lang"])
         db.update_video(video_id, youtube_id=yt_id)
     short_desc = f"Full song: https://youtu.be/{yt_id}\n\n{desc}"
@@ -361,6 +363,18 @@ def publish(video_id: int, progress: Progress) -> dict:
                         lang=v["lang"])
         with db.connect() as c:
             c.execute("UPDATE shorts SET youtube_id=? WHERE id=?", (sid, sh["id"]))
+
+        # Optional Instagram Reels cross-posting if credentials configured
+        try:
+            from app import instagram
+            if instagram.check_config(v["lang"]).get("ready"):
+                sh_rel = media_path(OUTPUT / sh["path"])
+                sh_url = f"https://totomimi.com/media/{sh_rel}"
+                ig_cap = instagram.caption_for(sh["title"], v["lang"], p["tags"])
+                instagram.publish_reel(v["lang"], sh_url, ig_cap, video_id)
+                db.log(f"Short #{sh['idx']} auto-syndicated to Instagram Reels", level="info", lang=v["lang"])
+        except Exception as ig_err:
+            print(f"   Instagram syndication skipped: {ig_err}")
 
     db.set_stage(video_id, "scheduled")
     db.log(f"Video {video_id} uploaded as {yt_id}, scheduled {when.isoformat()}.",
