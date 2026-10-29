@@ -216,22 +216,23 @@ MIMI = ("the girl in pink bunny hood with mint green frock and yellow bow")
 AMMAMMA = ("Ammamma, the kind Indian grandmother with SILVER-WHITE hair in a neat bun "
            "(never dark hair), gentle smile, soft cotton saree")
 
-STYLE_SUFFIX = ("3D Pixar-style kids animation, bright saturated colors, "
-                "soft studio lighting")
+STYLE_SUFFIX = ("3D Pixar-style kids animation, vibrant saturated primary colors, "
+                "soft studio cinematic lighting, clean uncluttered background")
 
 IMAGE_NEGATIVE = (
-    "extra limbs, extra fingers, deformed hands, duplicate objects, duplicated "
-    "characters, cloned characters, extra copies of props, repeated objects, face "
-    "distortion, blurry, human face on kitten, different character design, "
-    "adult proportions, dull colors, dark lighting, realistic photo, text, "
-    "watermark, creepy"
+    "cropped head, cropped body, out of frame, cut off limbs, characters cut off at edges, "
+    "characters near frame border, duplicate characters, cloned Toto, cloned Mimi, multiple cats, "
+    "multiple rabbits, twin characters, duplicate objects, extra copies of props, repeated objects, "
+    "floating objects, extra limbs, extra arms, extra legs, extra fingers, deformed hands, deformed paws, "
+    "face distortion, human face on kitten, different character design, adult proportions, dull colors, "
+    "dark gloomy lighting, realistic photo, text, watermark, logo, creepy, distorted"
 )
 
 VIDEO_NEGATIVE = (
-    "face morphing, character changing, distortion, extra limbs, extra "
+    "face morphing, character changing design, distortion, extra limbs, extra "
     "fingers, blurry, objects appearing or disappearing, duplicate items, "
     "duplicated characters, cloned characters, extra copies of props, repeated "
-    "objects, "
+    "objects, characters sliding off screen, edge clipping, "
     "fast chaotic motion, background flickering, color shifting"
 )
 

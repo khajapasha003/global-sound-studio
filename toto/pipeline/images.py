@@ -205,10 +205,12 @@ def _build_prompt(scene: dict) -> str:
     """
     chars = f"Toto ({TOTO}) and Mimi ({MIMI})"
     return (
-        f"{chars}, {scene['prompt']}, {STYLE_SUFFIX}, "
-        "ultra-detailed, 4K, cinematic composition. Preserve the exact reference "
-        "faces, fur colours, outfits and proportions. One clear action; each described "
-        "object appears once, with no duplicated characters or props, simple uncluttered background."
+        f"Centered cinematic shot: {chars}. Action: {scene['prompt']}. Style: {STYLE_SUFFIX}. "
+        "SAFE FRAMING: Keep both characters fully visible inside the central 70% of the widescreen canvas "
+        "with generous breathing room on the left and right borders so character sides and heads are NEVER cut off. "
+        "STRICT SINGULAR RULE: Exactly one Toto kitten and exactly one Mimi bunny girl. Exactly one copy of each described object; "
+        "no duplicate characters, no twin clones, no extra copies of props, no floating items. "
+        "Preserve the exact reference faces, fur colours, outfits and proportions. High contrast, warm joyful preschool animation."
     )
 
 

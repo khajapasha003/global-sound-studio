@@ -21,12 +21,13 @@ FPS = 24
 W, H = 1920, 1080
 
 # zoompan expressions; `on` is the output frame number, d = total frames
+# Calibrated for safe-zone preservation: gentle 1.06x zoom keeps characters 100% inside mobile and widescreen viewports
 _MOVES = {
-    "zoom_in":   ("min(1+0.12*on/{d},1.12)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-    "zoom_out":  ("max(1.12-0.12*on/{d},1.0)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-    "pan_right": ("1.12", "(iw-iw/zoom)*on/{d}", "ih/2-(ih/zoom/2)"),
-    "pan_left":  ("1.12", "(iw-iw/zoom)*(1-on/{d})", "ih/2-(ih/zoom/2)"),
-    "pan_up":    ("1.12", "iw/2-(iw/zoom/2)", "(ih-ih/zoom)*(1-on/{d})"),
+    "zoom_in":   ("min(1+0.06*on/{d},1.06)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+    "zoom_out":  ("max(1.06-0.06*on/{d},1.0)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+    "pan_right": ("1.06", "(iw-iw/zoom)*(0.2+0.6*on/{d})", "ih/2-(ih/zoom/2)"),
+    "pan_left":  ("1.06", "(iw-iw/zoom)*(0.8-0.6*on/{d})", "ih/2-(ih/zoom/2)"),
+    "pan_up":    ("1.06", "iw/2-(iw/zoom/2)", "(ih-ih/zoom)*(0.8-0.6*on/{d})"),
 }
 _ORDER = ["zoom_in", "pan_right", "zoom_out", "pan_left", "zoom_in", "pan_up"]
 

@@ -55,9 +55,10 @@ Target language: {lang_name} ({lang_native})
 
 The song must:
 - {lyric_rule}
+- Follow preschool psychology (ChuChu TV & Cocomelon standard): high-retention melodic hooks, repetitive call-and-response, joyful upbeat rhythm, and positive encouragement
 - Have {n_scenes} distinct visual scenes numbered 1..{n_scenes}
-- Include exactly ONE scene with role "chorus_hero" (the most energetic chorus moment)
-- Be suitable for 3-5 year olds
+- Include exactly ONE scene with role "chorus_hero" (the most energetic, viral dancing chorus moment)
+- Be tailored for 2-5 year olds with simple, memorable phonetics and clear rhymes
 - Run approximately 2-3 minutes
 
 The scene "prompt" and "motion" fields must stay in ENGLISH regardless of the
@@ -66,11 +67,12 @@ The "lyric" field carries the actual {lang_name} words for that scene.
 Each scene's lyric must quote one contiguous part of the song exactly; do not
 paraphrase, reorder, or invent lyric words. Match the scene action and setting
 to the literal meaning of that lyric, with one obvious action a small child can
-recognise immediately. Keep Toto and Mimi's reference-sheet appearance identical
-in every scene. Show each named object exactly once; do not add duplicate,
-floating, or unrelated objects, and keep the background simple and uncluttered.
-The motion must animate that same action without changing character designs,
-adding characters, or making objects appear, disappear, or multiply.
+recognise immediately. 
+
+CRITICAL VISUAL COMPOSITION RULES:
+1. SAFE FRAMING: In every scene prompt, explicitly describe Toto and Mimi in the central 70% of the widescreen frame with comfortable breathing room from the left and right borders. Characters must NEVER touch or bleed off the frame borders, ensuring they never get cut off on mobile phone screens or vertical shorts.
+2. STRICT SINGULARITY: Exactly ONE Toto kitten boy and exactly ONE Mimi bunny girl. Show each named prop/object exactly once. Never create duplicate characters, cloned twins, floating items, or extra copies of props. Background must remain clean, vibrant, and uncluttered.
+3. The motion must gently animate that exact action without changing character designs, adding characters, or causing objects to morph or multiply.
 
 Return JSON with exactly these keys:
 {{
