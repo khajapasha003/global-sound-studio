@@ -192,7 +192,7 @@ def make_short(final: Path, start: float, duration: float, out_path: Path) -> Pa
     start = max(0.0, min(start, info["duration"] - duration))
 
     metadata_path = out_path.with_suffix(out_path.suffix + ".json")
-    expected_metadata = {"version": 2, "start": round(start, 3), "duration": round(duration, 3)}
+    expected_metadata = {"version": 3, "start": round(start, 3), "duration": round(duration, 3)}
     try:
         cached_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -203,10 +203,13 @@ def make_short(final: Path, start: float, duration: float, out_path: Path) -> Pa
         return out_path
     out_path.unlink(missing_ok=True)
 
+    # 980px foreground width centers the 16:9 action inside the 1080px canvas,
+    # ensuring a 50px margin on each side so native YouTube Shorts action buttons
+    # (Like, Comment, Share) never touch or obscure characters.
     vf = ("[0:v]split=2[bgsrc][fgsrc];"
           "[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,"
           "crop=1080:1920,boxblur=24:12[bg];"
-          "[fgsrc]scale=1080:1920:force_original_aspect_ratio=decrease[fg];"
+          "[fgsrc]scale=980:1742:force_original_aspect_ratio=decrease[fg];"
           "[bg][fg]overlay=(W-w)/2:(H-h)/2,"
           "setsar=1,format=yuv420p[portrait]")
     tmp = out_path.with_suffix(".part.mp4")

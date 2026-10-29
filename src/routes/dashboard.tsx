@@ -1367,18 +1367,18 @@ function ShortsInspector({ shorts, videoTitle }: { shorts: any[]; videoTitle: st
                 <span className="text-[9px] bg-red-600/80 px-1.5 py-0.5 rounded">Safe Area</span>
               </div>
 
-              {/* Middle Safe Zone Indicator */}
-              <div className="my-auto mx-1 h-3/5 border-2 border-dashed border-amber-400/60 rounded-xl relative flex items-center justify-center">
-                <span className="text-[9px] font-black uppercase text-amber-300 bg-black/60 px-2 py-0.5 rounded-full">
+              {/* Middle Safe Zone Indicator (75% central action safe zone) */}
+              <div className="my-auto mx-3 h-[52%] border-2 border-dashed border-amber-400/80 rounded-2xl relative flex items-center justify-center">
+                <span className="text-[9px] font-black uppercase text-amber-300 bg-black/70 px-2.5 py-1 rounded-full border border-amber-400/40">
                   Focal Safe Zone (Characters & Subs)
                 </span>
+              </div>
 
-                {/* Right side YouTube Shorts action buttons simulation */}
-                <div className="absolute right-1 bottom-2 flex flex-col items-center gap-3 text-white text-[9px] font-bold bg-black/40 p-1 rounded-lg">
-                  <div className="flex flex-col items-center"><ThumbsUp size={14} /><span>Like</span></div>
-                  <div className="flex flex-col items-center"><MessageSquare size={14} /><span>Chat</span></div>
-                  <div className="flex flex-col items-center"><Share2 size={14} /><span>Share</span></div>
-                </div>
+              {/* YouTube Shorts floating action buttons (simulating mobile right rail) */}
+              <div className="absolute right-2 bottom-20 flex flex-col items-center gap-2.5 text-white text-[9px] font-bold bg-black/50 backdrop-blur-xs p-1.5 rounded-xl border border-white/10">
+                <div className="flex flex-col items-center"><ThumbsUp size={13} /><span>Like</span></div>
+                <div className="flex flex-col items-center"><MessageSquare size={13} /><span>Chat</span></div>
+                <div className="flex flex-col items-center"><Share2 size={13} /><span>Share</span></div>
               </div>
 
               {/* Bottom safe zone simulation (Title, sound, channel) */}

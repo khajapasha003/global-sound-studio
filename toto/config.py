@@ -220,12 +220,14 @@ STYLE_SUFFIX = ("3D Pixar-style kids animation, vibrant saturated primary colors
                 "soft studio cinematic lighting, clean uncluttered background")
 
 IMAGE_NEGATIVE = (
-    "cropped head, cropped body, out of frame, cut off limbs, characters cut off at edges, "
-    "characters near frame border, duplicate characters, cloned Toto, cloned Mimi, multiple cats, "
-    "multiple rabbits, twin characters, duplicate objects, extra copies of props, repeated objects, "
-    "floating objects, extra limbs, extra arms, extra legs, extra fingers, deformed hands, deformed paws, "
-    "face distortion, human face on kitten, different character design, adult proportions, dull colors, "
-    "dark gloomy lighting, realistic photo, text, watermark, logo, creepy, distorted"
+    "unwanted animals, random creatures, background animals, extra characters, third character, "
+    "fantasy creatures, monsters, pets, strange creatures, cropped head, cropped body, out of frame, "
+    "cut off limbs, characters cut off at edges, characters near frame border, duplicate characters, "
+    "cloned Toto, cloned Mimi, multiple cats, multiple rabbits, twin characters, duplicate objects, "
+    "extra copies of props, repeated objects, floating objects, extra limbs, extra arms, extra legs, "
+    "extra fingers, deformed hands, deformed paws, face distortion, human face on kitten, "
+    "different character design, adult proportions, dull colors, dark gloomy lighting, realistic photo, "
+    "text, watermark, logo, creepy, distorted"
 )
 
 VIDEO_NEGATIVE = (

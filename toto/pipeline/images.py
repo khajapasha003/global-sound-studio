@@ -203,14 +203,14 @@ def _build_prompt(scene: dict) -> str:
     Deliberately English-only and ASCII: Leonardo does not read Telugu, Tamil
     or Devanagari, so the scene's `lyric` field is never included here.
     """
-    chars = f"Toto ({TOTO}) and Mimi ({MIMI})"
+    chars = f"ONLY TWO CHARACTERS: Toto ({TOTO}) and Mimi ({MIMI})"
     return (
         f"Centered cinematic shot: {chars}. Action: {scene['prompt']}. Style: {STYLE_SUFFIX}. "
         "SAFE FRAMING: Keep both characters fully visible inside the central 70% of the widescreen canvas "
         "with generous breathing room on the left and right borders so character sides and heads are NEVER cut off. "
-        "STRICT SINGULAR RULE: Exactly one Toto kitten and exactly one Mimi bunny girl. Exactly one copy of each described object; "
-        "no duplicate characters, no twin clones, no extra copies of props, no floating items. "
-        "Preserve the exact reference faces, fur colours, outfits and proportions. High contrast, warm joyful preschool animation."
+        "STRICT CHARACTER ENFORCEMENT: Exactly one Toto kitten and exactly one Mimi bunny girl. NO other animals, NO background pets, "
+        "NO random creatures, NO monsters, NO third characters, no duplicate characters, no twin clones, no extra copies of props, no floating items. "
+        "Preserve the exact reference faces, fur colours, outfits and proportions from the character sheet. High contrast, warm joyful preschool animation."
     )
 
 

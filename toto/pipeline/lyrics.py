@@ -38,6 +38,10 @@ Characters (identical in every language):
   Toto: {TOTO}
   Mimi: {MIMI}
 
+STRICT CHARACTER RULES:
+- ONLY Toto and Mimi are in this show. NEVER add extra characters, background animals, pets, fantasy creatures, or cartoon monsters.
+- Every scene must depict Toto and Mimi together as the sole focal characters.
+
 Visual style: {STYLE_SUFFIX}
 
 Music style: {SUNO_STYLE}, {cfg['suno_hint']}
