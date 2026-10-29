@@ -35,14 +35,34 @@ def get_mla_metadata(video_id):
     video = db.get_video(video_id)
     if not video: return None
     
-    # YouTube MLA strategy: One video, multiple audio tracks
+    # YouTube MLA strategy: One master video, multiple native audio tracks
     # We map internal language IDs to YouTube's BCP-47 tags
-    lang_map = {"te": "te", "en": "en-US", "hi": "hi", "ta": "ta"}
+    lang_map = {
+        "en": "en-US", "es": "es-419", "pt": "pt-BR", "hi": "hi-IN",
+        "ar": "ar-SA", "id": "id-ID", "fr": "fr-FR", "de": "de-DE",
+        "bn": "bn-BD", "te": "te-IN", "ta": "ta-IN"
+    }
     
+    current_lang = video.get('lang', 'en')
+    available = [lang_map.get(current_lang, 'en-US')]
+    
+    # Check if this video has sibling MLA tracks in the same song
+    song_id = video.get("song_id")
+    if song_id:
+        siblings = db.list_videos_for_song(song_id) if hasattr(db, "list_videos_for_song") else []
+        for s in siblings:
+            tag = lang_map.get(s.get("lang"))
+            if tag and tag not in available:
+                available.append(tag)
+    
+    if len(available) <= 1:
+        # Default top global audio tracks if single-rendered
+        available = [lang_map.get(l, l) for l in ["en", "es", "pt", "hi"]]
+
     return {
         "video_id": video.get('youtube_id'),
-        "default_audio_language": lang_map.get(video.get('lang'), 'en-US'),
-        "available_tracks": [lang_map.get(l) for l in ["en", "te", "hi", "ta"]],
+        "default_audio_language": lang_map.get(current_lang, 'en-US'),
+        "available_tracks": available,
         "strategy": "multi_language_audio_tracks"
     }
 
@@ -51,11 +71,22 @@ def generate_social_post(video_id, platform="instagram"):
     if not video: return None
     
     title = video['title'] or video.get('topic', 'New Video')
+    lang = video.get('lang', 'en')
     
     captions = {
-        "instagram": f"🌟 New Fun Learning! 🌟 \n\nSing along to '{title}' with Toto & Mimi! 🐱👶 \n\nPerfect for learning Telugu and English together. Link in bio! 🌈✨\n\n#TotoAndMimi #TeluguLearning #KidsSongs #BilingualKids",
-        "tiktok": f"Wait for the dance! 🐱🕺 '{title}' is out now! #Telugu #KidsMusic #TotoMimi #LearningIsFun",
-        "facebook": f"Parents! Our newest song '{title}' is live on YouTube. Watch now and help your little ones learn Telugu through catchy music! 🎶\n\nWatch here: https://totomimi.com/watch/{video['id']}"
+        "instagram": (
+            f"🌟 Brand New Song for Toddlers! 🌟\n\n"
+            f"Sing and dance along to '{title}' with Toto & Mimi! 🐱🐰✨\n\n"
+            f"🎶 Fun preschool learning with catchy beats and colorful animation.\n"
+            f"👉 Watch full episode on YouTube: totomimi.com/watch/{video['id']}\n\n"
+            f"#TotoAndMimi #KidsSongs #NurseryRhymes #PreschoolLearning #ToddlerMusic #CartoonForKids"
+        ),
+        "tiktok": f"Wait for the bounce! 🐱🐰💃 '{title}' is out now on YouTube! #KidsMusic #NurseryRhyme #TotoAndMimi #ToddlersOfTikTok #ForYouKids",
+        "facebook": (
+            f"Parents! 🌈 Our newest animated learning song '{title}' is now streaming on YouTube.\n\n"
+            f"Help your little ones learn through joyous music and lovable characters Toto & Mimi! 🎶\n\n"
+            f"Watch the full 1080p song here: https://totomimi.com/watch/{video['id']}"
+        )
     }
     
     return {

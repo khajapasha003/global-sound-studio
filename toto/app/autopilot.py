@@ -31,11 +31,12 @@ DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 DEFAULTS = {
     "enabled": "0",
-    "slots": "Mon 18:00, Wed 18:00, Fri 18:00",
+    "slots": "Daily 20:00",
     "buffer": "3",
     "max_per_day": "1",
     "lang": "balanced",
-    "theme": ("original Toto & Mimi preschool learning-song series for ages 3-5: teach one "
+    "auto_approve": "0",
+    "theme": ("original Toto & Mimi preschool learning-song series for ages 2-5: teach one "
               "clear idea per episode through a catchy chorus, simple actions, and a warm "
               "beginning-middle-end; use culturally natural language, never imitate another "
               "channel's characters, music, titles, or scripts"),
@@ -43,15 +44,28 @@ DEFAULTS = {
 
 # Used when no Gemini key is available for fresh ideas. Evergreen, one per video.
 TOPIC_BANK = [
-    "colours of the rainbow", "counting mangoes 1 to 10", "wild animals and their sounds",
-    "fruits in the market basket", "brushing teeth every morning", "shapes all around us",
-    "days of the week", "vehicles that go vroom", "rainy day fun", "parts of my body",
-    "farm animals on the village farm", "vegetables that make us strong", "washing hands",
-    "my family members", "big and small opposites", "birds in the sky", "Sankranti kites",
-    "Diwali lights", "sea creatures under the water", "helping at home", "the moon and stars",
-    "sharing toys with friends", "traffic lights red yellow green", "sounds of musical instruments",
-    "insects in the garden", "seasons of the year", "saying thank you and please",
-    "numbers 11 to 20", "flowers in the garden", "bedtime routine",
+    # Top YouTube Preschool Learning Topics (Ranked by High Global Search Volume)
+    # 1. Colors & Shapes
+    "colours of the rainbow", "shapes circle square triangle", "red yellow blue primary colours",
+    "colourful balloons flying high", "shapes all around our home",
+    # 2. Numbers & Counting (1 to 10 & 20)
+    "counting mangoes 1 to 10", "counting colorful apples 1 to 20", "ten little fingers dancing",
+    "counting stars in the night sky", "one two buckle my shoe",
+    # 3. Vehicles & Transportation (Hyper-Viral for Toddlers)
+    "wheels on the bus go round and round", "vehicles that go vroom", "fire truck to the rescue",
+    "excavator and big construction trucks", "train chugga chugga choo choo", "traffic lights red yellow green",
+    # 4. Animals & Sounds (Cocomelon & ChuChu TV Core Engagement)
+    "wild animals and their sounds", "farm animals on old macdonald farm", "five little ducks swimming away",
+    "sea creatures swimming under water", "birds singing in the morning sky", "insects and busy bees in the garden",
+    "dinosaur stomp and roar",
+    # 5. Daily Habits & Hygiene (High Parent Trust & Repeat Daily Views)
+    "brushing teeth every morning", "washing hands with bubbly soap", "bath time fun with rubber duck",
+    "clean up toys put them away", "eating yummy fruits and vegetables", "saying please and thank you",
+    "bedtime lullaby sleep tight", "morning wake up sunshine habits",
+    # 6. Movement, Action & Emotions (High Retention & Loop Sessions)
+    "if you are happy and you know it", "head shoulders knees and toes", "freeze dance with toto and mimi",
+    "finger family daddy finger mommy finger", "sharing toys with my best friend", "big and small fast and slow opposites",
+    "rainy day jumping in mud puddles", "days of the week joyful song", "four seasons spring summer autumn winter",
 ]
 
 
@@ -68,9 +82,11 @@ def set_setting(key: str, value: str):
         parse_slots(value)                       # validate before saving
     if key == "lang":
         import config
-        choices = {"balanced", *config.LANGUAGES}
+        choices = {"balanced", "global_balanced", "mla_top4", *config.ALL_LANGUAGES}
         if value not in choices:
-            raise ValueError(f"lang must be 'balanced' or one of: {', '.join(config.LANGUAGES)}")
+            raise ValueError(f"lang must be 'balanced', 'global_balanced', 'mla_top4' or one of: {', '.join(config.ALL_LANGUAGES)}")
+    if key == "auto_approve" and value not in ("0", "1"):
+        raise ValueError("auto_approve must be '0' or '1'")
     if key in ("buffer", "max_per_day") and not (value.isdigit() and 0 < int(value) <= 20):
         raise ValueError(f"{key} must be a number from 1 to 20")
     db.set_config(f"autopilot_{key}", value.strip())
@@ -84,14 +100,14 @@ def _next_language() -> str:
     """Pick the least-represented channel, rotating deterministic ties."""
     import config
 
-    langs = list(config.LANGUAGES)
     preferred = setting("lang")
-    if preferred != "balanced":
+    if preferred not in ("balanced", "global_balanced"):
         return preferred
 
+    langs = list(config.ALL_LANGUAGES) if preferred == "global_balanced" else list(config.LANGUAGES)
     counts = {lang: len(db.list_videos(lang=lang)) for lang in langs}
-    least = min(counts.values())
-    tied = [lang for lang in langs if counts[lang] == least]
+    least = min(counts.values()) if counts else 0
+    tied = [lang for lang in langs if counts.get(lang, 0) == least]
     previous = db.get_config("autopilot_last_lang", "")
     start = (langs.index(previous) + 1) % len(langs) if previous in langs else 0
     ordered = langs[start:] + langs[:start]
@@ -104,6 +120,10 @@ def _selected_languages() -> list[str]:
     import config
 
     preferred = setting("lang")
+    if preferred == "global_balanced":
+        return list(config.ALL_LANGUAGES)
+    if preferred == "mla_top4":
+        return ["en", "es", "pt", "hi"]
     return list(config.LANGUAGES) if preferred == "balanced" else [preferred]
 
 
@@ -205,15 +225,21 @@ def _slug(s: str) -> str:
 
 
 def queue_topic(topic: str, source: str = "autopilot") -> int:
-    lang = _next_language()
+    preferred = setting("lang")
+    if preferred == "mla_top4":
+        langs = ["en", "es", "pt", "hi"]
+        primary_lang = "en"
+    else:
+        primary_lang = _next_language()
+        langs = [primary_lang]
     base = _slug(topic) or "song"
     slug, n = base, 2
     existing = {s["slug"] for s in db.list_songs()}
     while slug in existing:
         slug, n = f"{base}-{n}", n + 1
-    song_id = db.create_song(slug, topic, "", [lang])
-    db.audit(source, "topic_queued", f"{slug}: {topic}")
-    return next(v["id"] for v in db.list_videos(lang=lang) if v["song_id"] == song_id)
+    song_id = db.create_song(slug, topic, "", langs)
+    db.audit(source, "topic_queued", f"{slug}: {topic} ({', '.join(langs)})")
+    return next(v["id"] for v in db.list_videos(lang=primary_lang) if v["song_id"] == song_id)
 
 
 def _used_topics() -> set[str]:
@@ -228,10 +254,11 @@ def pick_topic() -> str:
         if config.GEMINI_API_KEY:
             from pipeline import gemini
             raw = gemini.plan_json(
-                "You plan a kids YouTube channel. Reply with JSON only.",
+                "You plan a high-growth kids YouTube channel competing with Cocomelon and ChuChu TV. Reply with JSON only.",
                 f"Channel theme: {setting('theme')}.\nAlready made (do not repeat or near-repeat): "
-                f"{sorted(used)[:200]}.\nSuggest 5 new song topics, each under 8 words, concrete "
-                'and teachable. JSON: {"topics": ["...", "..."]}')
+                f"{sorted(used)[:200]}.\nSuggest 5 high-CTR, viral, evergreen toddler song topics (ages 2-5). "
+                "Focus on universal concepts: counting, colors, vehicles, daily habits, animals, or phonics. "
+                'JSON: {"topics": ["...", "..."]}')
             for t in json.loads(raw).get("topics", []):
                 if isinstance(t, str) and 3 <= len(t) <= 80 and t.strip().lower() not in used:
                     return t.strip()
