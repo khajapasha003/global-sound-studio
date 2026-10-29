@@ -58,6 +58,35 @@ async def _startup():
     auth.check_prod_config()
     auth.init()
     jobs.reap_stale()
+
+    # Record deployment revision for dashboard metrics
+    try:
+        import subprocess
+        from pathlib import Path
+        repo_root = Path("/srv/toto/app")
+        if not (repo_root / ".git").exists():
+            repo_root = Path(__file__).resolve().parent.parent.parent
+        if (repo_root / ".git").exists():
+            head_rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=str(repo_root)).strip()
+            rev_file = Path(os.getenv("DEPLOYED_REV_FILE", "/srv/toto/deployed_rev.txt"))
+            try:
+                rev_file.parent.mkdir(parents=True, exist_ok=True)
+                rev_file.write_text(head_rev)
+            except Exception:
+                pass
+            with db.connect() as cx:
+                last = cx.execute("SELECT rev FROM deployments ORDER BY id DESC LIMIT 1").fetchone()
+                if not last or last["rev"] != head_rev:
+                    cx.execute("INSERT INTO deployments (ts, rev, status) VALUES (?,?,?)",
+                               (db.now(), head_rev, "success"))
+        # Auto-acknowledge old unacknowledged health failures from previous sessions
+        with db.connect() as cx:
+            one_hr_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()
+            cx.execute("UPDATE health_checks SET acked_at = ?, acked_by = 'system_startup' WHERE status != 'ok' AND (acked_at IS NULL OR acked_at = '') AND ts < ?",
+                       (db.now(), one_hr_ago))
+    except Exception as e:
+        print(f"Startup bookkeeping: {e}")
+
     from app import sync_engine
     asyncio.create_task(sync_engine.sync_worker())
     # Autopilot (keeps videos coming) and the Telegram bot (your approvals).

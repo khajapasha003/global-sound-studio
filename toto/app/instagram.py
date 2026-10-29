@@ -23,7 +23,7 @@ Rate limit: 25 published posts per IG account per rolling 24 hours.
 import os, time
 import requests
 
-from config import IG_ACCESS_TOKEN, ig_user_id, LANGUAGES
+from config import IG_ACCESS_TOKEN, ig_user_id, ALL_LANGUAGES as LANGUAGES
 from app import db
 
 # Meta versions the Graph API and retires old versions on a schedule.

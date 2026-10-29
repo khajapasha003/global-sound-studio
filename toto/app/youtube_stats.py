@@ -15,7 +15,7 @@ Nothing here writes to YouTube.
 """
 import datetime as dt
 
-from config import DEFAULT_LANG, LANGUAGES
+from config import DEFAULT_LANG, ALL_LANGUAGES
 from app import data_manager as db
 
 
@@ -29,7 +29,7 @@ def sync_channel(lang: str) -> dict:
     Snapshot one channel's subscriber / view counts for today.
     Returns the numbers, or {"error": ...} if the channel is not authorised.
     """
-    if lang not in LANGUAGES:
+    if lang not in ALL_LANGUAGES:
         raise KeyError(f"Unknown language {lang!r}")
 
     from pipeline.upload import token_path_for
@@ -122,12 +122,12 @@ def sync_all() -> dict:
     """Sync channel totals once and per-video stats for each language."""
     results = {"synced_at": db.now(), "channel": {}, "videos": {}}
     results["channel"] = sync_channel(DEFAULT_LANG)
-    for lg in LANGUAGES:
+    for lg in ALL_LANGUAGES:
         results["videos"][lg] = sync_videos(lg)
 
     ok = "error" not in results["channel"]
     db.log(f"Stats sync: {'channel updated' if ok else results['channel']['error']}; "
-           f"video stats checked for {len(LANGUAGES)} languages",
+           f"video stats checked for {len(ALL_LANGUAGES)} languages",
            level="info" if ok else "warn")
     return results
 

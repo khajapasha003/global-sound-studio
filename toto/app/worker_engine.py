@@ -58,20 +58,6 @@ class WorkerEngine:
                 "INSERT OR REPLACE INTO health_checks (ts, service, status, error) VALUES (?,?,?,?)",
                 (db.now(), f"worker_{node_id}", "ok", f"Throughput: {node_id} active")
             )
-            
-
-    async def run_thumbnail_optimization(self):
-        """Phase 11: AI Thumbnail A/B testing."""
-        if not self.is_automation_enabled("marketing"):
-            return
-        await thumbnail_agent.run_ab_test_cycle()
-        
-    async def run_revenue_optimization(self):
-        """Phase 11: Dynamic Pricing & Revenue optimization."""
-        if not self.is_automation_enabled("global"):
-            return
-        rev = revenue_agent.RevenueAgent()
-        rev.run_optimization()
 
     async def process_tasks(self):
         """Processes pending tasks in the agent_tasks table with self-healing."""

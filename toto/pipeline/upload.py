@@ -20,7 +20,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 
 from config import (YT_CLIENT_SECRET, YT_TOKEN, UPLOAD_DEFAULTS, AI_DISCLOSURE,
-                    LANGUAGES, lang as lang_cfg)
+                    LANGUAGES, ALL_LANGUAGES, lang as lang_cfg)
 
 _SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
            "https://www.googleapis.com/auth/youtube",
@@ -39,8 +39,8 @@ def token_path_for(lang: str | None) -> Path:
         lang_cfg(lang)
     if YT_TOKEN.exists():
         return YT_TOKEN
-    legacy = [cfg["legacy_token"] for cfg in LANGUAGES.values()
-              if cfg["legacy_token"].exists()]
+    legacy = [cfg["legacy_token"] for cfg in ALL_LANGUAGES.values()
+              if cfg.get("legacy_token") and cfg["legacy_token"].exists()]
     return legacy[0] if len(legacy) == 1 else YT_TOKEN
 
 
@@ -86,7 +86,7 @@ def _youtube_client(lang: str | None = None):
 
 def authorised_languages() -> list[str]:
     """Localized upload languages available on the one authorized channel."""
-    return list(LANGUAGES) if token_path_for(None).exists() else []
+    return list(ALL_LANGUAGES) if token_path_for(None).exists() else []
 
 
 # ── Upload helpers ────────────────────────────────────────────────────────

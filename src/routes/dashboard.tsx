@@ -373,17 +373,46 @@ function AutopilotTab() {
             onChange={(e) => setForm({ ...form, lang: e.target.value })}
             className="w-full px-5 py-3 rounded-2xl bg-muted border-none font-bold"
           >
-            <option value="balanced">Balanced across Telugu, English, Hindi, and Tamil</option>
+            <option value="global_balanced">Global Polyglot (All 11 Languages Balanced)</option>
+            <option value="mla_top4">Top 4 Global Viral (English, Spanish, Portuguese, Hindi)</option>
+            <option value="balanced">Regional 4 (Telugu, English, Hindi, Tamil)</option>
             <option value="te">Telugu only</option>
             <option value="en">English only</option>
+            <option value="es">Spanish only</option>
+            <option value="pt">Portuguese only</option>
             <option value="hi">Hindi only</option>
+            <option value="ar">Arabic only</option>
+            <option value="id">Indonesian only</option>
+            <option value="fr">French only</option>
+            <option value="de">German only</option>
+            <option value="bn">Bengali only</option>
             <option value="ta">Tamil only</option>
           </select>
           <span className="block text-xs text-muted-foreground">
-            Balanced mode renders the least-represented channel next. Every video still waits for
-            your approval before publishing.
+            Global Polyglot rotates through high-RPM languages worldwide. Videos are generated and scheduled automatically.
           </span>
         </label>
+        <div className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl">
+          <div>
+            <span className="font-bold">Autonomous Auto-Approve</span>
+            <p className="text-xs text-muted-foreground">
+              Automatically approve and schedule newly rendered songs without waiting for Telegram tap
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.auto_approve === "1"}
+              onChange={(e) => {
+                const next = e.target.checked ? "1" : "0";
+                setForm({ ...form, auto_approve: next });
+                save({ auto_approve: next });
+              }}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+          </label>
+        </div>
         <label className="block space-y-1">
           <span className="text-xs font-black uppercase text-muted-foreground">
             Channel theme (topic ideas)
@@ -2168,7 +2197,7 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
             <div>
               <h3 className="text-xl font-black">Channel authorisation</h3>
               <p className="text-xs font-bold text-muted-foreground">
-                One Toto & Mimi channel; all four localized video versions use this authorization
+                One Toto & Mimi global channel; all 11 global localized versions & Multi-Language Audio use this authorization
               </p>
             </div>
           </div>
@@ -2183,7 +2212,7 @@ function IntegrationsTab({ isAdmin }: { isAdmin: boolean }) {
           <div className="flex items-center justify-between p-4 bg-muted/40 rounded-2xl">
               <div>
                 <span className="font-bold">{yt?.channel_name || "Toto & Mimi"}</span>
-                <p className="text-xs text-muted-foreground">Telugu · English · Hindi · Tamil uploads</p>
+                <p className="text-xs text-muted-foreground">Global Polyglot Engine: 11 Languages (en, es, pt, hi, ar, id, fr, de, bn, te, ta)</p>
               </div>
               <div className="flex items-center gap-3">
                 <span
@@ -3039,7 +3068,7 @@ function HealthQuickWidget() {
     queryFn: () => api<any[]>("/api/health/status"),
     refetchInterval: 30000,
   });
-  const { data: dnsStatus } = useQuery({
+  const { data: dnsStatus, isLoading: isDnsLoading } = useQuery({
     queryKey: ["dns-health-quick"],
     queryFn: () => getDnsStatus({ data: { domain: "totomimi.com" } }),
     refetchInterval: 180000,
@@ -3075,15 +3104,29 @@ function HealthQuickWidget() {
       id: "dns",
       label: "DNS",
       icon: Cloud,
-      status: dnsStatus?.dns.status === "Success" && dnsStatus.dns.records.length ? "ok" : "fail",
-      detail: dnsStatus?.dns.records?.[0]?.data || "No A record",
+      status: isDnsLoading
+        ? "unknown"
+        : dnsStatus?.dns.status === "Success" && dnsStatus.dns.records?.length
+          ? "ok"
+          : "fail",
+      detail: isDnsLoading
+        ? "Resolving..."
+        : dnsStatus?.dns.records?.[0]?.data || "No A record",
     },
     {
       id: "ssl",
       label: "HTTPS",
       icon: Shield,
-      status: dnsStatus?.ssl.valid ? "ok" : "fail",
-      detail: dnsStatus?.ssl.valid ? "Valid" : dnsStatus?.ssl.error || "Invalid",
+      status: isDnsLoading
+        ? "unknown"
+        : dnsStatus?.ssl.valid
+          ? "ok"
+          : "fail",
+      detail: isDnsLoading
+        ? "Checking..."
+        : dnsStatus?.ssl.valid
+          ? "Valid"
+          : dnsStatus?.ssl.error || "Invalid",
     },
   ];
 

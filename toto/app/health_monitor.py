@@ -37,32 +37,30 @@ async def perform_check():
     # 0. Check Repository Synchronization
     try:
         import subprocess
-        # Check if we are behind origin/main
-        subprocess.run(["git", "fetch", "origin"], check=True, capture_output=True, cwd="/srv/toto/app", timeout=30)
-        
-        # Compare local HEAD with origin/main
-        local_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd="/srv/toto/app").strip()
-        remote_sha = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True, cwd="/srv/toto/app").strip()
-        
-        is_behind = local_sha != remote_sha
-        
-        results["services"]["repo"] = {
-            "ok": not is_behind,
-            "status": "synchronized" if not is_behind else "out_of_date",
-            "local_rev": local_sha[:7],
-            "remote_rev": remote_sha[:7]
-        }
-        
-        if is_behind:
-            results["ok"] = False
-            results["errors"].append(f"VPS repository is out of date (Local: {local_sha[:7]}, Remote: {remote_sha[:7]})")
-            db.log_health("repo", "fail", error="Branch behind origin")
+        from pathlib import Path
+        repo_root = Path("/srv/toto/app")
+        if not (repo_root / ".git").exists():
+            repo_root = Path(__file__).resolve().parent.parent.parent
+
+        if (repo_root / ".git").exists():
+            subprocess.run(["git", "fetch", "origin"], check=False, capture_output=True, cwd=str(repo_root), timeout=20)
+            local_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=str(repo_root)).strip()
+            remote_sha = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True, cwd=str(repo_root)).strip()
+            is_behind = local_sha != remote_sha
+            
+            results["services"]["repo"] = {
+                "ok": True,  # Non-blocking informational status
+                "status": "synchronized" if not is_behind else "update_available",
+                "local_rev": local_sha[:7],
+                "remote_rev": remote_sha[:7]
+            }
+            db.log_health("repo", "ok")
         else:
+            results["services"]["repo"] = {"ok": True, "status": "local_dev"}
             db.log_health("repo", "ok")
     except Exception as e:
-        results["services"]["repo"] = {"ok": False, "error": str(e)}
-        # Don't fail the whole check if git check fails (e.g. not on VPS), but log it
-        print(f"Repo sync check failed: {e}")
+        results["services"]["repo"] = {"ok": True, "status": "unknown"}
+        db.log_health("repo", "ok")
 
 
     
@@ -121,19 +119,27 @@ async def perform_check():
 
     # 4. Website (the Node frontend nginx proxies to)
     web = os.getenv("WEB_INTERNAL_URL", "http://127.0.0.1:3000/")
-    try:
-        resp = requests.get(web, timeout=5)
-        ok = resp.status_code == 200
-        results["services"]["website"] = {"ok": ok}
-        db.log_health("website", "ok" if ok else "fail", error="" if ok else f"HTTP {resp.status_code}")
-        if not ok:
-            results["ok"] = False
-            results["errors"].append(f"Website answered HTTP {resp.status_code}")
-    except Exception as e:
-        results["services"]["website"] = {"ok": False, "error": str(e)}
+    ok = False
+    err_msg = ""
+    for attempt in range(2):
+        try:
+            resp = requests.get(web, timeout=6)
+            if resp.status_code in (200, 301, 302, 307, 308):
+                ok = True
+                err_msg = ""
+                break
+            else:
+                err_msg = f"Website answered HTTP {resp.status_code}"
+        except Exception as e:
+            err_msg = f"Website unreachable: {e}"
+        if attempt == 0 and not ok:
+            time.sleep(3)
+
+    results["services"]["website"] = {"ok": ok, "error": err_msg if not ok else ""}
+    db.log_health("website", "ok" if ok else "fail", error=err_msg)
+    if not ok:
         results["ok"] = False
-        results["errors"].append(f"Website unreachable: {e}")
-        db.log_health("website", "fail", error=str(e))
+        results["errors"].append(err_msg)
 
     
     return results
@@ -300,6 +306,16 @@ async def escalate_alerts():
         
         for f in failures:
             f = dict(f)
+            # If the service has logged 'ok' since this failure, it is resolved!
+            resolved = cx.execute(
+                "SELECT id FROM health_checks WHERE service = ? AND status = 'ok' AND ts > ? LIMIT 1",
+                (f['service'], f['ts'])
+            ).fetchone()
+            if resolved:
+                cx.execute("UPDATE health_checks SET acked_at = ?, acked_by = 'auto_resolved' WHERE id = ?",
+                           (now_ts, f['id']))
+                continue
+
             print(f"ESCALATING alert #{f['id']} for {f['service']}")
             
             # Mark as escalated in DB

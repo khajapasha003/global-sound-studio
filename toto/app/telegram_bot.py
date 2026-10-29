@@ -123,13 +123,14 @@ def _qc_text(v: dict) -> str:
 
 def send_review(video_id: int):
     """Called by the job runner when a render finishes."""
-    from config import OUTPUT, LANGUAGES
+    from config import OUTPUT, ALL_LANGUAGES
     if not configured():
         return
     v = db.get_video(video_id)
     title = v["title"] or v["topic"]
+    lang_name = ALL_LANGUAGES.get(v.get("lang"), {}).get("name", v.get("lang", ""))
     caption = (f"🎬 Ready for review #{video_id}\n{title}\n"
-               f"{LANGUAGES[v['lang']]['name']} · {v['duration_sec']:.0f}s")
+               f"{lang_name} · {v['duration_sec']:.0f}s")
     caption += _veo_line(v)
     thumb = OUTPUT / v["thumb_path"] if v.get("thumb_path") else None
     final = OUTPUT / v["video_path"] if v.get("video_path") else None
@@ -318,6 +319,8 @@ HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new 
         "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
         "/slots - next publish slots\n"
         "/slots daily 20:00 - change the publish times (or: /slots Mon 18:00, Sat 20:00)\n"
+        "/lang - current language rotation mode (or: /lang global_balanced, /lang mla_top4, /lang te)\n"
+        "/autoapprove on|off - 100% autonomous mode (auto-publish without asking)\n"
         "/retry - try the last failed video again\n"
         "/pause - stop making new videos\n/resume - start again\n"
         "/topic <idea> - queue a song idea\n/help - this list")
@@ -419,6 +422,34 @@ def _on_message(msg: dict):
     elif cmd == "/resume":
         autopilot.set_setting("enabled", "1")
         send("▶️ Autopilot running.\n" + autopilot.status_text())
+    elif cmd == "/lang":
+        if arg.strip():
+            try:
+                autopilot.set_setting("lang", arg.strip().lower())
+                db.audit("telegram", "autopilot_changed", f"lang: {arg.strip().lower()}")
+                send(f"✅ Language rotation set to: {arg.strip().lower()}\n(Options: global_balanced, mla_top4, balanced, te, en, es, pt, hi, etc.)")
+            except ValueError as e:
+                send(f"❌ {e}")
+        else:
+            send(f"🌐 Current language setting: {autopilot.setting('lang')}\n"
+                 f"Modes available:\n"
+                 f"• /lang global_balanced - rotates all 11 global languages\n"
+                 f"• /lang mla_top4 - Top 4 viral languages (en, es, pt, hi)\n"
+                 f"• /lang balanced - Regional 4 (te, en, hi, ta)\n"
+                 f"• /lang <code> - Single language (te, en, es, pt, hi, etc.)")
+    elif cmd in ("/autoapprove", "/auto_approve"):
+        val = arg.strip().lower()
+        if val in ("on", "1", "yes", "true", "enable"):
+            autopilot.set_setting("auto_approve", "1")
+            db.audit("telegram", "autopilot_changed", "auto_approve: 1")
+            send("🚀 100% Autonomous Mode ON: Videos will auto-approve and upload directly to YouTube on schedule without manual taps.")
+        elif val in ("off", "0", "no", "false", "disable"):
+            autopilot.set_setting("auto_approve", "0")
+            db.audit("telegram", "autopilot_changed", "auto_approve: 0")
+            send("✋ Autonomous Mode OFF: Videos will wait for your review tap in Telegram or Dashboard before uploading.")
+        else:
+            curr = "ON (Autonomous)" if autopilot.setting("auto_approve") == "1" else "OFF (Requires review)"
+            send(f"Auto-Approve status: {curr}\nUsage: /autoapprove on  or  /autoapprove off")
     elif cmd == "/topic":
         if len(arg.strip()) < 3:
             return send("Usage: /topic counting mangoes 1 to 10")
