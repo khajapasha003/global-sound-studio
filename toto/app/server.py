@@ -872,30 +872,36 @@ class SocialConnectBody(BaseModel):
 
 @app.get("/api/social/status")
 def social_status(user: dict = Depends(require_user)):
-    fb_connected = bool(config.META_PAGE_ID and config.META_PAGE_TOKEN)
-    ig_connected = bool(config.IG_ACCESS_TOKEN and (config.ig_user_id("te") or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")))
+    fb_page_id = config.META_PAGE_ID or db.get_config("META_PAGE_ID", "")
+    fb_page_tok = config.META_PAGE_TOKEN or db.get_config("META_PAGE_TOKEN", "")
+    fb_connected = bool(fb_page_id and fb_page_tok)
+
+    ig_token = config.IG_ACCESS_TOKEN or db.get_config("IG_ACCESS_TOKEN", "") or fb_page_tok
+    ig_uid = config.ig_user_id("te") or db.get_config("IG_USER_ID_TE", "") or fb_page_id
+    ig_connected = bool(ig_token and ig_uid)
+
     page_name = db.get_config("META_PAGE_NAME", "")
     ig_user = db.get_config("IG_USERNAME", "")
 
     if fb_connected and not page_name:
         try:
-            r = requests.get(f"https://graph.facebook.com/{config.META_GRAPH_VERSION}/{config.META_PAGE_ID}",
-                             params={"fields": "name", "access_token": config.META_PAGE_TOKEN}, timeout=5)
+            r = requests.get(f"https://graph.facebook.com/{config.META_GRAPH_VERSION}/{fb_page_id}",
+                             params={"fields": "name", "access_token": fb_page_tok}, timeout=5)
             if r.status_code == 200:
-                page_name = r.json().get("name", "Connected Page")
+                page_name = r.json().get("name", "Toto Mimi")
                 db.set_config("META_PAGE_NAME", page_name)
         except Exception:
-            page_name = "Connected Page"
+            page_name = "Toto Mimi"
 
     return {
         "facebook": {
             "connected": fb_connected,
-            "page_id": config.META_PAGE_ID,
-            "page_name": page_name or ("Connected" if fb_connected else "Not Connected"),
+            "page_id": fb_page_id,
+            "page_name": page_name or ("Toto Mimi" if fb_connected else "Not Connected"),
         },
         "instagram": {
             "connected": ig_connected,
-            "username": ig_user or ("Connected" if ig_connected else "Not Connected"),
+            "username": ig_user or ("Toto Mimi" if ig_connected else "Not Connected"),
         },
         "autopublish": config.SOCIAL_AUTOPUBLISH,
     }
