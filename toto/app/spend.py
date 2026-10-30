@@ -123,6 +123,12 @@ def set_credits(usd: float):
     db.set_config("credits_depleted_at", "")
 
 
+def clear_credits():
+    """Clear prepaid credits tracking so it never blocks renders."""
+    for key in ("credits_depleted_at", "prepaid_usd", "prepaid_after_id", "prepaid_at"):
+        db.set_config(key, "")
+
+
 def credits_left() -> float | None:
     """Estimated prepaid balance, or None if it was never entered (/credits)."""
     if db.get_config("credits_depleted_at", ""):

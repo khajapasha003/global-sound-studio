@@ -387,14 +387,18 @@ def _on_message(msg: dict):
         send(spend.report_text())
     elif cmd == "/credits":
         from app import spend
+        if arg.strip().lower() in ("off", "none", "clear", "disable", "reset"):
+            spend.clear_credits()
+            db.audit("telegram", "credits_cleared", "")
+            return send("✅ Prepaid credits guard turned OFF. Videos will run without prepaid balance blocking.")
         if not arg.strip():
-            return send("Send the prepaid balance AI Studio shows, e.g. /credits 10 or /credits ₹2000\n"
+            return send("Send the prepaid balance AI Studio shows, e.g. /credits 50 or /credits off\n"
                         + spend.report_text())
         try:
             usd = spend.parse_amount(arg)
             spend.set_credits(usd)
         except ValueError as e:
-            return send(f"{e}. Example: /credits 10  or  /credits ₹2000")
+            return send(f"{e}. Example: /credits 50  or  /credits off")
         db.audit("telegram", "credits_set", arg.strip())
         send(f"✅ Prepaid credits set to ${usd:g} ({spend.inr(usd)}). I count every call down from it "
              "and stop before a video would run out.")
