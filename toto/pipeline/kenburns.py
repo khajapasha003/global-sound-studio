@@ -83,7 +83,7 @@ def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
                 raise FileNotFoundError(f"Image for scene {sid} not found at {img}")
             move = pick_move(scene.get("motion", ""), i)
             make_clip(Path(img), dest, move)
-            print(f"   Scene {sid}: ✓ {move} -> {dest.name}")
+            print(f"   Scene {sid}: [OK] {move} -> {dest.name}")
         results[sid] = dest
         if on_clip:
             on_clip(len(results), len(scenes))

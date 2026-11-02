@@ -166,7 +166,7 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
         raise ValueError(f"Plan is missing keys: {missing}")
 
     if not any(s.get("role") == "chorus_hero" for s in plan["scenes"]):
-        print("   [WARN] No chorus_hero scene found – promoting first chorus scene.")
+        print("   [WARN] No chorus_hero scene found - promoting first chorus scene.")
         for s in plan["scenes"]:
             if "chorus" in s.get("role", ""):
                 s["role"] = "chorus_hero"

@@ -25,18 +25,18 @@ def test_restore(backup_path):
         required_tables = ['songs', 'audit_logs']
         for table in required_tables:
             if table not in tables:
-                print(f"❌ Table {table} missing in backup!")
+                print(f"[ERROR] Table {table} missing in backup!")
                 return False
         
         # Check record count
         cursor.execute("SELECT COUNT(*) FROM audit_logs")
         count = cursor.fetchone()[0]
-        print(f"✅ Backup verified. Found {count} audit log entries.")
+        print(f"[OK] Backup verified. Found {count} audit log entries.")
         
         conn.close()
         return True
     except Exception as e:
-        print(f"❌ Restore test failed: {e}")
+        print(f"[ERROR] Restore test failed: {e}")
         return False
     finally:
         if os.path.exists(test_db):

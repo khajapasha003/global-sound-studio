@@ -33,3 +33,9 @@ dist-ssr
 
 # local SQLite files
 *.db
+
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class

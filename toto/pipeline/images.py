@@ -253,7 +253,7 @@ def generate_all_gemini(scenes: list, out_dir: Path,
             )
             print(f"   Scene {sid}: {scene['title']!r} - Gemini image...")
             gemini.image(prompt, refs, dest)
-            print(f"   Scene {sid}: ✓ saved {dest.name}")
+            print(f"   Scene {sid}: [OK] saved {dest.name}")
         else:
             print(f"   Scene {sid}: cached {dest.name}")
         results[sid] = dest
@@ -321,9 +321,9 @@ def generate_all_leonardo(scenes: list, out_dir: Path,
             gen_id = _post_generation(prompt, IMAGE_NEGATIVE, controlnets)
             url, generated_id = _wait_for_image(gen_id)
             _download(url, dest)
-            print(f"   Scene {sid}: ✓ saved {dest.name}")
+            print(f"   Scene {sid}: [OK] saved {dest.name}")
         except Exception as e:
-            print(f"   Scene {sid}: ✗ ERROR - {e}")
+            print(f"   Scene {sid}: [ERROR] - {e}")
             raise
 
         # 3. The first successful scene becomes the anchor for all the rest.

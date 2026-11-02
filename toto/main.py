@@ -12,6 +12,10 @@ Flow:
 import argparse, json, datetime as dt, re, sys
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 from config import OUTPUT, CONTACT_EMAIL, LANGUAGES, DEFAULT_LANG
 from pipeline import lyrics, timing, images, video, assemble, thumbnail, approval, upload
 
@@ -194,7 +198,7 @@ def main():
     print("\n  REMINDER: set 'Altered content = Yes' in YouTube Studio.")
     print("  The AI-disclosure toggle is not exposed by the API, and skipping "
           "it puts the channel at risk.")
-    print("\n✅ Done.")
+    print("\n[OK] Done.")
 
 
 if __name__ == "__main__":

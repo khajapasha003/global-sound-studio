@@ -43,7 +43,7 @@ class InstagramError(RuntimeError):
 
 
 def _access_token() -> str:
-    return getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "") or ""
+    return globals().get("IG_ACCESS_TOKEN") or getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "") or ""
 
 
 def _require_config(lang: str):

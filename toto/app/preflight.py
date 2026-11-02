@@ -225,6 +225,9 @@ def start_background(song: bool = False) -> bool:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     tele = "--telegram" in sys.argv
     lines = []
 

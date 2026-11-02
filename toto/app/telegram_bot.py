@@ -314,7 +314,7 @@ def _on_button(cb: dict):
 HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now\n"
         "/check - test every service with the real keys (3 min, about $0.27)\n"
         "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
-        "/credits 10 or /credits ₹2000 - the prepaid balance AI Studio shows\n"
+        "/credits 50 | /credits off - prepaid balance, or 'off' to disable guard\n"
         "/voice - save the channel's voice (then send an old song)\n"
         "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
         "/slots - next publish slots\n"
@@ -398,7 +398,7 @@ def _on_message(msg: dict):
             usd = spend.parse_amount(arg)
             spend.set_credits(usd)
         except ValueError as e:
-            return send(f"{e}. Example: /credits 50  or  /credits off")
+            return send(f"{e}. Example: /credits 10  or  /credits off")
         db.audit("telegram", "credits_set", arg.strip())
         send(f"✅ Prepaid credits set to ${usd:g} ({spend.inr(usd)}). I count every call down from it "
              "and stop before a video would run out.")

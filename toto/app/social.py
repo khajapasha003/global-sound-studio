@@ -77,8 +77,9 @@ def shared_file(exp: int, sig: str, rel: str) -> Path | None:
 
 def ready(platform: str, lang: str) -> bool:
     if platform == "instagram":
-        tok = getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "")
-        uid = config.ig_user_id(lang) or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")
+        from app import instagram
+        tok = getattr(instagram, "IG_ACCESS_TOKEN", None) or getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "")
+        uid = config.ig_user_id(lang) or os.getenv(f"IG_USER_ID_{lang.upper()}") or db.get_config(f"IG_USER_ID_{lang.upper()}", "") or db.get_config("META_PAGE_ID", "")
         return bool(tok and uid)
     page_id = getattr(config, "META_PAGE_ID", None) or os.getenv("META_PAGE_ID") or db.get_config("META_PAGE_ID", "")
     page_tok = getattr(config, "META_PAGE_TOKEN", None) or os.getenv("META_PAGE_TOKEN") or db.get_config("META_PAGE_TOKEN", "")

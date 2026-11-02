@@ -132,14 +132,14 @@ def animate_all(scenes: list, imgs: dict, out_dir: Path, on_clip=None) -> dict:
         if not img_path or not img_path.exists():
             raise FileNotFoundError(f"Image for scene {sid} not found at {img_path}")
 
-        print(f"   Scene {sid}: {scene['title']!r} – submitting to Kling...")
+        print(f"   Scene {sid}: {scene['title']!r} - submitting to Kling...")
         try:
             task_id = _submit_clip(img_path, _motion_prompt(scene))
             clip_url = _wait_for_clip(task_id)
             _download(clip_url, dest)
-            print(f"   Scene {sid}: ✓ saved {dest.name}")
+            print(f"   Scene {sid}: [OK] saved {dest.name}")
         except Exception as e:
-            print(f"   Scene {sid}: ✗ ERROR – {e}")
+            print(f"   Scene {sid}: [ERROR] - {e}")
             raise
 
         results[sid] = dest

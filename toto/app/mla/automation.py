@@ -25,7 +25,7 @@ async def check_rollout_stage(platform="youtube"):
         from app import notify
         notify.telegram(f"🎉 Stage 0 gate passed: average 30s retention {avg_retention:.1f}% "
                         f"(target {target}%). Stage 1 is unlocked.")
-        print(f"🎉 Stage 1 Activated! Average Retention: {avg_retention:.1f}%")
+        print(f"[OK] Stage 1 Activated! Average Retention: {avg_retention:.1f}%")
 
 def get_mla_validation_status(video_data):
     """Validates if a video is ready for MLA based on the current stage."""

@@ -102,7 +102,7 @@ def _poll_for_decision(timeout: int = _TIMEOUT_SEC) -> str:
                              params=params, timeout=poll_timeout + 5)
             r.raise_for_status()
         except requests.RequestException as e:
-            print(f"   [WARN] Telegram poll error: {e} – retrying...")
+            print(f"   [WARN] Telegram poll error: {e} - retrying...")
             time.sleep(5)
             continue
 
@@ -139,11 +139,11 @@ def request_approval(video_path: Path, thumb_path: Path, caption: str) -> bool:
     decision = _poll_for_decision()
 
     if decision == "approve":
-        print("   ✅ Approved!")
+        print("   [OK] Approved!")
         return True
     elif decision == "reject":
-        print("   ❌ Rejected by operator.")
+        print("   [REJECTED] Rejected by operator.")
         return False
     else:
-        print("   ⏰ Timed out waiting for approval.")
+        print("   [TIMEOUT] Timed out waiting for approval.")
         return False

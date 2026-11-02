@@ -168,7 +168,7 @@ def get_or_create_playlist(yt, title: str, description: str, tags: list) -> str 
         ).execute()
         pid = created["id"]
         db.set_config(f"yt_playlist_{cat}", pid)
-        print(f"   ✓ Created new playlist: {target_title} ({pid})")
+        print(f"   [OK] Created new playlist: {target_title} ({pid})")
         return pid
     except Exception as e:
         print(f"   Warning: auto-playlist lookup/create failed: {e}")
@@ -270,7 +270,7 @@ def upload(video_path: Path,
 
     video_id = _upload_video(yt, Path(video_path), title, description,
                              tags, publish_at, lang, localizations=localizations)
-    print(f"   ✓ Uploaded: https://youtu.be/{video_id}")
+    print(f"   [OK] Uploaded: https://youtu.be/{video_id}")
 
     if thumb_path and Path(thumb_path).exists():
         _set_thumbnail(yt, video_id, Path(thumb_path))

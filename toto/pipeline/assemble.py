@@ -136,7 +136,7 @@ def build(slots: list, clips: dict, song_path: Path,
         print(f"   Cached: {out_path.name}")
         return out_path
 
-    print(f"   Building {len(slots)} slots → {out_path.name}")
+    print(f"   Building {len(slots)} slots -> {out_path.name}")
     seg_dir = work_dir / "segments"
     shutil.rmtree(seg_dir, ignore_errors=True)
     seg_dir.mkdir(parents=True)
