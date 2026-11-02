@@ -77,9 +77,12 @@ def shared_file(exp: int, sig: str, rel: str) -> Path | None:
 
 def ready(platform: str, lang: str) -> bool:
     if platform == "instagram":
-        from app import instagram
-        return bool(instagram.IG_ACCESS_TOKEN and config.ig_user_id(lang))
-    return bool(config.META_PAGE_ID and config.META_PAGE_TOKEN)
+        tok = getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "")
+        uid = config.ig_user_id(lang) or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")
+        return bool(tok and uid)
+    page_id = getattr(config, "META_PAGE_ID", None) or os.getenv("META_PAGE_ID") or db.get_config("META_PAGE_ID", "")
+    page_tok = getattr(config, "META_PAGE_TOKEN", None) or os.getenv("META_PAGE_TOKEN") or db.get_config("META_PAGE_TOKEN", "")
+    return bool(page_id and page_tok)
 
 
 def due(now: dt.datetime | None = None) -> list[tuple[dict, str]]:
@@ -149,7 +152,8 @@ def _ok(r, what: str) -> dict:
 
 def facebook_reel(path: Path, description: str) -> str:
     """Upload a Short from this server and publish it as a Reel on the Page."""
-    tok, page = config.META_PAGE_TOKEN, config.META_PAGE_ID
+    tok = getattr(config, "META_PAGE_TOKEN", None) or os.getenv("META_PAGE_TOKEN") or db.get_config("META_PAGE_TOKEN", "")
+    page = getattr(config, "META_PAGE_ID", None) or os.getenv("META_PAGE_ID") or db.get_config("META_PAGE_ID", "")
     start = _ok(requests.post(f"{_graph()}/{page}/video_reels",
                               data={"upload_phase": "start", "access_token": tok}, timeout=60),
                 "Facebook start")

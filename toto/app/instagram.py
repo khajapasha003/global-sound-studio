@@ -23,6 +23,7 @@ Rate limit: 25 published posts per IG account per rolling 24 hours.
 import os, time
 import requests
 
+import config
 from config import IG_ACCESS_TOKEN, ig_user_id, ALL_LANGUAGES as LANGUAGES
 from app import db
 
@@ -41,13 +42,18 @@ class InstagramError(RuntimeError):
     """Raised for any Meta-side rejection, with the API message attached."""
 
 
+def _access_token() -> str:
+    return getattr(config, "IG_ACCESS_TOKEN", None) or os.getenv("IG_ACCESS_TOKEN") or db.get_config("IG_ACCESS_TOKEN", "") or ""
+
+
 def _require_config(lang: str):
-    if not IG_ACCESS_TOKEN:
+    tok = _access_token()
+    if not tok:
         raise InstagramError(
             "IG_ACCESS_TOKEN not set in .env. Generate a long-lived Page "
             "access token in the Meta developer console."
         )
-    uid = ig_user_id(lang)
+    uid = ig_user_id(lang) or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")
     if not uid:
         env = LANGUAGES[lang]["ig_user_env"]
         raise InstagramError(
@@ -61,9 +67,9 @@ def _require_config(lang: str):
 def check_config(lang: str) -> dict:
     """Non-raising config probe, used by the dashboard and the tests."""
     problems = []
-    if not IG_ACCESS_TOKEN:
+    if not _access_token():
         problems.append("IG_ACCESS_TOKEN missing")
-    if not ig_user_id(lang):
+    if not (ig_user_id(lang) or db.get_config("IG_USER_ID_TE", "") or db.get_config("META_PAGE_ID", "")):
         problems.append(f"{LANGUAGES[lang]['ig_user_env']} missing")
     return {"lang": lang, "ready": not problems, "problems": problems}
 
@@ -74,7 +80,7 @@ def account_info(lang: str) -> dict:
     r = requests.get(
         f"{_BASE}/{uid}",
         params={"fields": "username,followers_count,media_count",
-                "access_token": IG_ACCESS_TOKEN},
+                "access_token": _access_token()},
         timeout=20,
     )
     body = r.json()
@@ -108,7 +114,7 @@ def _create_container(uid: str, video_url: str, caption: str,
             "video_url": video_url,
             "caption": caption[:2200],       # Meta truncates past 2200 chars
             "share_to_feed": str(share_to_feed).lower(),
-            "access_token": IG_ACCESS_TOKEN,
+            "access_token": _access_token(),
         },
         timeout=60,
     )
@@ -128,7 +134,7 @@ def _wait_ready(creation_id: str, timeout: int = 300, poll: int = 10) -> None:
     while time.time() < deadline:
         r = requests.get(
             f"{_BASE}/{creation_id}",
-            params={"fields": "status_code,status", "access_token": IG_ACCESS_TOKEN},
+            params={"fields": "status_code,status", "access_token": _access_token()},
             timeout=20,
         )
         body = r.json()
@@ -152,7 +158,7 @@ def _wait_ready(creation_id: str, timeout: int = 300, poll: int = 10) -> None:
 def _publish(uid: str, creation_id: str) -> dict:
     r = requests.post(
         f"{_BASE}/{uid}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_ACCESS_TOKEN},
+        data={"creation_id": creation_id, "access_token": _access_token()},
         timeout=60,
     )
     body = r.json()
@@ -166,7 +172,7 @@ def remaining_quota(lang: str) -> int | None:
     uid = _require_config(lang)
     r = requests.get(
         f"{_BASE}/{uid}/content_publishing_limit",
-        params={"fields": "config,quota_usage", "access_token": IG_ACCESS_TOKEN},
+        params={"fields": "config,quota_usage", "access_token": _access_token()},
         timeout=20,
     )
     if r.status_code != 200:
@@ -214,7 +220,7 @@ def publish_reel(lang: str, video_url: str, caption: str,
     try:
         pr = requests.get(f"{_BASE}/{media_id}",
                           params={"fields": "permalink",
-                                  "access_token": IG_ACCESS_TOKEN},
+                                  "access_token": _access_token()},
                           timeout=20)
         if pr.status_code == 200:
             permalink = pr.json().get("permalink", "")
