@@ -311,7 +311,7 @@ def _on_button(cb: dict):
         _answer(cb, "Unknown button")
 
 
-HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now\n"
+HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new video now in current language\n/makeall [idea] - queue video in ALL languages (te, en, hi, ta, es, pt)\n/cap [n] - set daily videos limit (e.g. /cap 4)\n"
         "/check - test every service with the real keys (3 min, about $0.27)\n"
         "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
         "/credits 50 | /credits off - prepaid balance, or 'off' to disable guard\n"
@@ -381,6 +381,23 @@ def _on_message(msg: dict):
                  f"${0.35 if song else 0.27:.2f}). The report comes here.")
         else:
             send("A live check is already running; its report comes here in a few minutes.")
+    elif cmd in ("/makeall", "/multilang"):
+        vids, note = autopilot.make_all(arg.strip() or None)
+        send(note)
+    elif cmd in ("/cap", "/max", "/max_per_day"):
+        if arg.strip().isdigit() and int(arg.strip()) > 0:
+            autopilot.set_setting("max_per_day", arg.strip())
+            db.audit("telegram", "autopilot_changed", f"max_per_day: {arg.strip()}")
+            send(f"✅ Daily video creation cap set to: {arg.strip()} videos/day")
+        else:
+            send(f"Current daily cap: {autopilot.setting('max_per_day')} videos/day\nUsage: /cap 4")
+    elif cmd == "/buffer":
+        if arg.strip().isdigit() and int(arg.strip()) > 0:
+            autopilot.set_setting("buffer", arg.strip())
+            db.audit("telegram", "autopilot_changed", f"buffer: {arg.strip()}")
+            send(f"✅ Pipeline buffer set to: {arg.strip()} in-flight videos")
+        else:
+            send(f"Current buffer: {autopilot.setting('buffer')}\nUsage: /buffer 5")
     elif cmd == "/make":
         vid, note = autopilot.make_now(arg.strip() or None)
         send(note)

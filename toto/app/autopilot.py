@@ -542,6 +542,31 @@ def make_now(topic: str | None = None) -> tuple[int | None, str]:
                  "comes here in about 30-60 minutes.")
 
 
+
+def make_all(topic: str | None = None, langs: list[str] | None = None) -> tuple[list[int], str]:
+    """/makeall: queues and starts videos in all key languages."""
+    from app import spend
+    topic = (topic or "").strip() or pick_topic()
+    target_langs = langs or ["te", "en", "hi", "ta", "es", "pt"]
+    base = _slug(topic) or "song"
+    slug, n = base, 2
+    existing = {s["slug"] for s in db.list_songs()}
+    while slug in existing:
+        slug, n = f"{base}-{n}", n + 1
+    song_id = db.create_song(slug, topic, "", target_langs)
+    vids = [v["id"] for v in db.list_videos() if v["song_id"] == song_id]
+    db.audit("telegram", "make_all", f"song {song_id} ({slug}): {topic} ({', '.join(target_langs)})")
+
+    first_vid = vids[0] if vids else None
+    started_note = ""
+    if first_vid and not jobs.busy():
+        jobs.start("render", first_vid, "telegram")
+        started_note = f"\n🚀 Started #{first_vid} ({target_langs[0]}) right now!"
+
+    return vids, (f"🌍 Queued {len(vids)} videos across {len(target_langs)} languages ({', '.join(target_langs)}): {topic}!{started_note}\n"
+                  f"Autopilot will render, assemble, and schedule all of them automatically as per slots!")
+
+
 def _job_line(job: dict | None) -> str:
     if not job:
         return "idle"
