@@ -137,7 +137,14 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
     if resolved_provider("llm") == "gemini":
         from pipeline import gemini
         print(f"   Calling Gemini ({GEMINI_TEXT_MODEL}) for {cfg['name']}...")
-        raw = gemini.plan_json(_system(lang), prompt).strip()
+        try:
+            raw = gemini.plan_json(_system(lang), prompt).strip()
+        except Exception as e:
+            if ANTHROPIC_API_KEY:
+                print(f"   Gemini plan failed ({e}); falling back to Claude...")
+                raw = _claude(prompt, lang, cfg)
+            else:
+                raise
     else:
         raw = _claude(prompt, lang, cfg)
 

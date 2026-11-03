@@ -148,7 +148,13 @@ def _text_call(make, what: str, attempts: int = 4):
             if e.code not in (402, 403, 429) and "quota" not in str(e).lower():
                 raise
             print(f"   {what}: free key busy ({e.code}); using the paid key")
-    resp = _call(lambda: make(client()), what, attempts=attempts)
+    try:
+        resp = _call(lambda: make(client()), what, attempts=attempts)
+    except GeminiError as e:
+        if getattr(e, 'code', None) == 402 and free is not None:
+            print(f'   {what}: paid key depleted (402); retrying with free key')
+            return _call(lambda: make(free), what, attempts=attempts)
+        raise
     _text_cost(resp, what)
     return resp
 

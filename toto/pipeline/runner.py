@@ -46,6 +46,12 @@ def song_mode() -> str:
     return override if override in ("lyria", "manual") else resolved_provider("song")
 
 
+def video_mode() -> str:
+    """'kenburns' (free camera moves) or 'veo' (AI video). Telegram /video overrides toto.env."""
+    override = db.get_config("video_mode", "")
+    return override if override in ("kenburns", "veo", "kling") else resolved_provider("video")
+
+
 def _guard(usd: float):
     from app import spend
     ok, why = spend.can_continue(usd)
@@ -186,7 +192,7 @@ def render(video_id: int, progress: Progress) -> dict:
     db.update_video(video_id, duration_sec=float(analysis.get("duration", 0)))
     db.set_stage(video_id, "timed")
 
-    if resolved_provider("video") == "veo":
+    if video_mode() == "veo":
         # ---------- 4-5. ONE ANIMATED SHOT PER LYRIC LINE (Veo) ----------
         from pipeline import shots as shot_step
         slots, clips, frames, report = shot_step.build(

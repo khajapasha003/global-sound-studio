@@ -98,6 +98,13 @@ def parse_amount(text: str) -> float:
 
 def typical_video() -> float:
     """Average cost of the last 5 videos that cost something (a fair 'next video' estimate)."""
+    try:
+        from config import resolved_provider
+        vmode = db.get_config("video_mode", "") or resolved_provider("video")
+        if vmode == "kenburns":
+            return round(float(config.IMAGE_PRICE) * 11, 2)
+    except Exception:
+        pass
     with db.connect() as c:
         rows = c.execute("SELECT video_id, SUM(usd) t FROM spend WHERE video_id IS NOT NULL "
                          "GROUP BY video_id HAVING t > 0.5 ORDER BY MAX(id) DESC LIMIT 5").fetchall()
@@ -111,12 +118,18 @@ def typical_video() -> float:
 TOP_UP = "AI Studio → Billing → Buy credits (minimum $5), then send /credits <new balance>"
 
 
+def is_credits_disabled() -> bool:
+    """True if prepaid credits checking was explicitly disabled (/credits off)."""
+    return db.get_config("credits_disabled", "") == "1"
+
+
 def set_credits(usd: float):
     """The prepaid balance AI Studio shows now; spending is counted down from it."""
     if not 0 <= usd <= 5000:
         raise ValueError("Credits must be between 0 and 5000 dollars")
     with db.connect() as c:                    # count spend AFTER this row (timestamps are per second)
         last = c.execute("SELECT COALESCE(MAX(id), 0) m FROM spend").fetchone()["m"]
+    db.set_config("credits_disabled", "0")
     db.set_config("prepaid_usd", f"{usd:g}")
     db.set_config("prepaid_after_id", str(last))
     db.set_config("prepaid_at", db.now())
@@ -127,10 +140,13 @@ def clear_credits():
     """Clear prepaid credits tracking so it never blocks renders."""
     for key in ("credits_depleted_at", "prepaid_usd", "prepaid_after_id", "prepaid_at"):
         db.set_config(key, "")
+    db.set_config("credits_disabled", "1")
 
 
 def credits_left() -> float | None:
     """Estimated prepaid balance, or None if it was never entered (/credits)."""
+    if is_credits_disabled():
+        return None
     if db.get_config("credits_depleted_at", ""):
         return 0.0
     raw, after = db.get_config("prepaid_usd", ""), db.get_config("prepaid_after_id", "")
@@ -143,6 +159,8 @@ def credits_left() -> float | None:
 
 def mark_depleted(source: str = ""):
     """Google answered 402: the prepaid balance is $0. Nothing starts until /credits."""
+    if is_credits_disabled():
+        return
     if not db.get_config("credits_depleted_at", ""):
         db.set_config("credits_depleted_at", db.now())
         notify.telegram(f"🛑 Gemini prepaid credits are used up{f' ({source})' if source else ''}. "
@@ -161,6 +179,8 @@ def clear_depleted() -> bool:
 
 
 def _credits_block(need: float) -> str:
+    if is_credits_disabled():
+        return ""
     left = credits_left()
     if left is None or left >= need:
         return ""

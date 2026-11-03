@@ -315,6 +315,7 @@ HELP = ("Commands:\n/status - what is in production\n/make [idea] - start a new 
         "/check - test every service with the real keys (3 min, about $0.27)\n"
         "/cost - what Gemini cost this month\n/budget 60 - monthly budget in dollars\n"
         "/credits 50 | /credits off - prepaid balance, or 'off' to disable guard\n"
+        "/video kenburns | /video veo - 100% Free Ken Burns camera moves vs paid Veo AI\n"
         "/voice - save the channel's voice (then send an old song)\n"
         "/songs auto | /songs suno - songs made automatically, or by you in Suno\n"
         "/slots - next publish slots\n"
@@ -420,6 +421,19 @@ def _on_message(msg: dict):
         send("✅ Songs: " + ("automatic (Lyria), checked for clarity and the channel voice."
                              if mode == "lyria" else
                              "Suno. For each video I send lyrics + style; reply with the MP3."))
+    elif cmd == "/video":
+        arg_low = arg.strip().lower()
+        mode = {"kenburns": "kenburns", "free": "kenburns", "veo": "veo", "kling": "kling"}.get(arg_low)
+        if not mode:
+            from pipeline import runner
+            now = "Ken Burns (100% Free server FFmpeg moves)" if runner.video_mode() == "kenburns" else f"{runner.video_mode()} (AI video)"
+            return send(f"Video animation now: {now}.\n/video kenburns (or /video free) - 100% free server-side camera zoom/pan\n"
+                        "/video veo - Google Veo 3.1 AI animated shots (paid)")
+        db.set_config("video_mode", mode)
+        db.audit("telegram", "video_mode", mode)
+        send("✅ Video animation mode: " + ("Ken Burns (100% Free server FFmpeg zoom/pan, $0 cost)."
+                                           if mode == "kenburns" else
+                                           "Google Veo 3.1 AI (paid animated shots)."))
     elif cmd == "/pause":
         autopilot.set_setting("enabled", "0")
         send("⏸ Autopilot paused. Videos already approved still upload.")
