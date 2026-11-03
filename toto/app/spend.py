@@ -119,8 +119,8 @@ TOP_UP = "AI Studio → Billing → Buy credits (minimum $5), then send /credits
 
 
 def is_credits_disabled() -> bool:
-    """100% Free Mode: credits checking and spend guards are permanently disabled."""
-    return True
+    """Credits tracking stays off until a balance is explicitly configured."""
+    return db.get_config("credits_disabled", "0") != "0"
 
 
 def set_credits(usd: float):
@@ -192,7 +192,8 @@ def _credits_block(need: float) -> str:
 
 
 def can_start_new() -> tuple[bool, str]:
-    return True, ""
+    if config.FREE_ONLY:
+        return True, ""
     spent, cap, nxt = month_total(), budget(), typical_video()
     blocked = _credits_block(nxt)
     if blocked:
@@ -210,6 +211,8 @@ def can_start_new() -> tuple[bool, str]:
 def can_continue(extra: float = 0.0, credits: bool = True) -> tuple[bool, str]:
     """May a render spend `extra` more dollars now? (credits=False: budget only,
     for /check, which is how a top-up is proven to work)"""
+    if config.FREE_ONLY:
+        return True, ""
     if is_credits_disabled():
         return True, ""
     spent, cap = month_total(), budget()

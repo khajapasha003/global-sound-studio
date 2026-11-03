@@ -104,7 +104,8 @@ def main(job_id: int) -> int:
         _tell(lambda: telegram_bot.notify_published(video_id, result["youtube_id"]))
     else:
         from app import autopilot
-        if autopilot.setting("auto_approve") == "1":
+        if autopilot.setting("auto_approve") == "1" and isinstance(result, dict) \
+                and result.get("quality") == "PASS":
             slot = autopilot.next_free_slot()
             db.update_video(video_id, publish_at=slot.isoformat())
             db.set_stage(video_id, "approved")
@@ -115,6 +116,10 @@ def main(job_id: int) -> int:
                 f"Zero manual effort required. Enjoy the preview video below! (Full 1080p scheduled for release)"
             ))
         else:
+            if autopilot.setting("auto_approve") == "1":
+                quality = result.get("quality", "missing") if isinstance(result, dict) else "missing"
+                db.log(f"Video {video_id} was not auto-approved: quality status is {quality}.",
+                       level="warn", stage="quality")
             _tell(lambda: telegram_bot.send_review(video_id))
     return 0
 

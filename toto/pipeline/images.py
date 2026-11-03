@@ -219,9 +219,32 @@ def generate_all(scenes: list, out_dir: Path,
     """Scene images from the configured provider (config.IMAGE_PROVIDER).
     on_scene(done, total) is called after every scene, so the job shows progress."""
     from config import resolved_provider
-    if resolved_provider("image") == "gemini":
+    provider = resolved_provider("image")
+    if provider == "free":
+        return generate_all_free(scenes, out_dir, reference, on_scene)
+    if provider == "gemini":
         return generate_all_gemini(scenes, out_dir, reference, on_scene)
     return generate_all_leonardo(scenes, out_dir, reference, on_scene)
+
+
+def generate_all_free(scenes: list, out_dir: Path,
+                      reference: Path | None = None, on_scene=None) -> dict:
+    """Use only the no-cost image fallback and report its unverified output."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results = {}
+    report = {"provider": "free_fallback", "unverified_scenes": []}
+    for scene in scenes:
+        sid = scene["id"]
+        dest = out_dir / f"scene_{sid:02d}.jpg"
+        if not dest.exists():
+            _generate_fallback_image(scene, dest, reference)
+        results[sid] = dest
+        report["unverified_scenes"].append(sid)
+        if on_scene:
+            on_scene(len(results), len(scenes))
+    (out_dir / "_free_generation.json").write_text(
+        json.dumps(report, ensure_ascii=False), encoding="utf-8")
+    return results
 
 
 
@@ -237,9 +260,9 @@ def _generate_fallback_image(scene: dict, dest: Path, reference: Path | None = N
     prompt_text = scene.get("prompt", "")
     sid = scene.get("id", 1)
 
-    # 1. Try free AI generation (Pollinations) with strong Pixar 3D prompt
+    # 1. Try free AI generation (Pollinations) with an original 3D cartoon prompt
     full_prompt = (
-        f"Pixar 3D style preschool cartoon, two cute main characters: Toto (ginger tabby kitten boy in blue overalls) and Mimi (fluffy white bunny girl in yellow dress), {prompt_text}, safe central framing, bright vibrant colors, 8k resolution, cinematic lighting, joyful preschool animation"
+        f"Original 3D preschool cartoon, two cute main characters: Toto (ginger tabby kitten boy in blue overalls) and Mimi (fluffy white bunny girl in yellow dress), {prompt_text}, safe central framing, bright vibrant colors, cinematic lighting, joyful preschool animation"
     )
     url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}?width=1344&height=768&nologo=true&seed={sid * 137}"
     try:

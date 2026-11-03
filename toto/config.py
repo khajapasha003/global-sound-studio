@@ -36,6 +36,10 @@ GEMINI_API_KEY    = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
 # that work costs nothing; the paid key is used when the free one is busy.
 GEMINI_FREE_API_KEY = os.getenv("GEMINI_FREE_API_KEY") or None
 
+# Strict free mode is the safe default: provider overrides cannot enable a
+# paid model. Set FREE_ONLY=0 only when paid services are intentionally allowed.
+FREE_ONLY = os.getenv("FREE_ONLY", "1").strip().lower() not in ("0", "false", "no")
+
 # ---------- PROVIDERS (cheapest durable default first) ----------
 # Each step picks a provider. "auto" = the cheapest one whose key is present.
 #   LLM_PROVIDER    gemini | claude          lyrics + scene plan
@@ -91,6 +95,15 @@ FRAME_MIN_SCORE    = float(os.getenv("FRAME_MIN_SCORE", "7"))    # first frame v
 
 def resolved_provider(step: str) -> str:
     """The provider a step will actually use, given the keys present."""
+    if FREE_ONLY:
+        if step == "llm":
+            return "gemini" if GEMINI_FREE_API_KEY else "local"
+        if step == "image":
+            return "free"
+        if step == "video":
+            return "kenburns"
+        if step == "song":
+            return "manual"
     if step == "llm":
         if LLM_PROVIDER != "auto":
             return LLM_PROVIDER
@@ -130,8 +143,8 @@ CLAUDE_MODEL = "claude-opus-5"
 # one OAuth token. Language-specific output and legacy token paths are retained
 # so older installs can migrate an unambiguous existing token safely.
 #
-# Every language also carries its own Instagram user id (all four may point
-# at the same IG account if you only run one).
+# Every language also carries its own Instagram user id; all can point at one
+# shared account when that is the channel setup.
 LANGUAGES = {
     "te": {
         "name":        "Telugu",
@@ -171,7 +184,7 @@ LANGUAGES = {
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_hi.json",
         "ig_user_env": "IG_USER_ID_HI",
-        "lyric_rule":  "Alternate Hindi and English lines. Hindi leads. ChuChu TV style preschool rhythm.",
+        "lyric_rule":  "Alternate Hindi and English lines. Hindi leads. Use a lively, repetitive preschool rhythm.",
         "suno_hint":   "clear Hindi pronunciation",
     },
 }
@@ -184,7 +197,7 @@ GLOBAL_LANGUAGES = {
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_es.json",
         "ig_user_env": "IG_USER_ID_ES",
-        "lyric_rule":  "Spanish preschool nursery style (Cantajuego / El Reino Infantil). High energy, repetitive 4-line verses with joyful chorus. Simple vocabulary for 2-5 year olds.",
+        "lyric_rule":  "Spanish preschool nursery rhyme. High energy, repetitive 4-line verses with a joyful chorus. Simple vocabulary for 2-5 year olds.",
         "suno_hint":   "clear neutral Latin American Spanish pronunciation, cheerful melodic child vocals",
     },
     "pt": {
@@ -194,7 +207,7 @@ GLOBAL_LANGUAGES = {
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_pt.json",
         "ig_user_env": "IG_USER_ID_PT",
-        "lyric_rule":  "Brazilian Portuguese preschool nursery rhyme style (Galinha Pintadinha). Bouncy syncopated rhythms, repetitive catchy refrains. Simple everyday words for toddlers.",
+        "lyric_rule":  "Brazilian Portuguese preschool nursery rhyme. Bouncy syncopated rhythms, repetitive catchy refrains. Simple everyday words for toddlers.",
         "suno_hint":   "clear Brazilian Portuguese pronunciation, vibrant playful child voices",
     },
     "ar": {
@@ -204,7 +217,7 @@ GLOBAL_LANGUAGES = {
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_ar.json",
         "ig_user_env": "IG_USER_ID_AR",
-        "lyric_rule":  "Modern Standard Arabic children educational song (Toyor Al Janah style). Rhythmic, melodic, cheerful, repetitive call-and-response. Simple words teaching core concepts.",
+        "lyric_rule":  "Modern Standard Arabic educational children's song. Rhythmic, melodic, cheerful, repetitive call-and-response. Simple words teaching core concepts.",
         "suno_hint":   "clear Modern Standard Arabic pronunciation, joyful belted child vocals",
     },
     "id": {
@@ -234,7 +247,7 @@ GLOBAL_LANGUAGES = {
         "channel":     "Toto & Mimi",
         "legacy_token": ROOT / "tokens" / "token_de.json",
         "ig_user_env": "IG_USER_ID_DE",
-        "lyric_rule":  "German Kinderlieder style. Rhythmic, bouncy, clear rhymes, simple vocabulary for toddlers.",
+        "lyric_rule":  "Traditional German preschool sing-along. Rhythmic, bouncy, clear rhymes, simple vocabulary for toddlers.",
         "suno_hint":   "clear German pronunciation, warm energetic child voices",
     },
     "bn": {
@@ -294,7 +307,7 @@ MIMI = ("the girl in pink bunny hood with mint green frock and yellow bow")
 AMMAMMA = ("Ammamma, the kind Indian grandmother with SILVER-WHITE hair in a neat bun "
            "(never dark hair), gentle smile, soft cotton saree")
 
-STYLE_SUFFIX = ("3D Pixar-style kids animation, vibrant saturated primary colors, "
+STYLE_SUFFIX = ("Original 3D children's cartoon animation, vibrant saturated primary colors, "
                 "soft studio cinematic lighting, clean uncluttered background")
 
 IMAGE_NEGATIVE = (

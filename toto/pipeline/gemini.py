@@ -23,6 +23,7 @@ import re
 import time
 from pathlib import Path
 
+import config
 from config import (GEMINI_API_KEY, GEMINI_FREE_API_KEY, GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL,
                     LYRIA_MODEL, VEO_MODEL, VEO_RESOLUTION, VEO_PRICE_PER_SEC, IMAGE_PRICE,
                     SONG_PRICE, TEXT_PRICE_IN_PER_M, TEXT_PRICE_OUT_PER_M)
@@ -138,9 +139,14 @@ def free_client():
 
 
 def _text_call(make, what: str, attempts: int = 4):
-    """Text-only work: the free key first (costs nothing), the paid key if it is busy.
+    """Text-only work: never fall back to a paid key in strict free mode.
     `make(c)` builds the request for client c. Paid text use is recorded."""
     free = free_client()
+    if config.FREE_ONLY:
+        if free is None:
+            raise GeminiError("Strict free mode: set GEMINI_FREE_API_KEY for optional free-tier text, "
+                              "or use the offline template.")
+        return _call(lambda: make(free), what, attempts=2)
     if free is not None:
         try:
             return _call(lambda: make(free), what, attempts=2)
@@ -273,6 +279,8 @@ def _mime(path: Path) -> str:
 
 def image(prompt: str, references: list[Path], dest: Path) -> Path:
     """Generate one 16:9 image. `references` hold the characters on-model."""
+    if config.FREE_ONLY:
+        raise GeminiError("Gemini image generation is disabled in strict free mode.")
     from google.genai import types
     contents = [types.Part.from_bytes(data=r.read_bytes(), mime_type=_mime(r))
                 for r in references if r and r.exists()]
@@ -305,6 +313,8 @@ def _save_as_jpeg(data: bytes, dest: Path):
 
 def song(prompt: str, dest: Path) -> Path:
     """Full song with vocals from Lyria. Saved as MP3."""
+    if config.FREE_ONLY:
+        raise GeminiError("Lyria song generation is disabled in strict free mode.")
     from google.genai import types
     resp = _call(lambda: client().models.generate_content(
         model=LYRIA_MODEL, contents=prompt,
@@ -381,6 +391,8 @@ def animate(first_frame: Path, prompt: str, seconds: int, dest: Path,
     Animate one shot with Veo from its first frame (keeps the characters on-model).
     Veo also makes sound; the assembler drops it and uses the song.
     """
+    if config.FREE_ONLY:
+        raise GeminiError("Veo video generation is disabled in strict free mode.")
     from google.genai import types
     image = types.Image(image_bytes=first_frame.read_bytes(), mime_type=_mime(first_frame))
     # Veo 3.1 Lite rejects `negativePrompt`, so what to avoid goes into the prompt text.

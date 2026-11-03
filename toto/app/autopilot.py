@@ -34,8 +34,8 @@ DEFAULTS = {
     "slots": "Daily 20:00",
     "buffer": "3",
     "max_per_day": "1",
-    "lang": "balanced",
-    "auto_approve": "0",
+    "lang": "global_balanced",
+    "auto_approve": "1",
     "theme": ("original Toto & Mimi preschool learning-song series for ages 2-5: teach one "
               "clear idea per episode through a catchy chorus, simple actions, and a warm "
               "beginning-middle-end; use culturally natural language, never imitate another "
@@ -54,7 +54,7 @@ TOPIC_BANK = [
     # 3. Vehicles & Transportation (Hyper-Viral for Toddlers)
     "wheels on the bus go round and round", "vehicles that go vroom", "fire truck to the rescue",
     "excavator and big construction trucks", "train chugga chugga choo choo", "traffic lights red yellow green",
-    # 4. Animals & Sounds (Cocomelon & ChuChu TV Core Engagement)
+    # 4. Animals & Sounds
     "wild animals and their sounds", "farm animals on old macdonald farm", "five little ducks swimming away",
     "sea creatures swimming under water", "birds singing in the morning sky", "insects and busy bees in the garden",
     "dinosaur stomp and roar",
@@ -254,7 +254,7 @@ def pick_topic() -> str:
         if config.GEMINI_API_KEY:
             from pipeline import gemini
             raw = gemini.plan_json(
-                "You plan a high-growth kids YouTube channel competing with Cocomelon and ChuChu TV. Reply with JSON only.",
+                "You plan an original, family-friendly kids YouTube channel. Reply with JSON only.",
                 f"Channel theme: {setting('theme')}.\nAlready made (do not repeat or near-repeat): "
                 f"{sorted(used)[:200]}.\nSuggest 5 high-CTR, viral, evergreen toddler song topics (ages 2-5). "
                 "Focus on universal concepts: counting, colors, vehicles, daily habits, animals, or phonics. "

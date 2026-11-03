@@ -8,6 +8,7 @@ Returns a plan dict with keys:
   lyrics, suno_style, scenes
 """
 import json, re, sys
+import config
 from config import (ANTHROPIC_API_KEY, CLAUDE_MODEL, DEFAULT_LANG,
                     GEMINI_TEXT_MODEL, resolved_provider,
                     TOTO, MIMI, STYLE_SUFFIX, SUNO_STYLE, lang as lang_cfg)
@@ -59,7 +60,7 @@ Target language: {lang_name} ({lang_native})
 
 The song must:
 - {lyric_rule}
-- Follow preschool psychology (ChuChu TV & Cocomelon standard): high-retention melodic hooks, repetitive call-and-response, joyful upbeat rhythm, and positive encouragement
+- Use preschool-friendly writing: catchy melodic hooks, repetitive call-and-response, joyful rhythm, and positive encouragement
 - Have {n_scenes} distinct visual scenes numbered 1..{n_scenes}
 - Include exactly ONE scene with role "chorus_hero" (the most energetic, viral dancing chorus moment)
 - Be tailored for 2-5 year olds with simple, memorable phonetics and clear rhymes
@@ -176,7 +177,11 @@ def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> 
         ],
     }
 
-    raw_lines = lyrics_by_lang.get(lang, lyrics_by_lang["en"])
+    if lang not in lyrics_by_lang:
+        raise RuntimeError(
+            f"No offline lyrics template for {lang}; configure a free-tier text key "
+            "or provide a verified translation.")
+    raw_lines = lyrics_by_lang[lang]
     full_lyrics = "\n\n".join(raw_lines)
 
     actions = [
@@ -197,7 +202,7 @@ def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> 
         title, prompt_desc, motion, lyric_text = actions[idx]
         role = "chorus_hero" if (sid == n_scenes // 2 or (sid == 4 and n_scenes >= 4)) else ("intro" if sid == 1 else ("outro" if sid == n_scenes else "verse"))
         prompt = (
-            f"A vibrant 3D Pixar-style children's cartoon frame featuring Toto (a cheerful orange ginger kitten with amber eyes wearing blue overalls) "
+            f"A vibrant original 3D children's cartoon frame featuring Toto (a cheerful orange ginger kitten with amber eyes wearing blue overalls) "
             f"and Mimi (a gentle white rabbit girl with lavender floral dress) together in the central 70% of the 16:9 widescreen canvas with comfortable border breathing room. "
             f"{prompt_desc}. Soft cinematic rim lighting, 8k resolution, joyful preschool cartoon aesthetic, completely clean uncluttered background."
         )
@@ -245,6 +250,7 @@ def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> 
         "suno_style": "Joyful upbeat preschool nursery rhyme, acoustic guitar, clapping rhythm, glockenspiel, children choir, 122 BPM",
         "scenes": scenes,
         "lang": lang,
+        "generation": {"lyrics": "offline_template", "verified": False},
     }
 
 
@@ -263,13 +269,16 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
         lang_name=cfg["name"], lang_native=cfg["native"],
         lyric_rule=cfg["lyric_rule"],
     )
-    if resolved_provider("llm") == "gemini":
+    provider = resolved_provider("llm")
+    if provider == "local":
+        return _fallback_plan(topic, n_scenes, lang)
+    if provider == "gemini":
         from pipeline import gemini
         print(f"   Calling Gemini ({GEMINI_TEXT_MODEL}) for {cfg['name']}...")
         try:
             raw = gemini.plan_json(_system(lang), prompt).strip()
         except Exception as e:
-            if ANTHROPIC_API_KEY:
+            if not config.FREE_ONLY and ANTHROPIC_API_KEY:
                 print(f"   Gemini plan failed ({e}); falling back to Claude...")
                 try:
                     raw = _claude(prompt, lang, cfg)

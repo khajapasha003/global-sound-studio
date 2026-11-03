@@ -414,7 +414,7 @@ def _providers() -> dict:
     """Which service each production step uses, and whether its key is present."""
     import config
     has = {
-        "gemini": bool(config.GEMINI_API_KEY),
+        "gemini": bool(config.GEMINI_FREE_API_KEY if config.FREE_ONLY else config.GEMINI_API_KEY),
         "claude": bool(os.getenv("ANTHROPIC_API_KEY")),
         "leonardo": bool(os.getenv("LEONARDO_API_KEY")),
         "kling": bool(os.getenv("KLING_ACCESS_KEY") and os.getenv("KLING_SECRET_KEY")),
@@ -422,6 +422,8 @@ def _providers() -> dict:
         "veo": bool(config.GEMINI_API_KEY) and shutil.which("ffmpeg") is not None,
         "manual": True,
         "lyria": bool(config.GEMINI_API_KEY),
+        "local": True,
+        "free": True,
     }
     out = {}
     for step in ("llm", "image", "video", "song"):

@@ -4,9 +4,10 @@ Automates the pipeline we ran by hand for "Good Morning Song", "Idli Dosa
 Song" and "Magic Box Colors" — with the one fix that mattered: **the song is
 analysed first and every visual obeys its timing map.**
 
-Publishes localized Telugu, English, Tamil, and Hindi videos to **one
-YouTube channel** with one shared OAuth token, and ships a local control
-dashboard. Instagram Reels remain disabled unless explicitly configured.
+The app is configured for 11 languages and can publish to YouTube, Facebook,
+and Instagram when each integration has valid credentials and approval. It
+also ships a local control dashboard; strict-free mode and the quality gate
+below deliberately prevent degraded renders from being auto-published.
 
 ## Security first
 
@@ -33,6 +34,19 @@ Put these in `data/`:
 - `master_reference.png` — the Toto + Mimi side-by-side image
 
 ## Verify before you spend anything
+
+Strict free mode is enabled by default (`FREE_ONLY=1`). It blocks paid Gemini,
+Claude, Leonardo, Kling, Veo, and Lyria routes even when provider overrides are
+present. A separate `GEMINI_FREE_API_KEY` may be used for free-tier text only;
+quota errors never fall back to a paid key. Without it, lyrics use an offline
+template. Songs still require an uploaded audio file, images use the free
+fallback (unverified and not eligible for auto-approval), and video uses Ken
+Burns camera movement rather than 3D character animation. Auto-approval happens
+only when every quality check passes; warnings require review. Set `FREE_ONLY=0`
+only if you intentionally accept paid API usage.
+The offline lyric templates cover only six locales; the other configured
+languages fail explicitly instead of silently publishing English lyrics. A
+free-tier text key is required to generate those locales automatically.
 
 Every API has a test case. None of them spend image or video credits.
 

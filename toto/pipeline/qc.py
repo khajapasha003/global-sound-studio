@@ -129,6 +129,14 @@ def check(final: Path, song_seconds: float, p: dict, slots: list[dict],
         elif provider == "kling":
             add("characters", "WARN", "Character identity is prompt/reference-guided; review every animated clip")
 
+    generation = p.get("generation") or {}
+    if generation.get("verified") is False:
+        add("lyrics plan", "WARN", "Offline template used; topic, localization, and song fit are unverified")
+    image_report = p.get("free_image_report") or {}
+    if image_report.get("unverified_scenes"):
+        add("scene images", "WARN",
+            f"{len(image_report['unverified_scenes'])} free-fallback scene images are unverified")
+
     if shorts is not None:
         from config import SHORTS_PER_VIDEO
         issues = []

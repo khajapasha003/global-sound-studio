@@ -1,23 +1,19 @@
 """
 app/preflight.py
 ────────────────
-A LIVE check of every outside service a video needs, with the server's real
-keys, one small call each. It answers "will a render work?" in about 3 minutes
-for about $0.30, instead of finding out 30 minutes into a video. Offline tests
-use fakes of Google's APIs; only this proves the real ones accept our requests.
+A LIVE check of configured outside services. In strict free mode, paid image,
+video, and song checks are skipped; free text checks run only with a free-tier key.
 
   /check in Telegram        results come back to Telegram
   bash deploy/lightsail/live_check.sh   same, printed in the terminal
 
   1 text          Gemini text model answers JSON          (free key when set)
   2 audio         Gemini listens to a short sound         (how songs are timed and checked)
-  3 image         one first frame of Toto and Mimi        $0.067
+  3 image         one first frame of Toto and Mimi
   4 frame check   Gemini compares it with the character sheet
-  5 Veo           a 4 s 720p shot from that frame         $0.20
-                  (if Veo refuses it, a Toto-only shot is tried once more, $0.20,
-                   to tell a child-character refusal from any other)
+  5 Veo           a 4 s 720p shot from that frame
   6 YouTube       the channel the upload token belongs to (free)
-  7 song (--song) a short Lyria song                      $0.08, only when asked
+  7 song (--song) a short Lyria song
 """
 from __future__ import annotations
 
@@ -68,16 +64,18 @@ def run(song: bool = False, say=print) -> dict:
             traceback.print_exc()
         results.append({"name": name, "status": status, "detail": detail,
                         "secs": round(time.time() - t0, 1)})
-        say(f"{ {'PASS': '✅', 'WARN': '⚠️', 'WAIT': '⏳', 'FAIL': '❌'}[status]} {name}: {detail}")
+        say(f"{ {'PASS': '✅', 'WARN': '⚠️', 'WAIT': '⏳', 'FAIL': '❌', 'SKIP': '⏭️'}[status]} {name}: {detail}")
         return status
 
     before = spend.month_total()
-    ok, why = spend.can_continue(0.5, credits=False)
+    ok, why = spend.can_continue(0.5, credits=False) if not config.FREE_ONLY else (True, "")
     if not ok:
         say(f"⛔ {why}")
         return {"overall": "FAIL", "results": [{"name": "budget", "status": "FAIL", "detail": why}]}
 
     def text():
+        if config.FREE_ONLY and gemini.free_client() is None:
+            return "SKIP", "no free-tier text key; offline templates are used"
         raw = gemini.json_reply("Answer with JSON only.", 'Reply with {"ok": true, "word": "Toto"}',
                                 what="Live check text")
         data = _json(raw)
@@ -86,6 +84,8 @@ def run(song: bool = False, say=print) -> dict:
                ("FAIL", f"unexpected answer {raw[:120]!r}")
 
     def audio():
+        if config.FREE_ONLY and gemini.free_client() is None:
+            return "SKIP", "no free-tier text key; lyric timing and song checks will be estimated"
         tone = WORK / "tone.mp3"
         _tone(tone)
         raw = gemini.json_reply("Answer with JSON only.",
@@ -99,11 +99,15 @@ def run(song: bool = False, say=print) -> dict:
     action = "Toto and Mimi wave hello and bounce happily in a sunny garden full of flowers"
 
     def image():
+        if config.FREE_ONLY:
+            return "SKIP", "paid image generation is disabled in strict free mode"
         frame.unlink(missing_ok=True)
         gemini.image(shots._frame_prompt(action, "medium shot"), [Path(config.CHARACTER_REF)], frame)
         return "PASS", f"{config.GEMINI_IMAGE_MODEL} drew a 16:9 frame ({frame.stat().st_size // 1024} KB)"
 
     def frame_check():
+        if config.FREE_ONLY:
+            return "SKIP", "requires paid image generation, disabled in strict free mode"
         if not frame.exists():
             return "FAIL", "no frame to check (image step failed)"
         score, probs = shots.check_frame(frame, Path(config.CHARACTER_REF), action)
@@ -113,6 +117,8 @@ def run(song: bool = False, say=print) -> dict:
         return status, f"on-model {score:g}/10" + (f" — {'; '.join(probs)}" if probs else "")
 
     def veo():
+        if config.FREE_ONLY:
+            return "SKIP", "Veo is paid; strict free mode uses Ken Burns camera movement"
         from app import autopilot
         wait = autopilot.quota_wait()
         if wait:
@@ -160,6 +166,8 @@ def run(song: bool = False, say=print) -> dict:
         return "PASS", f"upload token works for channel '{items[0]['snippet']['title']}'"
 
     def lyria():
+        if config.FREE_ONLY:
+            return "SKIP", "Lyria is paid; upload a song to continue"
         dest = WORK / "song.mp3"
         dest.unlink(missing_ok=True)
         gemini.song("A 20-second cheerful children's jingle, two bright child voices sing in clear "
@@ -197,6 +205,8 @@ def run(song: bool = False, say=print) -> dict:
             "Send /credits <balance AI Studio shows> so I warn you before they run out.")
     statuses = {r["status"] for r in results}
     overall = next((s for s in ("FAIL", "WAIT", "WARN") if s in statuses), "PASS")
+    if overall == "PASS" and "SKIP" in statuses:
+        overall = "WARN"
     cost = spend.month_total() - before
     verdict = {"PASS": "✅ Everything works with the real keys. Videos can be made.",
                "WARN": "⚠️ Works, with the warnings above.",

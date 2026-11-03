@@ -49,6 +49,7 @@ STARTED: list = []
 def _setup():
     import config
     from app import db, notify, telegram_bot, jobs, autopilot
+    config.FREE_ONLY = False
     tmp = Path(tempfile.mkdtemp(prefix="totomimi_auto_"))
     db.DB_PATH = tmp / "auto.db"
     db.init(db.DB_PATH)

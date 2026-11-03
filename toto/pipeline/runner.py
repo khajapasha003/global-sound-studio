@@ -43,6 +43,8 @@ class BudgetReached(RuntimeError):
 
 def song_mode() -> str:
     """'lyria' (automatic songs) or 'manual' (Suno upload). Telegram /songs overrides toto.env."""
+    if config.FREE_ONLY:
+        return "manual"
     override = db.get_config("song_mode", "").strip().lower()
     if override in ("lyria", "auto", "free"):
         return "lyria"
@@ -58,6 +60,8 @@ def song_mode() -> str:
 
 def video_mode() -> str:
     """'kenburns' (free camera moves) or 'veo' (AI video). Telegram /video overrides toto.env."""
+    if config.FREE_ONLY:
+        return "kenburns"
     override = db.get_config("video_mode", "")
     return override if override in ("kenburns", "veo", "kling") else resolved_provider("video")
 
@@ -241,6 +245,12 @@ def render(video_id: int, progress: Progress) -> dict:
         progress(20, f"Generating {len(p['scenes'])} scene images ({resolved_provider('image')})")
         imgs = images.generate_all(p["scenes"], job / "images_v2", on_scene=lambda done, total:
                                    progress(20 + 25 * done // total, f"Scene image {done}/{total}"))
+        free_report = job / "images_v2" / "_free_generation.json"
+        if config.FREE_ONLY and free_report.exists():
+            p["free_image_report"] = json.loads(free_report.read_text(encoding="utf-8"))
+            _save(job, p)
+        else:
+            p.pop("free_image_report", None)
         db.set_stage(video_id, "images_done")
 
         # ---------- 5. CLIPS (Kling, skips clips already on disk) ----------
@@ -308,7 +318,7 @@ def render(video_id: int, progress: Progress) -> dict:
     db.set_stage(video_id, "awaiting_approval")
     progress(100, "Rendered. Waiting for your approval in Telegram or the dashboard.")
     return {"video_path": media_path(final), "thumb_path": media_path(thumb),
-            "shorts": len(shorts)}
+            "shorts": len(shorts), "quality": q["overall"]}
 
 
 def publish(video_id: int, progress: Progress) -> dict:

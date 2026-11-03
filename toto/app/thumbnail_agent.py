@@ -24,8 +24,8 @@ class ThumbnailAgent:
         
         # In production, this calls OpenAI DALL-E 3 or Flux via AI Gateway
         prompts = [
-            f"Pixar style, Toto the kitten playing with {video['topic']}, bright colors, high quality, 3D render",
-            f"Close up of Mimi the baby laughing with {video['topic']}, Pixar style, warm lighting, cinematic",
+            f"Original 3D cartoon style, Toto the kitten playing with {video['topic']}, bright colors, high quality render",
+            f"Close up of Mimi the bunny laughing with {video['topic']}, warm lighting, cinematic composition",
             f"Toto and Mimi together exploring {video['topic']}, vibrant educational theme, kids cartoon style"
         ]
         

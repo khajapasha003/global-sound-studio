@@ -61,6 +61,147 @@ SENT: list = []
 ALERTS: list = []
 
 
+def test_strict_free_mode():
+    import config
+    from app import autopilot
+    from pipeline import gemini, images, lyrics, runner
+
+    db = _db("strict_free")
+    saved = {
+        "free_only": config.FREE_ONLY,
+        "api_key": config.GEMINI_API_KEY,
+        "free_key": config.GEMINI_FREE_API_KEY,
+        "gemini_api_key": gemini.GEMINI_API_KEY,
+        "gemini_free_key": gemini.GEMINI_FREE_API_KEY,
+        "client": gemini.client,
+        "free_client": gemini.free_client,
+        "plan_json": gemini.plan_json,
+        "fallback_image": images._generate_fallback_image,
+        "claude_key": lyrics.ANTHROPIC_API_KEY,
+        "claude": lyrics._claude,
+        "song_mode": db.get_config("song_mode", ""),
+        "video_mode": db.get_config("video_mode", ""),
+        "lang": db.get_config("autopilot_lang", ""),
+    }
+    paid_calls = []
+    try:
+        config.FREE_ONLY = True
+        config.GEMINI_API_KEY = gemini.GEMINI_API_KEY = "paid-test-key"
+        config.GEMINI_FREE_API_KEY = gemini.GEMINI_FREE_API_KEY = None
+        gemini.client = lambda: paid_calls.append("text") or None
+        gemini.free_client = lambda: None
+        db.set_config("song_mode", "lyria")
+        db.set_config("video_mode", "veo")
+        db.set_config("autopilot_lang", "")
+        if [config.resolved_provider(k) for k in ("llm", "image", "video", "song")] != [
+                "local", "free", "kenburns", "manual"]:
+            return bad("16.18 strict free mode", "paid provider selection was not overridden")
+        if runner.song_mode() != "manual" or runner.video_mode() != "kenburns":
+            return bad("16.18 strict free mode", "database overrides enabled a paid provider")
+        from app import spend
+        if not spend.can_start_new()[0] or not spend.can_continue(1000)[0]:
+            return bad("16.18 strict free mode", "a $0 render was blocked by the spend guard")
+        try:
+            gemini.json_reply("system", "prompt")
+            return bad("16.18 strict free mode", "text unexpectedly bypassed missing free key")
+        except gemini.GeminiError:
+            pass
+        for operation in (lambda: gemini.image("prompt", [], _TMP / "paid.jpg"),
+                          lambda: gemini.song("prompt", _TMP / "paid.mp3"),
+                          lambda: gemini.animate(_TMP / "frame.jpg", "prompt", 4,
+                                                 _TMP / "paid.mp4")):
+            try:
+                operation()
+                return bad("16.18 strict free mode", "a paid media call was not blocked")
+            except gemini.GeminiError:
+                pass
+        if paid_calls:
+            return bad("16.18 strict free mode", f"paid text client used: {paid_calls}")
+
+        images._generate_fallback_image = lambda scene, dest, reference=None: (
+            dest.parent.mkdir(parents=True, exist_ok=True), dest.write_bytes(b"free image"), dest)[-1]
+        result = images.generate_all([{"id": 1}], _TMP / "strict_free_images")
+        report = json.loads((_TMP / "strict_free_images" / "_free_generation.json").read_text(
+            encoding="utf-8"))
+        if not result[1].exists() or report.get("unverified_scenes") != [1]:
+            return bad("16.18 strict free mode", "free fallback report did not mark output unverified")
+        if autopilot.DEFAULTS["lang"] != "global_balanced" or \
+                autopilot._selected_languages() != list(config.ALL_LANGUAGES):
+            return bad("16.18 strict free mode", "autopilot does not cover every configured language")
+        if lyrics._fallback_plan("colors", 1, "te").get("generation", {}).get("verified") is not False:
+            return bad("16.18 strict free mode", "offline lyrics fallback was not marked unverified")
+        config.GEMINI_FREE_API_KEY = gemini.GEMINI_FREE_API_KEY = "free-test-key"
+        lyrics.ANTHROPIC_API_KEY = "paid-claude-key"
+        claude_calls = []
+        def paid_claude(*args, **kwargs):
+            claude_calls.append(True)
+            raise RuntimeError("paid Claude must stay disabled")
+        lyrics._claude = paid_claude
+        gemini.plan_json = lambda *a, **k: (_ for _ in ()).throw(
+            gemini.GeminiError("free-tier quota exhausted"))
+        plan = lyrics.generate("colors", 1, "te")
+        if plan.get("generation", {}).get("verified") is not False or claude_calls:
+            return bad("16.18 strict free mode", "free quota fell through to paid Claude")
+        try:
+            lyrics._fallback_plan("colors", 1, "ar")
+            return bad("16.18 strict free mode", "unsupported offline locale silently used English lyrics")
+        except RuntimeError as e:
+            if "no offline lyrics template" not in str(e).lower():
+                return bad("16.18 strict free mode", f"unsupported locale error unclear: {e}")
+    finally:
+        config.FREE_ONLY = saved["free_only"]
+        config.GEMINI_API_KEY = saved["api_key"]
+        config.GEMINI_FREE_API_KEY = saved["free_key"]
+        gemini.GEMINI_API_KEY = saved["gemini_api_key"]
+        gemini.GEMINI_FREE_API_KEY = saved["gemini_free_key"]
+        gemini.client = saved["client"]
+        gemini.free_client = saved["free_client"]
+        gemini.plan_json = saved["plan_json"]
+        images._generate_fallback_image = saved["fallback_image"]
+        lyrics.ANTHROPIC_API_KEY = saved["claude_key"]
+        lyrics._claude = saved["claude"]
+        db.set_config("song_mode", saved["song_mode"])
+        db.set_config("video_mode", saved["video_mode"])
+        db.set_config("autopilot_lang", saved["lang"])
+    return ok("16.18 strict free mode",
+              "paid routes blocked, $0 spend allowed, fallbacks marked, all languages selected")
+
+
+def test_auto_approval_qc_gate():
+    db = _db("auto_approval_gate")
+    from app import autopilot, run_job, telegram_bot
+    from pipeline import runner
+
+    saved = (runner.render, telegram_bot.send_review, telegram_bot.send_preview_video,
+             db.get_config("autopilot_auto_approve", ""))
+    sent = []
+    runner.render = lambda video_id, progress: {"quality": "WARN"}
+    telegram_bot.send_review = lambda video_id: sent.append(("review", video_id))
+    telegram_bot.send_preview_video = lambda video_id, text: sent.append(("preview", video_id))
+    autopilot.set_setting("auto_approve", "1")
+    try:
+        db.create_song("warning-video", "qc gate", "QC gate", ["te"])
+        warning_video = db.list_videos()[0]
+        db.set_stage(warning_video["id"], "awaiting_approval")
+        run_job.main(db.create_job("render", warning_video["id"]))
+        if db.get_video(warning_video["id"])["stage"] != "awaiting_approval" or \
+                ("review", warning_video["id"]) not in sent:
+            return bad("16.19 auto-approval QC gate", "WARN render was auto-approved or not reviewed")
+
+        runner.render = lambda video_id, progress: {"quality": "PASS"}
+        db.create_song("passing-video", "qc gate pass", "QC gate pass", ["te"])
+        passing_video = next(v for v in db.list_videos() if v["slug"] == "passing-video")
+        db.set_stage(passing_video["id"], "awaiting_approval")
+        run_job.main(db.create_job("render", passing_video["id"]))
+        if db.get_video(passing_video["id"])["stage"] != "approved" or \
+                ("preview", passing_video["id"]) not in sent:
+            return bad("16.19 auto-approval QC gate", "PASS render was not auto-approved")
+    finally:
+        runner.render, telegram_bot.send_review, telegram_bot.send_preview_video = saved[:3]
+        db.set_config("autopilot_auto_approve", saved[3])
+    return ok("16.19 auto-approval QC gate", "WARN requires review; only PASS can auto-approve")
+
+
 class State:
     song_scores: list = []          # clarity per song check, in order
     voice_scores: list = []
@@ -114,6 +255,8 @@ def _install(refuse_words=()):
 
 def _db(name):
     from app import db
+    import config
+    config.FREE_ONLY = False
     db.DB_PATH = _TMP / f"{name}.db"
     db.init(db.DB_PATH)
     return db
@@ -452,6 +595,7 @@ def test_quality_gate():
 
 def test_make_now():
     db = _db("make")
+    db.set_config("video_mode", "veo")          # the budget scenario needs the $6 animation estimate
     tg = _telegram()
     from app import autopilot, jobs, spend
     import config
@@ -635,6 +779,7 @@ def _depleted_402(models):
 def test_credits():
     """Prepaid credits: counted down, warned early, a 402 stops everything once, /check proves a top-up."""
     db = _db("credits")
+    db.set_config("video_mode", "veo")          # $3.50 left is below the next $6 video estimate
     tg = _telegram()
     from app import preflight, run_job, spend
     from pipeline import gemini, runner, upload
@@ -1353,7 +1498,7 @@ def run():
         import google.genai  # noqa: F401
     except Exception as e:
         return [skip("quality suite", f"google-genai not installed: {e}", "pip install google-genai")]
-    return [timed(t) for t in (test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
+    return [timed(t) for t in (test_strict_free_mode, test_auto_approval_qc_gate, test_spend, test_free_key, test_song_check, test_voice, test_frame_check,
                                test_editing, test_signature, test_quality_gate, test_make_now,
                                test_full_render, test_live_check, test_credits, test_daily_limit, test_hands_free,
                                test_posting, test_reels, test_veo_busy)]

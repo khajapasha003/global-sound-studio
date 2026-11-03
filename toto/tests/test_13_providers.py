@@ -111,6 +111,7 @@ class FakeModels:
 def _install_fake():
     import config
     from pipeline import gemini
+    config.FREE_ONLY = False
     config.GEMINI_API_KEY = "test-key"
     fake = SimpleNamespace(models=FakeModels())
     gemini._CLIENT = fake
