@@ -23,6 +23,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
+import config
 from config import OUTPUT, CONTACT_EMAIL, LANGUAGES, SONG_PRICE, resolved_provider
 from app import db
 
