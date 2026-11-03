@@ -225,6 +225,66 @@ def generate_all(scenes: list, out_dir: Path,
 
 
 
+def _generate_fallback_image(scene: dict, dest: Path, reference: Path | None = None) -> Path:
+    """Generate high-quality 1344x768 widescreen scene image at $0 cost.
+    Tries free AI generation (Pollinations) first; falls back to master character
+    reference composition so characters are always 100% on-model and the pipeline
+    never halts."""
+    import urllib.parse, urllib.request, io
+    from PIL import Image
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    prompt_text = scene.get("prompt", "")
+    sid = scene.get("id", 1)
+
+    # 1. Try free AI generation (Pollinations) with strong Pixar 3D prompt
+    full_prompt = (
+        f"Pixar 3D style preschool cartoon, two cute main characters: Toto (ginger tabby kitten boy in blue overalls) and Mimi (fluffy white bunny girl in yellow dress), {prompt_text}, safe central framing, bright vibrant colors, 8k resolution, cinematic lighting, joyful preschool animation"
+    )
+    url = f"https://image.pollinations.ai/prompt/{urllib.parse.quote(full_prompt)}?width=1344&height=768&nologo=true&seed={sid * 137}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = resp.read()
+        if len(data) > 5000:
+            img = Image.open(io.BytesIO(data))
+            if img.size != (_W, _H):
+                img = img.resize((_W, _H), Image.Resampling.LANCZOS)
+            img.convert("RGB").save(dest, "JPEG", quality=95)
+            return dest
+    except Exception as e:
+        print(f"      [INFO] Free AI image generator unavailable ({e}); composing from master character reference...")
+
+    # 2. Master reference composition
+    ref_path = Path(reference or CHARACTER_REF)
+    if not ref_path.exists():
+        ref_path = Path(__file__).resolve().parent.parent / "data" / "master_reference.png"
+
+    if ref_path.exists():
+        ref_img = Image.open(ref_path).convert("RGBA")
+        canvas = Image.new("RGB", (_W, _H), (135, 206, 235))  # cheerful preschool sky blue
+
+        w_target = int(_W * 0.75)
+        h_target = int(ref_img.height * (w_target / ref_img.width))
+        if h_target > int(_H * 0.95):
+            h_target = int(_H * 0.95)
+            w_target = int(ref_img.width * (h_target / ref_img.height))
+
+        resized_ref = ref_img.resize((w_target, h_target), Image.Resampling.LANCZOS)
+        x_offset = (_W - w_target) // 2
+        y_offset = (_H - h_target) // 2
+
+        if resized_ref.mode == "RGBA":
+            canvas.paste(resized_ref, (x_offset, y_offset), resized_ref)
+        else:
+            canvas.paste(resized_ref, (x_offset, y_offset))
+
+        canvas.save(dest, "JPEG", quality=95)
+        return dest
+
+    raise RuntimeError(f"Could not generate scene image for scene {sid} - no image source available.")
+
+
 def generate_all_gemini(scenes: list, out_dir: Path,
                         reference: Path | None = None, on_scene=None) -> dict:
     """
