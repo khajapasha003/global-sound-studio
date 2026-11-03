@@ -141,7 +141,7 @@ def plan(video_id: int, progress: Progress, scenes: int = 11) -> tuple[dict, Pat
         p = _load(job)
     else:
         from pipeline import lyrics
-        progress(3, f"Writing lyrics + scene plan ({LANGUAGES[v['lang']]['name']})")
+        progress(3, f"Writing lyrics + scene plan ({config.lang(v['lang'])['name']})")
         p = lyrics.generate(v["topic"], scenes, v["lang"])
         p["lang"] = v["lang"]
         _save(job, p)
@@ -256,7 +256,7 @@ def render(video_id: int, progress: Progress) -> dict:
 
     progress(88, "Thumbnail")
     thumb = thumbnail.build(hero_image, p["title"].split("|")[0].strip(),
-                            f"{LANGUAGES[lang]['name']} Song", job / "thumbnail_v2.jpg")
+                            f"{config.lang(lang)['name']} Song", job / "thumbnail_v2.jpg")
 
     progress(92, "Cutting shorts")
     import config

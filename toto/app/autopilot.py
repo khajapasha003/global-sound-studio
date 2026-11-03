@@ -554,7 +554,11 @@ def make_all(topic: str | None = None, langs: list[str] | None = None) -> tuple[
     while slug in existing:
         slug, n = f"{base}-{n}", n + 1
     song_id = db.create_song(slug, topic, "", target_langs)
-    vids = [v["id"] for v in db.list_videos() if v["song_id"] == song_id]
+    vids = []
+    for lg in target_langs:
+        match = next((v["id"] for v in db.list_videos(lang=lg) if v["song_id"] == song_id), None)
+        if match:
+            vids.append(match)
     db.audit("telegram", "make_all", f"song {song_id} ({slug}): {topic} ({', '.join(target_langs)})")
 
     first_vid = vids[0] if vids else None

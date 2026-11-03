@@ -150,6 +150,22 @@ def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> 
             "[Chorus]\nடோட்டோ மற்றும் மிமி பாடல், அனைவருக்கும் பிடிக்கும்!\nClapping hands together, jumping in the sun!\nமகிழ்ச்சியாகக் கற்றுக்கொள்வோம், உற்சாகமாய் ஆடுவோம்!\nLearning every number, having so much fun!",
             "[Outro]\nநன்றாகக் கற்றுக்கொண்டோம், அருமை குழந்தைகளே!\nGood job everyone, hip hip hooray!\nமீண்டும் சந்திப்போம், போய் வருகிறோம்!\nSee you very soon, have a wonderful day!",
         ],
+        "es": [
+            "[Intro]\n¡Hola amiguitos! ¿Están listos para cantar y aprender con Toto y Mimi?\n¡Vamos a aplaudir y bailar juntos!",
+            "[Verse 1]\nUno, dos, tres, ¡vamos a contar otra vez!\nMirando alrededor, ¡qué lindo es aprender!\nCuatro, cinco, seis, con Toto y Mimi cantaréis,\nSaltando con alegría, sonrisas encontraréis.",
+            "[Chorus]\n¡Salta, salta, aplaude ya, bailando bajo el sol!\n¡Aprender cada día es una fiesta de amor!\nCon Toto y Mimi, amigos de verdad,\n¡Cantando juntos con felicidad!",
+            "[Verse 2]\nSiete, ocho, nueve, ¡qué bien se siente!\nContando todos juntos, alegres y sonrientes,\n¡Ahora viene el diez, gritamos otra vez!\n¡Somos muy inteligentes, niños excelentes!",
+            "[Chorus]\n¡Salta, salta, aplaude ya, bailando bajo el sol!\n¡Aprender cada día es una fiesta de amor!\nCon Toto y Mimi, amigos de verdad,\n¡Cantando juntos con felicidad!",
+            "[Outro]\n¡Hurra! ¡Qué bien lo hicieron!\n¡Choca esos cinco y hasta la próxima! ¡Adiós, adiós!",
+        ],
+        "pt": [
+            "[Intro]\nOlá amiguinhos! Vamos cantar e aprender com Toto e Mimi?\nVamos bater palminhas e dançar juntos!",
+            "[Verse 1]\nUm, dois, três, vamos contar outra vez!\nOlhe ao redor, que lindo é aprender!\nQuatro, cinco, seis, com Toto e Mimi vocês vão ver,\nPulando de alegria e crescendo pra valer!",
+            "[Chorus]\nPula, pula, bate palma, dançando ao sol!\nAprender todo dia é um lindo carrossel!\nCom Toto e Mimi, amigos do coração,\nCantando juntos uma linda canção!",
+            "[Verse 2]\nSete, oito, nove, que sensação boa!\nContando todo mundo numa festa tão boa,\nAgora vem o dez, vamos falar outra vez!\nSomos muito espertos, campeões desta vez!",
+            "[Chorus]\nPula, pula, bate palma, dançando ao sol!\nAprender todo dia é um lindo carrossel!\nCom Toto e Mimi, amigos do coração,\nCantando juntos uma linda canção!",
+            "[Outro]\nViva! Parabéns amiguinhos!\nBate aqui na mão e até a próxima! Tchau, tchau!",
+        ],
         "en": [
             "[Intro]\nWelcome little friends! Are you ready to learn with Toto and Mimi?\nLet us clap our hands and sing together!",
             "[Verse 1]\nOne, two, three, counting happy and free!\nLooking all around, tell me what you see!\nFour, five, six, learning easy tricks!\nWith Toto and Mimi, singing joyful beats!",
@@ -201,6 +217,8 @@ def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> 
         "te": "తోటో మిమి సరదా పాట",
         "hi": "तोतो और मिमी का बालगीत",
         "ta": "டோட்டோ மற்றும் மிமி பாடல்",
+        "es": "Canciones Infantiles Toto & Mimi",
+        "pt": "Músicas Infantis Toto & Mimi",
         "en": "Toto & Mimi Kids Songs",
     }.get(lang, "Toto & Mimi Kids Songs")
 
