@@ -44,7 +44,13 @@ class BudgetReached(RuntimeError):
 def song_mode() -> str:
     """'lyria' (automatic songs) or 'manual' (Suno upload). Telegram /songs overrides toto.env."""
     override = db.get_config("song_mode", "")
-    return override if override in ("lyria", "manual") else resolved_provider("song")
+    if override in ("lyria", "auto", "free"):
+        return "lyria"
+    if override in ("manual", "suno"):
+        return "manual"
+    if video_mode() in ("kenburns", "free"):
+        return "lyria"
+    return resolved_provider("song")
 
 
 def video_mode() -> str:

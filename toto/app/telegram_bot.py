@@ -303,13 +303,16 @@ def _on_button(cb: dict):
         send(f"🔁 #{video_id}: new pictures and animation with the same song "
              f"(about ${spend.typical_video():.2f} again).")
     elif action == "rt":
+        from app import jobs
+        with db.connect() as c:
+            c.execute("UPDATE videos SET stage='planned', error='' WHERE id=?", (video_id,))
+            c.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE video_id=? AND status='failed'", (video_id,))
         autopilot.allow_retry(video_id)
         db.audit("telegram", "video_retry", f"video {video_id}")
         _answer(cb, "Retrying")
-        from app import jobs
         if not jobs.busy():
             jobs.start("render", video_id, "telegram")
-            send(f"🚀 Started render of #{video_id} right now!")
+            send(f"🚀 Started render of #{video_id} ({v['lang']}) right now!")
         else:
             send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
     else:
@@ -361,29 +364,46 @@ def _on_message(msg: dict):
     elif cmd in ("/clear", "/reset"):
         from app import spend, jobs
         spend.clear_credits()
-        with db.connect() as c:
-            c.execute("UPDATE videos SET stage='planned', error='' WHERE stage='failed'")
+        db.set_config("song_mode", "lyria")
+        db.set_config("video_mode", "kenburns")
+        with db.connect() as conn:
+            conn.execute("UPDATE videos SET stage='planned', error='' WHERE stage IN ('failed', 'song_pending')")
+            conn.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE status='failed'")
+        for v in db.list_videos():
+            if v["stage"] in ("planned", "song_pending"):
+                db.set_config(f"autopilot_retry_ok_{v['id']}", db.now())
         first = next((v for v in db.list_videos() if v["stage"] == "planned"), None)
         started_msg = ""
         if first and not jobs.busy():
             jobs.start("render", first["id"], "telegram")
             started_msg = f"\n🚀 Started render of #{first['id']} ({first['lang']}) right now!"
-        send(f"🧹 Cleared credits depleted guard and reset stopped video(s). "
-             f"Ready to make videos in 100% Free Mode ($0 cost)!{started_msg}")
+        send(f"🧹 Cleared credits guard, unblocked all stopped/pending videos, and enabled 100% Free Auto Songs!{started_msg}")
     elif cmd == "/retry":
         from app import spend, jobs
         spend.clear_credits()
+        db.set_config("song_mode", "lyria")
         failed = autopilot.stopped_videos()
         if arg.strip().lstrip("#").isdigit():
-            failed = [v for v in failed if v["id"] == int(arg.strip().lstrip("#"))]
-        if not failed:
-            return send("Nothing has failed. /status shows what is in production.")
-        v = max(failed, key=lambda x: x["id"])
+            target_id = int(arg.strip().lstrip("#"))
+            v = db.get_video(target_id)
+        elif failed:
+            v = max(failed, key=lambda x: x["id"])
+        else:
+            planned = [v for v in db.list_videos() if v["stage"] in ("planned", "song_pending")]
+            if planned:
+                v = max(planned, key=lambda x: x["id"])
+            else:
+                return send("Nothing has failed or pending. /status shows what is in production.")
+        if not v:
+            return send("Video not found.")
+        with db.connect() as conn:
+            conn.execute("UPDATE videos SET stage='planned', error='' WHERE id=?", (v["id"],))
+            conn.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE video_id=? AND status='failed'", (v["id"],))
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
         if not jobs.busy():
             jobs.start("render", v["id"], "telegram")
-            send(f"🚀 Started render of #{v['id']} right now!")
+            send(f"🚀 Started render of #{v['id']} ({v['lang']}) right now!")
         else:
             send(f"🔁 #{v['id']} queued to retry on the next tick.")
     elif cmd == "/check":
