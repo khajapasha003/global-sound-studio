@@ -251,7 +251,6 @@ GLOBAL_LANGUAGES = {
 
 ALL_LANGUAGES = {**LANGUAGES, **GLOBAL_LANGUAGES}
 # Merge all global languages into LANGUAGES dict for backward compatibility
-LANGUAGES.update(GLOBAL_LANGUAGES)
 DEFAULT_LANG = "te"
 
 

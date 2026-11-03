@@ -305,16 +305,11 @@ def _on_button(cb: dict):
     elif action == "rt":
         from app import jobs
         with db.connect() as c:
-            c.execute("UPDATE videos SET stage='planned', error='' WHERE id=?", (video_id,))
             c.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE video_id=? AND status='failed'", (video_id,))
         autopilot.allow_retry(video_id)
         db.audit("telegram", "video_retry", f"video {video_id}")
         _answer(cb, "Retrying")
-        if not jobs.busy():
-            jobs.start("render", video_id, "telegram")
-            send(f"🚀 Started render of #{video_id} ({v['lang']}) right now!")
-        else:
-            send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
+        send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
     else:
         _answer(cb, "Unknown button")
 
@@ -367,12 +362,13 @@ def _on_message(msg: dict):
         db.set_config("song_mode", "lyria")
         db.set_config("video_mode", "kenburns")
         with db.connect() as conn:
-            conn.execute("UPDATE videos SET stage='planned', error='' WHERE stage IN ('failed', 'song_pending')")
             conn.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE status='failed'")
         for v in db.list_videos():
-            if v["stage"] in ("planned", "song_pending"):
+            if v["stage"] in ("failed", "song_pending"):
+                autopilot.allow_retry(v["id"])
+            elif v["stage"] in ("planned", "song_ready"):
                 db.set_config(f"autopilot_retry_ok_{v['id']}", db.now())
-        first = next((v for v in db.list_videos() if v["stage"] == "planned"), None)
+        first = next((v for v in db.list_videos() if v["stage"] in ("planned", "song_ready")), None)
         started_msg = ""
         if first and not jobs.busy():
             jobs.start("render", first["id"], "telegram")
@@ -389,7 +385,7 @@ def _on_message(msg: dict):
         elif failed:
             v = max(failed, key=lambda x: x["id"])
         else:
-            planned = [v for v in db.list_videos() if v["stage"] in ("planned", "song_pending")]
+            planned = [v for v in db.list_videos() if v["stage"] in ("planned", "song_pending", "song_ready")]
             if planned:
                 v = max(planned, key=lambda x: x["id"])
             else:
@@ -397,15 +393,10 @@ def _on_message(msg: dict):
         if not v:
             return send("Video not found.")
         with db.connect() as conn:
-            conn.execute("UPDATE videos SET stage='planned', error='' WHERE id=?", (v["id"],))
             conn.execute("UPDATE jobs SET status='cancelled', updated_at='1970-01-01T00:00:00+00:00' WHERE video_id=? AND status='failed'", (v["id"],))
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
-        if not jobs.busy():
-            jobs.start("render", v["id"], "telegram")
-            send(f"🚀 Started render of #{v['id']} ({v['lang']}) right now!")
-        else:
-            send(f"🔁 #{v['id']} queued to retry on the next tick.")
+        send(f"🔁 #{v['id']} will be retried on the next autopilot tick.")
     elif cmd == "/check":
         from app import preflight
         song = "song" in arg.lower()

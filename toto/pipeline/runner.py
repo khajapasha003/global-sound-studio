@@ -43,14 +43,17 @@ class BudgetReached(RuntimeError):
 
 def song_mode() -> str:
     """'lyria' (automatic songs) or 'manual' (Suno upload). Telegram /songs overrides toto.env."""
-    override = db.get_config("song_mode", "")
+    override = db.get_config("song_mode", "").strip().lower()
     if override in ("lyria", "auto", "free"):
         return "lyria"
     if override in ("manual", "suno"):
         return "manual"
+    provider = resolved_provider("song")
+    if provider in ("lyria", "manual"):
+        return provider
     if video_mode() in ("kenburns", "free"):
         return "lyria"
-    return resolved_provider("song")
+    return "lyria"
 
 
 def video_mode() -> str:
@@ -266,7 +269,6 @@ def render(video_id: int, progress: Progress) -> dict:
                             f"{config.lang(lang)['name']} Song", job / "thumbnail_v2.jpg")
 
     progress(92, "Cutting shorts")
-    import config
     sections = ({ln["i"]: ln["section"] for ln in p["veo"]["lines"]} if p.get("veo") else None)
     windows = short_windows(slots, assemble.probe(final)["duration"], hero_slots, sections,
                             n=config.SHORTS_PER_VIDEO)
@@ -313,7 +315,6 @@ def publish(video_id: int, progress: Progress) -> dict:
     Short at its own free time after it. With an audited YouTube API project the
     server uploads them; without one (YouTube would lock them Private) it returns
     the pack for the operator to upload in YouTube Studio (app/run_job.py sends it)."""
-    import config
     from app import autopilot
 
     v = db.get_video(video_id)
