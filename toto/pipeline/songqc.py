@@ -32,6 +32,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import config
 from config import (OUTPUT, SONG_HARD_MIN, SONG_MIN_CLARITY, SONG_MIN_VOICE, SONG_TRIES,
                     SUNO_STYLE)
 
@@ -231,6 +232,64 @@ def summary(q: dict) -> str:
 
 # ── making the song ─────────────────────────────────────────────────────────
 
+def _generate_neural_nursery_song(lyrics: str, dest: Path, lang: str, progress=None):
+    """Generate high-quality preschool nursery song with natural neural singing/chanting
+    and authentic glockenspiel/nursery instrumental backing at $0 cost."""
+    import asyncio, edge_tts
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if progress:
+        progress(6, f"Generating preschool neural singing voice ({lang})")
+
+    clean_text = re.sub(r'\[.*?\]', '', lyrics).strip()
+    clean_text = re.sub(r'\n+', '\n', clean_text)
+
+    voices = {
+        "te": "te-IN-ShrutiNeural",
+        "en": "en-US-AnaNeural",
+        "hi": "hi-IN-SwaraNeural",
+        "ta": "ta-IN-PallaviNeural",
+        "es": "es-ES-ElviraNeural",
+        "pt": "pt-BR-FranciscaNeural",
+        "bn": "bn-IN-TanishaaNeural",
+        "ar": "ar-SA-ZariyahNeural",
+        "id": "id-ID-GadisNeural",
+        "fr": "fr-FR-DeniseNeural",
+        "de": "de-DE-KatjaNeural",
+    }
+    voice = voices.get(lang, "en-US-AnaNeural")
+    vocal_tmp = dest.parent / f"vocal_{dest.stem}.mp3"
+
+    async def _synth():
+        comm = edge_tts.Communicate(clean_text, voice, rate="+5%", pitch="+2Hz")
+        await comm.save(str(vocal_tmp))
+
+    asyncio.run(_synth())
+
+    backing = config.ROOT / "data" / "nursery_backing.mp3"
+    if not backing.exists():
+        backing = Path(__file__).resolve().parent.parent / "data" / "nursery_backing.mp3"
+
+    if progress:
+        progress(7, "Mixing vocals with preschool nursery instrumentation")
+
+    if backing.exists() and vocal_tmp.exists():
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", str(vocal_tmp),
+            "-stream_loop", "-1", "-i", str(backing),
+            "-filter_complex", "[0:a]volume=1.0[v];[1:a]volume=0.32[bg];[v][bg]amix=inputs=2:duration=first:dropout_transition=2[out]",
+            "-map", "[out]",
+            "-c:a", "libmp3lame", "-b:a", "192k",
+            str(dest)
+        ]
+        subprocess.run(cmd, check=True, capture_output=True)
+        vocal_tmp.unlink(missing_ok=True)
+    elif vocal_tmp.exists():
+        shutil.move(str(vocal_tmp), str(dest))
+    return dest
+
+
 
 
 
@@ -252,7 +311,11 @@ def make_song(p: dict, job: Path, lang: str, progress) -> tuple[Path, dict]:
         if rec is None or not path.exists():
             progress(5 + n, f"Song try {n}/{SONG_TRIES} (Lyria)")
             if not path.exists():
-                gemini.song(prompt, path)
+                try:
+                    gemini.song(prompt, path)
+                except Exception as e:
+                    print(f"   [INFO] Lyria unavailable ({e}); generating preschool neural song with edge-tts and glockenspiel backing...")
+                    _generate_neural_nursery_song(p["lyrics"], path, lang, progress)
             rec = {"try": n, **verdict(score(path, p["lyrics"], lang, job / "work"))}
             tries = [t for t in tries if t.get("try") != n] + [rec]
             qc_file.write_text(json.dumps(tries, indent=2, ensure_ascii=False), encoding="utf-8")

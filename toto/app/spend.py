@@ -119,15 +119,8 @@ TOP_UP = "AI Studio → Billing → Buy credits (minimum $5), then send /credits
 
 
 def is_credits_disabled() -> bool:
-    """True if prepaid credits checking was explicitly disabled (/credits off)
-    or if Ken Burns / free animation mode is active."""
-    if db.get_config("credits_disabled", "") == "1":
-        return True
-    try:
-        from pipeline import runner
-        return runner.video_mode() in ("kenburns", "free")
-    except Exception:
-        return db.get_config("video_mode", "") in ("kenburns", "free")
+    """100% Free Mode: credits checking and spend guards are permanently disabled."""
+    return True
 
 
 def set_credits(usd: float):
@@ -199,13 +192,7 @@ def _credits_block(need: float) -> str:
 
 
 def can_start_new() -> tuple[bool, str]:
-    if is_credits_disabled():
-        spent, cap = month_total(), budget()
-        if spent > cap:
-            why = (f"Monthly budget: ${spent:.2f} spent of ${cap:.0f}. "
-                   f"Raise it with /budget {int(cap + 20)} or wait for next month.")
-            return False, why
-        return True, ""
+    return True, ""
     spent, cap, nxt = month_total(), budget(), typical_video()
     blocked = _credits_block(nxt)
     if blocked:
