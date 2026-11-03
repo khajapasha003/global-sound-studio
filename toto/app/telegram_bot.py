@@ -306,7 +306,12 @@ def _on_button(cb: dict):
         autopilot.allow_retry(video_id)
         db.audit("telegram", "video_retry", f"video {video_id}")
         _answer(cb, "Retrying")
-        send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
+        from app import jobs
+        if not jobs.busy():
+            jobs.start("render", video_id, "telegram")
+            send(f"🚀 Started render of #{video_id} right now!")
+        else:
+            send(f"🔁 #{video_id} will be retried on the next autopilot tick.")
     else:
         _answer(cb, "Unknown button")
 
@@ -354,15 +359,19 @@ def _on_message(msg: dict):
             send(f"✅ Publish slots set: {autopilot.setting('slots')}")
         send("Next free slots (IST):\n" + "\n".join(_ist(s.isoformat()) for s in autopilot.free_slots(5)))
     elif cmd in ("/clear", "/reset"):
-        from app import spend
+        from app import spend, jobs
         spend.clear_credits()
-        stopped = autopilot.stopped_videos()
-        for v in stopped:
-            autopilot.allow_retry(v["id"])
-        send(f"🧹 Cleared credits depleted guard and reset {len(stopped)} stopped video(s). "
-             "Ready to make videos in 100% Free Mode ($0 cost)!")
+        with db.connect() as c:
+            c.execute("UPDATE videos SET stage='planned', error='' WHERE stage='failed'")
+        first = next((v for v in db.list_videos() if v["stage"] == "planned"), None)
+        started_msg = ""
+        if first and not jobs.busy():
+            jobs.start("render", first["id"], "telegram")
+            started_msg = f"\n🚀 Started render of #{first['id']} ({first['lang']}) right now!"
+        send(f"🧹 Cleared credits depleted guard and reset stopped video(s). "
+             f"Ready to make videos in 100% Free Mode ($0 cost)!{started_msg}")
     elif cmd == "/retry":
-        from app import spend
+        from app import spend, jobs
         spend.clear_credits()
         failed = autopilot.stopped_videos()
         if arg.strip().lstrip("#").isdigit():
@@ -372,7 +381,11 @@ def _on_message(msg: dict):
         v = max(failed, key=lambda x: x["id"])
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
-        send(f"🔁 #{v['id']} will be retried within a minute (Prepaid credits guard cleared).")
+        if not jobs.busy():
+            jobs.start("render", v["id"], "telegram")
+            send(f"🚀 Started render of #{v['id']} right now!")
+        else:
+            send(f"🔁 #{v['id']} queued to retry on the next tick.")
     elif cmd == "/check":
         from app import preflight
         song = "song" in arg.lower()
