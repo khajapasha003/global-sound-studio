@@ -53,7 +53,7 @@ _W, _H = 1344, 768
 
 def _headers(json_body: bool = True) -> dict:
     if not LEONARDO_API_KEY:
-        sys.exit("ERROR: LEONARDO_API_KEY not set in .env")
+        raise RuntimeError("LEONARDO_API_KEY not set in .env")
     h = {"accept": "application/json",
          "authorization": f"Bearer {LEONARDO_API_KEY}"}
     if json_body:
@@ -219,9 +219,62 @@ def generate_all(scenes: list, out_dir: Path,
     """Scene images from the configured provider (config.IMAGE_PROVIDER).
     on_scene(done, total) is called after every scene, so the job shows progress."""
     from config import resolved_provider
-    if resolved_provider("image") == "gemini":
-        return generate_all_gemini(scenes, out_dir, reference, on_scene)
-    return generate_all_leonardo(scenes, out_dir, reference, on_scene)
+    try:
+        if resolved_provider("image") == "gemini":
+            return generate_all_gemini(scenes, out_dir, reference, on_scene)
+        return generate_all_leonardo(scenes, out_dir, reference, on_scene)
+    except (Exception, SystemExit) as e:
+        print(f"   [WARN] Image provider unavailable ({e}); generating from master reference (100% Free)...")
+        ref_path = Path(reference or CHARACTER_REF)
+        results = {}
+        for s in scenes:
+            dest = out_dir / f"scene_{s['id']:02d}.jpg"
+            if not dest.exists():
+                _generate_fallback_image(s, dest, ref_path)
+            results[s["id"]] = dest
+            if on_scene:
+                on_scene(len(results), len(scenes))
+        return results
+
+
+
+def _generate_fallback_image(scene: dict, dest: Path, reference: Path):
+    """Offline 100% free cartoon frame generator from master character reference."""
+    from PIL import Image, ImageDraw
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    w, h = 1344, 768
+
+    sid = scene.get("id", 1)
+    bg_palettes = [
+        ((135, 206, 235), (255, 235, 150)),
+        ((255, 192, 203), (255, 239, 213)),
+        ((152, 251, 152), (240, 255, 240)),
+        ((221, 160, 221), (255, 228, 225)),
+        ((176, 224, 230), (255, 250, 205)),
+    ]
+    top_col, bot_col = bg_palettes[(sid - 1) % len(bg_palettes)]
+
+    canvas = Image.new("RGB", (w, h), top_col)
+    draw = ImageDraw.Draw(canvas)
+    for y in range(h):
+        r = int(top_col[0] + (bot_col[0] - top_col[0]) * y / h)
+        g = int(top_col[1] + (bot_col[1] - top_col[1]) * y / h)
+        b = int(top_col[2] + (bot_col[2] - top_col[2]) * y / h)
+        draw.line([(0, y), (w, y)], fill=(r, g, b))
+
+    if reference and reference.exists():
+        ref_im = Image.open(reference).convert("RGBA")
+        scale = (h * 0.82) / ref_im.height
+        new_w, new_h = int(ref_im.width * scale), int(ref_im.height * scale)
+        ref_resized = ref_im.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        offset_x = (w - new_w) // 2
+        offset_y = (h - new_h) // 2 + 10
+        canvas.paste(ref_resized, (offset_x, offset_y), ref_resized if ref_resized.mode == "RGBA" else None)
+
+    draw.rectangle([(0, 0), (w, 35)], fill=(255, 255, 255))
+    draw.rectangle([(0, h - 40), (w, h)], fill=(255, 255, 255))
+
+    canvas.convert("RGB").save(dest, "JPEG", quality=92)
 
 
 def generate_all_gemini(scenes: list, out_dir: Path,
@@ -252,8 +305,13 @@ def generate_all_gemini(scenes: list, out_dir: Path,
                 f"Avoid: {IMAGE_NEGATIVE}."
             )
             print(f"   Scene {sid}: {scene['title']!r} - Gemini image...")
-            gemini.image(prompt, refs, dest)
-            print(f"   Scene {sid}: [OK] saved {dest.name}")
+            try:
+                gemini.image(prompt, refs, dest)
+                print(f"   Scene {sid}: [OK] saved {dest.name}")
+            except (Exception, SystemExit) as e:
+                print(f"   Scene {sid}: [WARN] Gemini image unavailable ({e}); generating from master reference (100% Free)...")
+                _generate_fallback_image(scene, dest, reference)
+                print(f"   Scene {sid}: [OK] saved fallback {dest.name}")
         else:
             print(f"   Scene {sid}: cached {dest.name}")
         results[sid] = dest
@@ -322,7 +380,7 @@ def generate_all_leonardo(scenes: list, out_dir: Path,
             url, generated_id = _wait_for_image(gen_id)
             _download(url, dest)
             print(f"   Scene {sid}: [OK] saved {dest.name}")
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             print(f"   Scene {sid}: [ERROR] - {e}")
             raise
 

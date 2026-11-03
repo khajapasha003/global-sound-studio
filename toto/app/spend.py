@@ -119,8 +119,15 @@ TOP_UP = "AI Studio → Billing → Buy credits (minimum $5), then send /credits
 
 
 def is_credits_disabled() -> bool:
-    """True if prepaid credits checking was explicitly disabled (/credits off)."""
-    return db.get_config("credits_disabled", "") == "1"
+    """True if prepaid credits checking was explicitly disabled (/credits off)
+    or if Ken Burns / free animation mode is active."""
+    if db.get_config("credits_disabled", "") == "1":
+        return True
+    try:
+        from pipeline import runner
+        return runner.video_mode() in ("kenburns", "free")
+    except Exception:
+        return db.get_config("video_mode", "") in ("kenburns", "free")
 
 
 def set_credits(usd: float):
@@ -141,6 +148,8 @@ def clear_credits():
     for key in ("credits_depleted_at", "prepaid_usd", "prepaid_after_id", "prepaid_at"):
         db.set_config(key, "")
     db.set_config("credits_disabled", "1")
+    with db.connect() as c:
+        c.execute("DELETE FROM config WHERE key LIKE 'credit_block_%' OR key LIKE 'credit_low_%'")
 
 
 def credits_left() -> float | None:
@@ -190,6 +199,13 @@ def _credits_block(need: float) -> str:
 
 
 def can_start_new() -> tuple[bool, str]:
+    if is_credits_disabled():
+        spent, cap = month_total(), budget()
+        if spent > cap:
+            why = (f"Monthly budget: ${spent:.2f} spent of ${cap:.0f}. "
+                   f"Raise it with /budget {int(cap + 20)} or wait for next month.")
+            return False, why
+        return True, ""
     spent, cap, nxt = month_total(), budget(), typical_video()
     blocked = _credits_block(nxt)
     if blocked:
@@ -207,6 +223,8 @@ def can_start_new() -> tuple[bool, str]:
 def can_continue(extra: float = 0.0, credits: bool = True) -> tuple[bool, str]:
     """May a render spend `extra` more dollars now? (credits=False: budget only,
     for /check, which is how a top-up is proven to work)"""
+    if is_credits_disabled():
+        return True, ""
     spent, cap = month_total(), budget()
     blocked = _credits_block(max(extra, 0.01)) if credits else ""
     if blocked:

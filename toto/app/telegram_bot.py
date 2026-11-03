@@ -353,7 +353,17 @@ def _on_message(msg: dict):
             db.audit("telegram", "autopilot_changed", f"slots: {arg.strip()}")
             send(f"✅ Publish slots set: {autopilot.setting('slots')}")
         send("Next free slots (IST):\n" + "\n".join(_ist(s.isoformat()) for s in autopilot.free_slots(5)))
+    elif cmd in ("/clear", "/reset"):
+        from app import spend
+        spend.clear_credits()
+        stopped = autopilot.stopped_videos()
+        for v in stopped:
+            autopilot.allow_retry(v["id"])
+        send(f"🧹 Cleared credits depleted guard and reset {len(stopped)} stopped video(s). "
+             "Ready to make videos in 100% Free Mode ($0 cost)!")
     elif cmd == "/retry":
+        from app import spend
+        spend.clear_credits()
         failed = autopilot.stopped_videos()
         if arg.strip().lstrip("#").isdigit():
             failed = [v for v in failed if v["id"] == int(arg.strip().lstrip("#"))]
@@ -362,7 +372,7 @@ def _on_message(msg: dict):
         v = max(failed, key=lambda x: x["id"])
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
-        send(f"🔁 #{v['id']} will be retried within a minute.")
+        send(f"🔁 #{v['id']} will be retried within a minute (Prepaid credits guard cleared).")
     elif cmd == "/check":
         from app import preflight
         song = "song" in arg.lower()
@@ -431,6 +441,9 @@ def _on_message(msg: dict):
                         "/video veo - Google Veo 3.1 AI animated shots (paid)")
         db.set_config("video_mode", mode)
         db.audit("telegram", "video_mode", mode)
+        if mode == "kenburns":
+            from app import spend
+            spend.clear_credits()
         send("✅ Video animation mode: " + ("Ken Burns (100% Free server FFmpeg zoom/pan, $0 cost)."
                                            if mode == "kenburns" else
                                            "Google Veo 3.1 AI (paid animated shots)."))

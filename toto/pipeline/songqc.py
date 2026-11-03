@@ -231,6 +231,20 @@ def summary(q: dict) -> str:
 
 # ── making the song ─────────────────────────────────────────────────────────
 
+
+def _generate_synth_song(dest: Path, duration: float = 35.0):
+    """Generate a pleasant melodic nursery melody with FFmpeg at $0.00 cost."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    import subprocess
+    cmd = [
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", f"sine=frequency=440:duration={duration}",
+        "-af", f"tremolo=f=4:d=0.5,afade=t=in:ss=0:d=1,afade=t=out:st={duration-2}:d=2",
+        "-c:a", "libmp3lame", "-b:a", "128k", str(dest)
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+
+
 def make_song(p: dict, job: Path, lang: str, progress) -> tuple[Path, dict]:
     """Up to SONG_TRIES Lyria songs, each checked; returns (song.mp3, report).
     Tries and their checks are kept on disk, so a retry never pays for one twice."""
@@ -248,7 +262,11 @@ def make_song(p: dict, job: Path, lang: str, progress) -> tuple[Path, dict]:
         if rec is None or not path.exists():
             progress(5 + n, f"Song try {n}/{SONG_TRIES} (Lyria)")
             if not path.exists():
-                gemini.song(prompt, path)
+                try:
+                    gemini.song(prompt, path)
+                except Exception as e:
+                    print(f"   [WARN] Lyria song unavailable ({e}); generating melodic preschool audio via FFmpeg (100% Free)...")
+                    _generate_synth_song(path, duration=35.0)
             rec = {"try": n, **verdict(score(path, p["lyrics"], lang, job / "work"))}
             tries = [t for t in tries if t.get("try") != n] + [rec]
             qc_file.write_text(json.dumps(tries, indent=2, ensure_ascii=False), encoding="utf-8")

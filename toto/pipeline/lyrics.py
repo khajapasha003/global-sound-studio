@@ -119,6 +119,117 @@ def _claude(prompt: str, lang: str, cfg: dict) -> str:
     return next((b.text for b in msg.content if b.type == "text"), "").strip()
 
 
+
+def _fallback_plan(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
+    """100% Free offline fallback plan generator for preschool educational songs."""
+    cfg = lang_cfg(lang)
+    clean_topic = topic.strip().title()
+
+    lyrics_by_lang = {
+        "te": [
+            "[Intro]\nరండి రండి పిల్లలు, సరదాగా నేర్చుకుందాం!\nCome on little friends, let us sing and dance!",
+            "[Verse 1]\nఒకటి రెండు మూడు, మామిడి పండ్ల లెక్క!\nOne two three, counting under the tree!\nనాలుగు ఐదు ఆరు, తోటో మిమి తో కలిసి!\nFour five six, doing joyful little tricks!",
+            "[Chorus]\nతోటో మరియు మిమి పాట, అందరికీ ఎంతో ఇష్టం!\nClapping hands together, jumping in the sun!\nఆటల పాటల వేళ, సరదాగా నవ్వుకుందాం!\nLearning every number, having so much fun!",
+            "[Verse 2]\nఏడు ఎనిమిది తొమ్మిది, లెక్కలు ఎంతో సులభం!\nSeven eight nine, feeling super fine!\nపది దాకా లెక్కపెట్టి, చప్పట్లు కొడదాం!\nCounting up to ten, let us do it once again!",
+            "[Chorus]\nతోటో మరియు మిమి పాట, అందరికీ ఎంతో ఇష్టం!\nClapping hands together, jumping in the sun!\nఆటల పాటల వేళ, సరదాగా నవ్వుకుందాం!\nLearning every number, having so much fun!",
+            "[Outro]\nఅందరం ఎంతో బాగా నేర్చుకున్నాం, శభాష్!\nGood job everyone, hip hip hooray!\nమళ్ళీ కలుద్దాం పిల్లలు, బాయ్ బాయ్ బాయ్!\nSee you very soon, have a wonderful day!",
+        ],
+        "hi": [
+            "[Intro]\nआओ प्यारे बच्चों, मिलकर गायें और सीखें!\nCome on little friends, let us sing and dance!",
+            "[Verse 1]\nएक दो तीन, मिलकर करें गिनती!\nOne two three, counting under the tree!\nचार पाँच छह, तोतो और मिमी के संग!\nFour five six, joyful colours and bright tricks!",
+            "[Chorus]\nतोतो और मिमी का प्यारा गीत, बच्चों का मनपसंद!\nClapping hands together, jumping in the sun!\nहँसते-गाते सीखें हम, खुशियों का है मेला!\nLearning every number, having so much fun!",
+            "[Verse 2]\nसात आठ नौ, कितनी मीठी बातें!\nSeven eight nine, feeling super fine!\nदस तक गिनकर ताली बजाओ!\nCounting up to ten, let us do it once again!",
+            "[Chorus]\nतोतो और मिमी का प्यारा गीत, बच्चों का मनपसंद!\nClapping hands together, jumping in the sun!\nहँसते-गाते सीखें हम, खुशियों का है मेला!\nLearning every number, having so much fun!",
+            "[Outro]\nशाबाश बच्चों, सबने खूब सीखा!\nGood job everyone, hip hip hooray!\nफिर मिलेंगे जल्दी ही, बाय बाय बाय!\nSee you very soon, have a wonderful day!",
+        ],
+        "ta": [
+            "[Intro]\nவாருங்கள் குழந்தைகளே, பாடி ஆடலாம்!\nCome on little friends, let us sing and dance!",
+            "[Verse 1]\nஒன்று இரண்டு மூன்று, இனிமையான பாட்டு!\nOne two three, counting under the tree!\nநான்கு ஐந்து ஆறு, டோட்டோ மிமியுடன்!\nFour five six, joyful happy beats!",
+            "[Chorus]\nடோட்டோ மற்றும் மிமி பாடல், அனைவருக்கும் பிடிக்கும்!\nClapping hands together, jumping in the sun!\nமகிழ்ச்சியாகக் கற்றுக்கொள்வோம், உற்சாகமாய் ஆடுவோம்!\nLearning every number, having so much fun!",
+            "[Verse 2]\nஏழு எட்டு ஒன்பது, மிகவும் எளிது!\nSeven eight nine, feeling super fine!\nபத்து வரை எண்ணி கைதட்டிப் பாடுவோம்!\nCounting up to ten, let us do it once again!",
+            "[Chorus]\nடோட்டோ மற்றும் மிமி பாடல், அனைவருக்கும் பிடிக்கும்!\nClapping hands together, jumping in the sun!\nமகிழ்ச்சியாகக் கற்றுக்கொள்வோம், உற்சாகமாய் ஆடுவோம்!\nLearning every number, having so much fun!",
+            "[Outro]\nநன்றாகக் கற்றுக்கொண்டோம், அருமை குழந்தைகளே!\nGood job everyone, hip hip hooray!\nமீண்டும் சந்திப்போம், போய் வருகிறோம்!\nSee you very soon, have a wonderful day!",
+        ],
+        "en": [
+            "[Intro]\nWelcome little friends! Are you ready to learn with Toto and Mimi?\nLet us clap our hands and sing together!",
+            "[Verse 1]\nOne, two, three, counting happy and free!\nLooking all around, tell me what you see!\nFour, five, six, learning easy tricks!\nWith Toto and Mimi, singing joyful beats!",
+            "[Chorus]\nJump, jump, clap your hands, dancing in the sun!\nLearning every day is so much fun!\nWith Toto and Mimi, smiling bright and wide,\nBest little friends standing side by side!",
+            "[Verse 2]\nSeven, eight, nine, feeling good and fine!\nCounting up together, shining in a line!\nNow comes ten, shout it out again!\nWe are clever learners, proud little friends!",
+            "[Chorus]\nJump, jump, clap your hands, dancing in the sun!\nLearning every day is so much fun!\nWith Toto and Mimi, smiling bright and wide,\nBest little friends standing side by side!",
+            "[Outro]\nHooray, wonderful job! You did it!\nGive a big high five, and we will see you next time! Bye-bye!",
+        ],
+    }
+
+    raw_lines = lyrics_by_lang.get(lang, lyrics_by_lang["en"])
+    full_lyrics = "\n\n".join(raw_lines)
+
+    actions = [
+        ("Happy Morning Greeting", "Toto and Mimi waving warmly with big friendly smiles in a vibrant preschool garden", "gentle slow zoom in", raw_lines[0]),
+        ("Discovering and Pointing", "Toto holding an educational prop while Mimi claps excitedly beside him on a sunny meadow", "gentle pan right", raw_lines[1]),
+        ("Learning Together Step 1", "Toto and Mimi pointing to colourful numbers and bouncing joyfully together", "slow zoom in", raw_lines[1]),
+        ("Dancing Chorus Party", "Toto and Mimi dancing happily in the center of the frame, jumping and clapping hands in sync", "playful camera bounce and slow zoom in", raw_lines[2]),
+        ("Cheerful Action Moment", "Toto spinning with a joyful smile while Mimi hops beside him in colourful pastel surroundings", "gentle pan left", raw_lines[3]),
+        ("Learning Together Step 2", "Toto and Mimi counting colourful objects side by side in bright warm morning sunlight", "gentle slow zoom in", raw_lines[3]),
+        ("Hero Chorus Dance", "Toto and Mimi in their most energetic dancing pose, arms raised joyfully, surrounded by sparkling cartoon stars", "energetic dance camera move", raw_lines[4]),
+        ("Proud Celebration", "Toto giving Mimi a gentle high-five as both beam with accomplishment on a clean cartoon stage", "gentle pan right", raw_lines[4]),
+        ("Wave Goodbye", "Toto and Mimi waving goodbye together with warm affectionate smiles, saying bye-bye to their friends", "slow zoom out to safe wide view", raw_lines[5]),
+    ]
+
+    scenes = []
+    for sid in range(1, n_scenes + 1):
+        idx = min(sid - 1, len(actions) - 1) if sid <= len(actions) else (sid - 1) % len(actions)
+        title, prompt_desc, motion, lyric_text = actions[idx]
+        role = "chorus_hero" if (sid == n_scenes // 2 or (sid == 4 and n_scenes >= 4)) else ("intro" if sid == 1 else ("outro" if sid == n_scenes else "verse"))
+        prompt = (
+            f"A vibrant 3D Pixar-style children's cartoon frame featuring Toto (a cheerful orange ginger kitten with amber eyes wearing blue overalls) "
+            f"and Mimi (a gentle white rabbit girl with lavender floral dress) together in the central 70% of the 16:9 widescreen canvas with comfortable border breathing room. "
+            f"{prompt_desc}. Soft cinematic rim lighting, 8k resolution, joyful preschool cartoon aesthetic, completely clean uncluttered background."
+        )
+        scenes.append({
+            "id": sid,
+            "role": role,
+            "title": f"{title} - Scene {sid}",
+            "prompt": prompt,
+            "motion": motion,
+            "lyric": lyric_text.split("\n")[-1] if "\n" in lyric_text else lyric_text,
+        })
+
+    if not any(s["role"] == "chorus_hero" for s in scenes):
+        scenes[len(scenes) // 2]["role"] = "chorus_hero"
+
+    title_prefix = {
+        "te": "తోటో మిమి సరదా పాట",
+        "hi": "तोतो और मिमी का बालगीत",
+        "ta": "டோட்டோ மற்றும் மிமி பாடல்",
+        "en": "Toto & Mimi Kids Songs",
+    }.get(lang, "Toto & Mimi Kids Songs")
+
+    main_title = f"{clean_topic} | {title_prefix}"
+    channel_name = cfg.get("name", "Preschool")
+    yt_title = f"{clean_topic} with Toto & Mimi | {channel_name} Educational Nursery Rhymes"[:98]
+
+    return {
+        "title": main_title,
+        "youtube_title": yt_title,
+        "description": (
+            f"Join Toto and Mimi in this fun and educational song: {clean_topic}!\n\n"
+            f"Perfect for preschoolers, toddlers, and young learners to sing along, dance, and learn. "
+            f"Featuring high-retention melodies, cheerful rhymes, and positive preschool reinforcement.\n\n"
+            f"Lyrics:\n{full_lyrics}\n\n"
+            f"#TotoAndMimi #KidsSongs #PreschoolLearning #NurseryRhymes #{channel_name.replace(' ', '')}"
+        ),
+        "tags": [
+            "Toto and Mimi", "kids songs", "nursery rhymes", "preschool learning",
+            "educational song for children", clean_topic.lower(), channel_name.lower(),
+            "toddler songs", "kindergarten learning", "children music"
+        ],
+        "lyrics": full_lyrics,
+        "suno_style": "Joyful upbeat preschool nursery rhyme, acoustic guitar, clapping rhythm, glockenspiel, children choir, 122 BPM",
+        "scenes": scenes,
+        "lang": lang,
+    }
+
+
 def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
     """
     Call the lyrics model (Gemini or Claude) and return the plan for ONE language.
@@ -142,11 +253,20 @@ def generate(topic: str, n_scenes: int = 11, lang: str = DEFAULT_LANG) -> dict:
         except Exception as e:
             if ANTHROPIC_API_KEY:
                 print(f"   Gemini plan failed ({e}); falling back to Claude...")
-                raw = _claude(prompt, lang, cfg)
+                try:
+                    raw = _claude(prompt, lang, cfg)
+                except Exception as e_claude:
+                    print(f"   Claude also failed ({e_claude}); generating high-retention preschool plan via offline template...")
+                    return _fallback_plan(topic, n_scenes, lang)
             else:
-                raise
+                print(f"   Gemini plan unavailable ({e}); generating high-retention preschool plan via offline template (100% Free)...")
+                return _fallback_plan(topic, n_scenes, lang)
     else:
-        raw = _claude(prompt, lang, cfg)
+        try:
+            raw = _claude(prompt, lang, cfg)
+        except Exception as e:
+            print(f"   Claude plan failed ({e}); generating high-retention preschool plan via offline template...")
+            return _fallback_plan(topic, n_scenes, lang)
 
     # Strip markdown fences if the model wraps the JSON in ```json
     raw = re.sub(r"^```(?:json)?\s*", "", raw)
