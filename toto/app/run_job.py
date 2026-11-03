@@ -109,10 +109,10 @@ def main(job_id: int) -> int:
             db.update_video(video_id, publish_at=slot.isoformat())
             db.set_stage(video_id, "approved")
             db.audit("autopilot", "video_auto_approved", f"video {video_id}, slot {slot.isoformat()}")
-            _tell(lambda: telegram_bot.send(
+            _tell(lambda: telegram_bot.send_preview_video(video_id,
                 f"🤖 *Autonomous AI Pipeline*: Video #{video_id} passed 100% Quality Checks and was **AUTO-APPROVED**!\n"
                 f"📅 Scheduled for YouTube premiere at *{slot.strftime('%a %d %b %H:%M IST')}*.\n"
-                f"Zero manual effort required. All multi-track audio and Shorts prepared automatically."
+                f"Zero manual effort required. Enjoy the preview video below! (Full 1080p scheduled for release)"
             ))
         else:
             _tell(lambda: telegram_bot.send_review(video_id))

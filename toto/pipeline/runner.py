@@ -273,7 +273,8 @@ def render(video_id: int, progress: Progress) -> dict:
     windows = short_windows(slots, assemble.probe(final)["duration"], hero_slots, sections,
                             n=config.SHORTS_PER_VIDEO)
     shorts = []
-    for w in windows:                      # the start is in the name: a new cut never reuses an old file
+    for i, w in enumerate(windows, 1):
+        progress(92 + min(i, 3), f"Cutting short {i}/{len(windows)}")
         shorts.append(assemble.make_short(final, w["start"], w["length"],
                                           job / f"short_v2_{w['idx']}_{int(w['start'])}s.mp4"))
     p["shorts"] = windows

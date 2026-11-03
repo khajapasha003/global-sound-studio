@@ -151,6 +151,37 @@ def send_review(video_id: int):
          _review_buttons(video_id))
 
 
+def send_preview_video(video_id: int, custom_caption: str = "") -> bool:
+    """Send the 480p preview video of a video to Telegram so the user can watch it immediately."""
+    from config import OUTPUT, ALL_LANGUAGES
+    if not configured():
+        return False
+    v = db.get_video(video_id)
+    if not v:
+        send(f"Video #{video_id} not found.")
+        return False
+    final = OUTPUT / v["video_path"] if v.get("video_path") else None
+    if not final or not final.exists():
+        send(f"Video file for #{video_id} is not ready yet.")
+        return False
+    preview = make_preview(final)
+    lang_name = ALL_LANGUAGES.get(v.get("lang"), {}).get("name", v.get("lang", ""))
+    caption = custom_caption or f"🎬 Video #{video_id}: {v.get('title') or v.get('topic')}\n{lang_name} ({v.get('duration_sec', 0):.0f}s)"
+    if preview and preview.stat().st_size <= MAX_UPLOAD:
+        with preview.open("rb") as f:
+            _api("sendVideo", files={"video": f}, timeout=300, chat_id=_chat(),
+                 supports_streaming="true", caption=caption[:1024])
+        return True
+    elif final.stat().st_size <= MAX_UPLOAD:
+        with final.open("rb") as f:
+            _api("sendVideo", files={"video": f}, timeout=300, chat_id=_chat(),
+                 supports_streaming="true", caption=caption[:1024])
+        return True
+    else:
+        send(f"Video #{video_id} is too large for Telegram ({final.stat().st_size // (1024*1024)} MB). Watch it in the dashboard.")
+        return False
+
+
 def ask_for_song(video_id: int):
     """Manual song mode: send lyrics + style, wait for an MP3 reply."""
     from pipeline import runner
@@ -397,6 +428,19 @@ def _on_message(msg: dict):
         autopilot.allow_retry(v["id"])
         db.audit("telegram", "video_retry", f"video {v['id']}")
         send(f"🔁 #{v['id']} will be retried on the next autopilot tick.")
+    elif cmd in ("/watch", "/preview", "/getvideo", "/play"):
+        target_id = None
+        if arg.strip().lstrip("#").isdigit():
+            target_id = int(arg.strip().lstrip("#"))
+        else:
+            finished = [v for v in db.list_videos() if v.get("video_path")]
+            if finished:
+                target_id = max(finished, key=lambda x: x["id"])["id"]
+        if target_id is not None:
+            send(f"Sending video #{target_id} to chat...")
+            send_preview_video(target_id)
+        else:
+            send("No finished videos found to watch.")
     elif cmd == "/check":
         from app import preflight
         song = "song" in arg.lower()
